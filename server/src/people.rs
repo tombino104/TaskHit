@@ -32,6 +32,8 @@ pub fn routes() -> Router<AppState> {
         .route("/users/{id}/reject", post(reject))
         .route("/users/{id}/delete", post(remove))
         .route("/groups", post(create_group))
+        .route("/groups/{id}", patch(rename_group).delete(delete_group))
+        .route("/groups/{id}/impact", get(group_impact))
         .route("/groups/{id}/members", put(set_members))
         .route("/invites", get(invites).post(create_invite))
         .route("/invites/{id}/revoke", post(revoke_invite))
@@ -348,6 +350,104 @@ async fn create_group(State(st): State<AppState>, user: AuthUser, Json(req): Jso
         })
         .await?;
     Ok(Json(json!({ "id": id })))
+}
+
+/// Chi puo' rinominare o eliminare un gruppo: l'admin tutti quelli permanenti, il rappresentante
+/// quelli interni alla sua classe. I gruppi di lavoro hanno regole proprie. Restituisce la classe che lo contiene.
+fn editable_group(c: &Connection, user: &AuthUser, id: &str) -> Result<Option<String>, ApiError> {
+    common::require_manager(user)?;
+    if !common::manages(&common::managed_groups(c, user)?, id) {
+        return Err(ApiError::NotFound);
+    }
+    let parent: Option<String> = c
+        .query_row("SELECT parent_id FROM groups WHERE id = ?1 AND expires_at IS NULL", params![id], |r| r.get(0))
+        .optional()?
+        .ok_or(ApiError::NotFound)?;
+    if user.role != "admin" && parent.is_none() {
+        return Err(ApiError::Forbidden("la classe la gestisce l'admin"));
+    }
+    Ok(parent)
+}
+
+#[derive(Deserialize)]
+struct RenameReq {
+    name: String,
+}
+
+async fn rename_group(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<RenameReq>) -> Result<Json<Value>, ApiError> {
+    common::require_manager(&user)?;
+    let name = common::required_text(&req.name, 40, "il nome del gruppo deve avere da 1 a 40 caratteri")?;
+    st.db
+        .run(move |c| {
+            let tx = c.transaction()?;
+            editable_group(&tx, &user, &id)?;
+            if tx.prepare("SELECT 1 FROM groups WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
+                return Err(ApiError::Conflict("esiste gia' un gruppo con questo nome"));
+            }
+            tx.execute("UPDATE groups SET name = ?2 WHERE id = ?1", params![id, name])?;
+            common::audit(&tx, &user.id, "group_renamed", Some(&id))?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Il gruppo e quelli al suo interno, di lavoro compresi: spariscono insieme.
+static WITH_CHILDREN: &str = "SELECT id FROM groups WHERE id = ?1 OR parent_id = ?1";
+
+/// Quanto si perde eliminando il gruppo, da mostrare prima di confermare. Solo numeri.
+async fn group_impact(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let res = st
+        .db
+        .run(move |c| {
+            editable_group(c, &user, &id)?;
+            let events: i64 = c.query_row(
+                &format!("SELECT COUNT(*) FROM events WHERE deleted_at IS NULL AND group_id IN ({WITH_CHILDREN})"),
+                params![id],
+                |r| r.get(0),
+            )?;
+            let groups: i64 = c.query_row("SELECT COUNT(*) FROM groups WHERE parent_id = ?1", params![id], |r| r.get(0))?;
+            Ok(json!({ "events": events, "groups": groups }))
+        })
+        .await?;
+    Ok(Json(res))
+}
+
+/// Elimina il gruppo con i suoi eventi pubblici, proposte e inviti. Le persone restano.
+async fn delete_group(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    st.db
+        .run(move |c| {
+            let tx = c.transaction()?;
+            let parent = editable_group(&tx, &user, &id)?;
+            // Proposte e Inbox citano gruppi ed eventi solo nei dati: vanno tolte a mano.
+            let proposals = format!(
+                "SELECT id FROM proposals WHERE json_extract(data, '$.group_id') IN ({WITH_CHILDREN})
+                    OR event_id IN (SELECT id FROM events WHERE group_id IN ({WITH_CHILDREN}))"
+            );
+            tx.execute(
+                &format!("DELETE FROM inbox WHERE kind = 'proposal' AND json_extract(diff, '$.proposal_id') IN ({proposals})"),
+                params![id],
+            )?;
+            tx.execute(
+                &format!("DELETE FROM inbox WHERE event_id IN (SELECT id FROM events WHERE group_id IN ({WITH_CHILDREN}))"),
+                params![id],
+            )?;
+            tx.execute(&format!("DELETE FROM proposals WHERE id IN ({proposals})"), params![id])?;
+            // Chi aspettava di entrare passa alla classe, se c'e'; altrimenti resta all'admin.
+            tx.execute(
+                &format!("UPDATE users SET pending_group_id = ?2 WHERE pending_group_id IN ({WITH_CHILDREN})"),
+                params![id, parent],
+            )?;
+            // Eventi, membri, inviti e gruppi interni seguono il gruppo.
+            tx.execute("DELETE FROM groups WHERE id = ?1", params![id])?;
+            common::log_change(&tx, "group", &id, "delete", None, None, 1)?;
+            common::audit(&tx, &user.id, "group_deleted", Some(&id))?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

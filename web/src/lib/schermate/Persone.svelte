@@ -5,6 +5,7 @@
   import Foglio from '../ui/Foglio.svelte';
   import Icona from '../ui/Icona.svelte';
   import NuovoGruppo from '../ui/NuovoGruppo.svelte';
+  import ModificaGruppo from '../ui/ModificaGruppo.svelte';
   import Moderazione from '../ui/Moderazione.svelte';
   import { statoBlocco } from '../moderazione';
   import { api, type InAttesa, type Invito, type Moderato, type Persona, type Ruolo } from '../api';
@@ -110,6 +111,9 @@
 
   // --- Gruppi e inviti ---
   let nuovoGruppo = $state(false);
+  // Nome ed eliminazione: l'admin per ogni gruppo, il rappresentante per quelli dentro la sua classe.
+  let daModificare = $state<string | null>(null);
+  const modificato = $derived(gruppi.find((g) => g.id === daModificare));
   // Membri di un gruppo interno a una classe (rappresentante).
   let gruppoScelto = $state<string | null>(null);
   let membri = $state<string[]>([]);
@@ -184,11 +188,16 @@
       {#each gruppi as g (g.id)}
         <li class="gruppo">
           <span class="voce"><span class="serif">{g.name}</span><span class="nota">{sottotitolo(g)}</span></span>
-          {#if !admin && g.parent_id}
-            <button type="button" class="cambia" aria-label={t('Scegli i membri di {nome}', { nome: g.name })} onclick={() => apriGruppo(g)}>{t('MEMBRI {n}', { n: g.members.length })}<Icona nome="giu" size={14} /></button>
-          {:else}
-            <span class="mono">{g.members.length}</span>
-          {/if}
+          <span class="comandi">
+            {#if !admin && g.parent_id}
+              <button type="button" class="cambia" aria-label={t('Scegli i membri di {nome}', { nome: g.name })} onclick={() => apriGruppo(g)}>{t('MEMBRI {n}', { n: g.members.length })}<Icona nome="giu" size={14} /></button>
+            {:else}
+              <span class="mono">{g.members.length}</span>
+            {/if}
+            {#if admin || g.parent_id}
+              <button type="button" class="cambia" aria-label={t('Modifica {nome}', { nome: g.name })} onclick={() => (daModificare = g.id)}>{t('MODIFICA')}</button>
+            {/if}
+          </span>
         </li>
       {/each}
     </ul>
@@ -308,6 +317,10 @@
   </Foglio>
 {/if}
 
+{#if modificato}
+  {#key modificato.id}<ModificaGruppo gruppo={modificato} onclose={() => (daModificare = null)} onfatto={carica} />{/key}
+{/if}
+
 {#if nuovoGruppo}
   <NuovoGruppo onclose={() => (nuovoGruppo = false)} onfatto={carica} />
 {/if}
@@ -329,8 +342,10 @@
   .disattivato .chi { color: var(--attenuato); }
   .cambia { min-height: 44px; padding: 0 2px 0 8px; display: flex; align-items: center; gap: 4px; font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .07em; }
   .elenco > li.gruppo { min-height: 76px; }
-  .gruppo .serif { font-size: 30px; line-height: 1.05; }
+  .gruppo .voce { flex: 1; min-width: 0; }
+  .gruppo .serif { font-size: 30px; line-height: 1.05; overflow-wrap: anywhere; }
   .gruppo .mono { font-size: 13px; }
+  .comandi { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
   .codice { font-family: var(--font-dati); font-size: 24px; letter-spacing: .12em; }
   .due { display: flex; gap: 10px; padding-top: 8px; }
   .due .pulsante { flex: 1; min-height: 42px; font-size: 14px; }

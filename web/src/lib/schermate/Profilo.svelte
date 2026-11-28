@@ -146,6 +146,7 @@
       {@render riga('#/backup', t('Backup'), t('Admin'))}
     {:else if utente.role === 'rappresentante'}
       {@render riga('#/persone', t('Gestione classe'), app.meta?.pending ? t('{n} in attesa', { n: app.meta.pending }) : t('Inviti e gruppi'))}
+      {@render riga('#/materie', t('Materie e tipi'), t('Modifica'))}
     {/if}
     <button type="button" class="voce-menu" onclick={() => (foglio = 'privacy')}>
       <span class="serif">{t('Privacy e sicurezza')}</span>

@@ -880,6 +880,25 @@
   "la password e' appena cambiata: riprova": "the password has just changed: try again",
   "per la tua password usa «Cambia password» o la chiave di recupero": "for your own password use “Change password” or the recovery key",
   "nome o chiave di recupero non validi": "invalid name or recovery key",
-  "nome o codice non validi, oppure codice scaduto": "invalid name or code, or the code has expired"
+  "nome o codice non validi, oppure codice scaduto": "invalid name or code, or the code has expired",
+  "+ Nuova materia": "+ New subject",
+  "Materie e tipi": "Subjects and types",
+  "Tipi di evento": "Event types",
+  "Gli eventi restano, ma senza materia. Non si può annullare.": "Events are kept, without a subject. This cannot be undone.",
+  "Gli eventi restano, ma senza tipo. Non si può annullare.": "Events are kept, without a type. This cannot be undone.",
+  "Elimina materia…": "Delete subject…",
+  "Elimina tipo…": "Delete type…",
+  "Eliminare {nome}?": "Delete {nome}?",
+  "Eliminato: {nome}.": "Deleted: {nome}.",
+  "Modifica {nome}": "Edit {nome}",
+  "MODIFICA": "EDIT",
+  "Si cancella 1 evento pubblicato.": "1 published event will be deleted.",
+  "Si cancellano {n} eventi pubblicati.": "{n} published events will be deleted.",
+  "Sparisce anche 1 gruppo al suo interno.": "1 group inside it will be removed too.",
+  "Spariscono anche {n} gruppi al suo interno.": "{n} groups inside it will be removed too.",
+  "Si perdono anche gli inviti. Gli account restano. Non si può annullare.": "Invites are lost too. Accounts are kept. This cannot be undone.",
+  "Elimina classe…": "Delete class…",
+  "Elimina gruppo…": "Delete group…",
+  "la classe la gestisce l'admin": "the class is managed by the admin"
  }
 }

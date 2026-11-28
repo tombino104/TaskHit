@@ -1348,3 +1348,70 @@ async fn passwords_can_be_changed_recovered_and_reset() {
     assert!(c.eventi(&cookie_of(&h)).await.is_empty(), "gli eventi privati si cancellano");
     assert_eq!(start("anna prova").await, blob(15));
 }
+
+#[tokio::test]
+async fn subjects_types_and_groups_can_be_renamed_and_deleted() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, anna) = c.iscrivi("anna", "nerd", 3).await;
+    let call = |method: Method, uri: String, body: Option<Value>, cookie: String| {
+        let app = c.app.clone();
+        async move { send(&app, method, &uri, body, &[("cookie", &cookie)]).await.0 }
+    };
+
+    // Materie e tipi: solo il rappresentante.
+    let (_, m) = c.post("/api/tags", json!({"name":"Fisca","color":"#112233"}), &rap).await;
+    let (_, l) = c.post("/api/labels", json!({"name":"Gita"}), &rap).await;
+    let (m, l) = (m["id"].as_str().unwrap().to_owned(), l["id"].as_str().unwrap().to_owned());
+    let mu = format!("/api/tags/{m}");
+    let lu = format!("/api/labels/{l}");
+    let materia = json!({"name":"Fisica","color":"#445566"});
+    for who in [&anna, &c.admin] {
+        assert_eq!(call(Method::PATCH, mu.clone(), Some(materia.clone()), who.clone()).await, StatusCode::FORBIDDEN);
+        assert_eq!(call(Method::DELETE, mu.clone(), None, who.clone()).await, StatusCode::FORBIDDEN);
+        assert_eq!(call(Method::DELETE, lu.clone(), None, who.clone()).await, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(call(Method::PATCH, mu.clone(), Some(json!({"name":"matematica","color":"#445566"})), rap.clone()).await, StatusCode::CONFLICT);
+    assert_eq!(call(Method::PATCH, mu.clone(), Some(materia), rap.clone()).await, StatusCode::OK);
+    assert_eq!(call(Method::PATCH, lu.clone(), Some(json!({"name":"Uscita"})), rap.clone()).await, StatusCode::OK);
+
+    let mut evento = c.evento("Museo");
+    evento["data"]["tag_id"] = json!(m);
+    evento["data"]["label_id"] = json!(l);
+    assert_eq!(c.post("/api/events", evento.clone(), &rap).await.0, StatusCode::OK);
+    // Una proposta in attesa che cita la materia e il tipo si puo' ancora approvare dopo.
+    let (s, p) = c.post("/api/events", evento, &anna).await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(call(Method::DELETE, mu.clone(), None, rap.clone()).await, StatusCode::OK);
+    assert_eq!(call(Method::DELETE, lu.clone(), None, rap.clone()).await, StatusCode::OK);
+    assert_eq!(call(Method::DELETE, lu.clone(), None, rap.clone()).await, StatusCode::NOT_FOUND);
+    let eventi = c.eventi(&rap).await;
+    assert_eq!(eventi.len(), 1, "gli eventi restano");
+    let (_, list) = c.get("/api/proposals", &rap).await;
+    let pid = list["proposals"][0]["id"].as_str().unwrap().to_owned();
+    let (s, b) = c.post(&format!("/api/proposals/{pid}/decide"), json!({"approve": true}), &rap).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+
+    // Gruppi: il rappresentante tocca solo quelli dentro la classe, l'admin tutti.
+    let (_, g) = c.post("/api/groups", json!({"name":"Laboratorio","kind":"gruppo","parent_id":c.group}), &rap).await;
+    let lab = g["id"].as_str().unwrap().to_owned();
+    let gu = format!("/api/groups/{lab}");
+    let classe = format!("/api/groups/{}", c.group);
+    assert_eq!(call(Method::PATCH, gu.clone(), Some(json!({"name":"Lab"})), anna.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(call(Method::PATCH, gu.clone(), Some(json!({"name":"4b"})), rap.clone()).await, StatusCode::CONFLICT);
+    assert_eq!(call(Method::PATCH, gu.clone(), Some(json!({"name":"Lab"})), rap.clone()).await, StatusCode::OK);
+    assert_eq!(call(Method::PATCH, classe.clone(), Some(json!({"name":"5B"})), rap.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(call(Method::DELETE, classe.clone(), None, rap.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(call(Method::PATCH, classe.clone(), Some(json!({"name":"5B"})), c.admin.clone()).await, StatusCode::OK);
+    let mut nel_lab = c.evento("Esperimento");
+    nel_lab["data"]["group_id"] = json!(lab);
+    assert_eq!(c.post("/api/events", nel_lab, &rap).await.0, StatusCode::OK);
+
+    let (s, perdite) = c.get(&format!("{classe}/impact"), &c.admin).await;
+    assert_eq!((s, perdite), (StatusCode::OK, json!({"events":3,"groups":1})));
+    assert_eq!(call(Method::DELETE, classe.clone(), None, c.admin.clone()).await, StatusCode::OK);
+    assert!(c.eventi(&rap).await.is_empty());
+    assert!(c.get("/api/meta", &c.admin).await.1["groups"].as_array().unwrap().is_empty());
+    assert_eq!(c.get("/api/me", &rap).await.0, StatusCode::OK, "gli account restano");
+    assert_eq!(call(Method::DELETE, classe, None, c.admin.clone()).await, StatusCode::NOT_FOUND);
+}

@@ -22,6 +22,7 @@
   import Cerca from './lib/schermate/Cerca.svelte';
   import Lavori from './lib/schermate/Lavori.svelte';
   import Classe from './lib/schermate/Classe.svelte';
+  import Materie from './lib/schermate/Materie.svelte';
   import CambiaNome from './lib/schermate/CambiaNome.svelte';
   import ComponiLavori from './lib/schermate/ComponiLavori.svelte';
   import ServeHttps from './lib/schermate/ServeHttps.svelte';
@@ -81,8 +82,8 @@
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
-    || (rotta.nome === 'persone' && app.utente?.role === 'rappresentante'));
-  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo'] : ['oggi', 'calendario', 'inbox', 'profilo', 'cerca', 'lavori', 'classe']).includes(rotta.nome)
+    || (['persone', 'materie'].includes(rotta.nome) && app.utente?.role === 'rappresentante'));
+  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo'] : ['oggi', 'calendario', 'inbox', 'profilo', 'cerca', 'lavori', 'classe', 'materie']).includes(rotta.nome)
     && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
 </script>
@@ -117,6 +118,7 @@
       {:else if rotta.nome === 'backup'}<Backup />
       {:else if rotta.nome === 'cerca'}<Cerca />
       {:else if rotta.nome === 'classe'}<Classe />
+      {:else if rotta.nome === 'materie' && app.utente.role === 'rappresentante'}<Materie />
       {:else if rotta.nome === 'lavori' && rotta.arg && app.utente.role === 'rappresentante'}
         {#key rotta.arg}<ComponiLavori quale={rotta.arg} />{/key}
       {:else if rotta.nome === 'lavori'}<Lavori />

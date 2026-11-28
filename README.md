@@ -28,6 +28,7 @@
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Moderazione**: sospensione (anche a tempo), espulsione e richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.
+- **Materie, tipi e gruppi** si rinominano e si eliminano. Togliendo una materia o un tipo gli eventi restano; togliendo una classe o un gruppo si cancellano anche i suoi eventi pubblici, dopo conferma.
 - **Eliminazione account**: solo l'admin. Si cancellano i dati personali; gli eventi pubblicati per la classe restano.
 - **Classi, gruppi e inviti** con conferma dell'amministratore o di un rappresentante.
 - **Gruppi di lavoro** temporanei (al massimo 90 giorni), composti dai rappresentanti trascinando i nomi: ognuno ha un capogruppo e i suoi eventi li vedono solo i membri.

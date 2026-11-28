@@ -115,6 +115,9 @@ export async function sincronizza(): Promise<void> {
     // Un altro utente sullo stesso dispositivo: la chiave in memoria non è la sua.
     if (app.utente && app.utente.id !== utente.id) blocca();
     app.utente = utente; app.meta = meta; app.inbox = inbox; grezzi = ev.events;
+    // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
+    app.filtri.materie = app.filtri.materie.filter((id) => meta.tags.some((m) => m.id === id));
+    app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     app.ultimaSync = Date.now(); app.online = true;
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
     await componi();

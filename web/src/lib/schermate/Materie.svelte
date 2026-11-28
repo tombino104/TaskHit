@@ -1,0 +1,104 @@
+<script lang="ts">
+  import { t } from '../i18n';
+  // Materie e tipi di evento della classe: li gestisce il rappresentante.
+  import Foglio from '../ui/Foglio.svelte';
+  import Icona from '../ui/Icona.svelte';
+  import { api } from '../api';
+  import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
+
+  type Voce = { genere: 'materia' | 'tipo'; id: string | null; nome: string; colore: string };
+  let voce = $state<Voce | null>(null);
+  let conferma = $state(false);
+  let errore = $state('');
+  let occupato = $state(false);
+  const tipi = $derived(app.meta?.labels.filter((x) => !x.hidden) ?? []);
+
+  function apri(genere: Voce['genere'], x?: { id: string; name: string; color?: string }) {
+    voce = { genere, id: x?.id ?? null, nome: x?.name ?? '', colore: x?.color ?? '#2A9D8F' };
+    conferma = false; errore = '';
+  }
+  async function esegui(op: () => Promise<unknown>, fatto: string) {
+    errore = ''; occupato = true;
+    try { await op(); await sincronizza(); voce = null; avvisa(fatto); }
+    catch (e) { errore = messaggio(e); } finally { occupato = false; }
+  }
+  function salva(ev: SubmitEvent) {
+    ev.preventDefault();
+    const v = voce!;
+    void esegui(() => v.genere === 'materia'
+      ? v.id ? api.salvaMateria(v.id, v.nome, v.colore) : api.creaMateria(v.nome, v.colore)
+      : v.id ? api.salvaTipo(v.id, v.nome) : api.creaTipo(v.nome), t('Salvato.'));
+  }
+  function elimina() {
+    const v = voce!;
+    void esegui(() => (v.genere === 'materia' ? api.eliminaMateria(v.id!) : api.eliminaTipo(v.id!)), t('Eliminato: {nome}.', { nome: v.nome }));
+  }
+  // Il titolo resta quello salvato anche mentre si scrive il nome nuovo.
+  const salvato = $derived((voce?.genere === 'materia' ? app.meta?.tags : app.meta?.labels)?.find((x) => x.id === voce?.id)?.name ?? '');
+  const titolo = $derived(conferma ? t('Eliminare {nome}?', { nome: salvato }) : voce?.id ? salvato : voce?.genere === 'materia' ? t('Nuova materia') : t('Nuovo tipo'));
+</script>
+
+<div class="schermata con-menu materie">
+  <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
+  <h1 class="titolo sottolineato">{t('Materie e tipi')}</h1>
+
+  <section aria-label={t('Materie')}>
+    <h2 class="dato">{t('Materie')}</h2>
+    <ul class="elenco">
+      {#each app.meta?.tags ?? [] as m (m.id)}
+        <li>
+          <span class="colore" style:background={m.color} aria-hidden="true"></span>
+          <span class="chi">{m.name}</span>
+          <button type="button" class="collegamento" aria-label={t('Modifica {nome}', { nome: m.name })} onclick={() => apri('materia', m)}>{t('Modifica')}</button>
+        </li>
+      {/each}
+    </ul>
+    <button type="button" class="pulsante tratteggiato" onclick={() => apri('materia')}>{t('+ Nuova materia')}</button>
+  </section>
+
+  <section aria-label={t('Tipi di evento')}>
+    <h2 class="dato">{t('Tipi di evento')}</h2>
+    <ul class="elenco">
+      {#each tipi as x (x.id)}
+        <li>
+          <span class="chi">{t(x.name)}</span>
+          <button type="button" class="collegamento" aria-label={t('Modifica {nome}', { nome: t(x.name) })} onclick={() => apri('tipo', x)}>{t('Modifica')}</button>
+        </li>
+      {/each}
+    </ul>
+    <button type="button" class="pulsante tratteggiato" onclick={() => apri('tipo')}>{t('+ Nuovo tipo')}</button>
+  </section>
+</div>
+
+{#if voce}
+  {@const v = voce}
+  <Foglio {titolo} onclose={() => (voce = null)}>
+    {#if conferma}
+      <p>{v.genere === 'materia' ? t('Gli eventi restano, ma senza materia. Non si può annullare.') : t('Gli eventi restano, ma senza tipo. Non si può annullare.')}</p>
+      {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+      <button type="button" class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato} onclick={elimina}>{t('Elimina per sempre')}</button>
+      <button type="button" class="pulsante" onclick={() => (conferma = false)}>{t('Annulla')}</button>
+    {:else}
+      <form onsubmit={salva}>
+        <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={voce.nome} required maxlength="40" /></label>
+        {#if v.genere === 'materia'}
+          <label class="campo"><span class="dato">{t('Colore')}</span><input type="color" bind:value={voce.colore} /></label>
+        {/if}
+        {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+        <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{t('Salva')}</button>
+      </form>
+      {#if v.id}<button type="button" class="collegamento elimina" disabled={!app.online} onclick={() => (conferma = true)}>{v.genere === 'materia' ? t('Elimina materia…') : t('Elimina tipo…')}</button>{/if}
+    {/if}
+  </Foglio>
+{/if}
+
+<style>
+  .materie { gap: 20px; }
+  .titolo { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
+  section { display: flex; flex-direction: column; gap: 8px; }
+  .elenco > li { min-height: 56px; }
+  .colore { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+  .chi { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+  form { display: flex; flex-direction: column; gap: 18px; }
+  .elimina { align-self: center; color: var(--accento); }
+</style>

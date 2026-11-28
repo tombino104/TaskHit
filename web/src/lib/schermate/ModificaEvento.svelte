@@ -35,17 +35,18 @@
     const t = app.meta?.labels.find((x) => x.id === origine?.label_id);
     if (!origine) return null;
     if (t?.hidden) {
-      const v = app.meta?.labels.find((x) => x.name === 'Verifica');
+      const v = app.meta?.labels.find((x) => !x.hidden && x.subs.includes('recupero'));
       return { tipo: v?.id ?? null, sotto: v?.subs.includes('recupero') ? 'recupero' : null };
     }
     const sotto = origine.sub_kind === 'teorica' && t?.subs.includes('scritta') ? 'scritta' : origine.sub_kind;
-    return { tipo: origine.label_id, sotto };
+    // Un evento privato può citare un tipo eliminato: resta senza.
+    return t ? { tipo: origine.label_id, sotto } : { tipo: null, sotto: null };
   });
 
   let titolo = $state(origine?.title ?? '');
   let tipo = $state<string | null>(iniziale?.tipo ?? predefinito?.id ?? null);
   let sotto = $state<string | null>(iniziale ? iniziale.sotto : (predefinito?.subs[0] ?? null));
-  let materia = $state<string | null>(origine?.tag_id ?? null);
+  let materia = $state<string | null>(untrack(() => app.meta?.tags.find((x) => x.id === origine?.tag_id)?.id ?? null));
   let giorno = $state(origine ? chiaveDi(origine.starts_at) : chiaveValida(arg) ? arg : chiave(new Date()));
   let dalle = $state(origine ? ora(origine.starts_at) : '08:00');
   let alle = $state(origine?.ends_at ? ora(origine.ends_at) : '');

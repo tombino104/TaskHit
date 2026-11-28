@@ -110,8 +110,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
 | `GET /api/inbox`, `POST /api/inbox/read` | notifiche |
 | `POST /api/me/keys`, `/api/me/password`, `/api/me/recovery`, `/api/auth/recover/start`, `/api/auth/recover`, `/api/auth/reset`, `/api/users/{id}/reset-code` | cambio e recupero della password |
-| `GET /api/meta`, `POST /api/tags`, `POST /api/labels`, `PUT /api/settings`, `PUT /api/plugins/{id}` | materie, etichette, gruppi, impostazioni |
-| `GET /api/users`, `PATCH …/{id}`, `POST …/accept`, `…/reject`, `POST /api/groups` | persone (admin); richieste e gruppi anche ai rappresentanti, per la propria classe (`PUT /api/groups/{id}/members`) |
+| `GET /api/meta`, `POST /api/tags`, `POST /api/labels` (`PATCH`/`DELETE …/{id}`), `PUT /api/settings`, `PUT /api/plugins/{id}` | materie, etichette, gruppi, impostazioni |
+| `GET /api/users`, `PATCH …/{id}`, `POST …/accept`, `…/reject`, `POST /api/groups` | persone (admin); richieste e gruppi anche ai rappresentanti, per la propria classe (`PUT /api/groups/{id}/members`, `PATCH`/`DELETE /api/groups/{id}`, `GET …/{id}/impact`) |
 | `POST /api/work-groups`, `PUT …/{id}`, `POST …/extend`, `…/close`, `…/delete` | gruppi di lavoro (rappresentanti e capogruppo) |
 | `GET /api/moderation`, `POST /api/users/{id}/sanction`, `PUT /api/me/photo`, `POST …/delete`, `GET /api/users/{id}/photo` | moderazione e foto profilo |
 | `GET /api/invites`, `POST /api/invites`, `POST …/revoke`, `POST /api/join` | inviti; chi si iscrive resta in attesa dell'admin |
@@ -132,6 +132,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | Persone, ruoli, classi, backup | ✓ | — | — | — |
 | Inviti e richieste di iscrizione | ✓ | solo la propria classe | — | — |
 | Creare gruppi e sceglierne i membri | ✓ | dentro la propria classe | — | — |
+| Rinominare ed eliminare classi e gruppi | ✓ | solo i gruppi dentro la propria classe | — | — |
 | Plugin per tutti | ✓ | ✓ | — | — |
 | Fare parte della classe e vedere il calendario | — | ✓ | ✓ | ✓ |
 | Materie e tipi di evento | — | ✓ | — | — |
@@ -192,7 +193,7 @@ Manifest JSON con id, nome, permessi richiesti e punti di aggancio (vista, widge
 
 **Presente nell'interfaccia ma non funzionante** (comandi disattivati e indicati «in arrivo»): notifiche push, caricamento di un tema, installazione di plugin. Gli avvisi di un evento si salvano ma non inviano nulla.
 
-**Non ancora implementato**: sincronizzazione incrementale e coda offline, push, sistema dei plugin, modifica o eliminazione di gruppi, materie ed etichette.
+**Non ancora implementato**: sincronizzazione incrementale e coda offline, push, sistema dei plugin.
 
 **Non verificato**
 - Su un Umbrel vero la 0.1.2 è installata e raggiungibile dal tunnel. Restano da provare lì i backup e la cartella per la seconda copia.
@@ -208,7 +209,7 @@ PolyForm Noncommercial 1.0.0: consente uso, modifica e distribuzione per scopi n
 
 1. **Sync** incrementale e live (SSE), coda offline, risoluzione dei conflitti.
 2. **Push** (VAPID) e promemoria.
-3. Gestione di gruppi, materie ed etichette; caricamento dei temi.
+3. Caricamento dei temi.
 4. Sistema dei **plugin**.
 5. Idee future: widget desktop, consigliere «giorno troppo carico», sincronizzazione con calendari nativi.
 

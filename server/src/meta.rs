@@ -10,7 +10,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, post, put},
+    routing::{get, patch, post, put},
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
@@ -25,7 +25,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/meta", get(meta))
         .route("/tags", post(create_tag))
+        .route("/tags/{id}", patch(update_tag).delete(delete_tag))
         .route("/labels", post(create_label))
+        .route("/labels/{id}", patch(update_label).delete(delete_label))
         .route("/settings", put(save_settings))
         .route("/plugins/{id}", put(save_plugin))
         .route("/me", get(me).patch(update_me))
@@ -176,6 +178,90 @@ async fn create_label(State(st): State<AppState>, user: AuthUser, Json(req): Jso
         })
         .await?;
     Ok(Json(json!({ "id": id })))
+}
+
+async fn update_tag(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<TagReq>) -> Result<Json<Value>, ApiError> {
+    common::require_representative(&user)?;
+    let name = common::required_text(&req.name, 40, "il nome della materia deve avere da 1 a 40 caratteri")?;
+    if crate::themes::contrast(&req.color, "#000000").is_none() {
+        return Err(ApiError::BadRequest("il colore deve essere #RRGGBB"));
+    }
+    st.db
+        .run(move |c| {
+            if c.prepare("SELECT 1 FROM tags WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
+                return Err(ApiError::Conflict("esiste gia' una materia con questo nome"));
+            }
+            if c.execute("UPDATE tags SET name = ?2, color = ?3 WHERE id = ?1", params![id, name, req.color])? == 0 {
+                return Err(ApiError::NotFound);
+            }
+            common::log_change(c, "tag", &id, "upsert", None, None, 1)
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Gli eventi restano, senza materia. Anche le proposte in attesa la perdono, per poterle ancora approvare.
+async fn delete_tag(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    common::require_representative(&user)?;
+    st.db
+        .run(move |c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "UPDATE proposals SET data = json_set(data, '$.tag_id', NULL) WHERE status = 'pending' AND json_extract(data, '$.tag_id') = ?1",
+                params![id],
+            )?;
+            if tx.execute("DELETE FROM tags WHERE id = ?1", params![id])? == 0 {
+                return Err(ApiError::NotFound);
+            }
+            common::log_change(&tx, "tag", &id, "delete", None, None, 1)?;
+            common::audit(&tx, &user.id, "tag_deleted", Some(&id))?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn update_label(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<LabelReq>) -> Result<Json<Value>, ApiError> {
+    common::require_representative(&user)?;
+    let name = common::required_text(&req.name, 40, "il nome del tipo deve avere da 1 a 40 caratteri")?;
+    st.db
+        .run(move |c| {
+            if c.prepare("SELECT 1 FROM labels WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
+                return Err(ApiError::Conflict("esiste gia' un tipo con questo nome"));
+            }
+            if c.execute("UPDATE labels SET name = ?2 WHERE id = ?1 AND hidden = 0", params![id, name])? == 0 {
+                return Err(ApiError::NotFound);
+            }
+            common::log_change(c, "label", &id, "upsert", None, None, 1)
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Come per le materie: gli eventi restano, senza tipo e senza la sua modalita'.
+async fn delete_label(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    common::require_representative(&user)?;
+    st.db
+        .run(move |c| {
+            let tx = c.transaction()?;
+            if !common::exists(&tx, "SELECT 1 FROM labels WHERE id = ?1 AND hidden = 0", &id)? {
+                return Err(ApiError::NotFound);
+            }
+            tx.execute(
+                "UPDATE proposals SET data = json_set(data, '$.label_id', NULL, '$.sub_kind', NULL)
+                  WHERE status = 'pending' AND json_extract(data, '$.label_id') = ?1",
+                params![id],
+            )?;
+            tx.execute("UPDATE events SET sub_kind = NULL WHERE label_id = ?1", params![id])?;
+            tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
+            common::log_change(&tx, "label", &id, "delete", None, None, 1)?;
+            common::audit(&tx, &user.id, "label_deleted", Some(&id))?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
