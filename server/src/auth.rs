@@ -55,6 +55,20 @@ pub fn fake_salt(server_key: &[u8; 32], username: &str) -> String {
     B64.encode(&out[..16])
 }
 
+/// Come `fake_salt`, per la chiave cifrata con la chiave di recupero: 60 byte come quelle vere.
+pub fn fake_wrapped_key(server_key: &[u8; 32], username: &str) -> String {
+    let out: Vec<u8> = (0u8..2)
+        .flat_map(|i| {
+            let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(server_key).expect("HMAC accetta chiavi di qualsiasi lunghezza");
+            mac.update(b"taskhit/recover/v1:");
+            mac.update(&[i]);
+            mac.update(username.as_bytes());
+            mac.finalize().into_bytes().to_vec()
+        })
+        .collect();
+    B64.encode(&out[..60])
+}
+
 /// Controlla che `s` sia base64url senza padding e, se richiesto, che decodifichi in `len` byte.
 pub fn valid_b64(s: &str, len: Option<usize>, max_chars: usize) -> bool {
     if s.is_empty() || s.len() > max_chars {
@@ -157,7 +171,7 @@ impl FromRequestParts<AppState> for AuthUser {
         let sid2 = sid.clone();
         // Chi deve cambiare nome puo' solo leggere, cambiarlo o uscire.
         let reading = matches!(parts.method, axum::http::Method::GET | axum::http::Method::HEAD);
-        let allowed_anyway = reading || ["/me", "/auth/logout", "/me/sessions/revoke-others"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
+        let allowed_anyway = reading || ["/me", "/me/recovery", "/auth/logout", "/me/sessions/revoke-others"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
         state
             .db
             .run(move |c| {

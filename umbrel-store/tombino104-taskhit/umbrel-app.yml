@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.8: l'admin può eliminare account, la versione si vede nel profilo e il nome compare sugli eventi per una singola persona."
+releaseNotes: "Novità 0.9: si può cambiare la password e recuperarla, con la chiave di recupero o con un codice dell'admin."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit

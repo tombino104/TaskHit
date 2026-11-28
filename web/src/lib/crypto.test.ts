@@ -74,3 +74,14 @@ describe('base64url', () => {
     }
   });
 });
+
+describe('prova di recupero', () => {
+  it('è stabile per la stessa chiave dei dati e non la rivela', async () => {
+    const dek = C.newDek();
+    const prova = await C.recoveryProof(dek);
+    expect(await C.recoveryProof(dek)).toBe(prova);
+    expect(C.b64.dec(prova)).toHaveLength(32);
+    expect(prova).not.toBe(C.b64.enc(dek));
+    expect(await C.recoveryProof(C.newDek())).not.toBe(prova);
+  });
+});

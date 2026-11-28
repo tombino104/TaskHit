@@ -285,7 +285,8 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
                 auth_hash = '', kdf_salt = '', wrapped_key = '', recovery_wrapped_key = NULL, profile_blob = NULL,
                 rename_request = NULL, pending = 0, pending_group_id = NULL, disabled = 1,
                 block_kind = NULL, block_until = NULL, block_reason = NULL, block_tags = '', blocked_by_role = NULL,
-                removed_at = ?3, updated_at = ?3 WHERE id = ?1",
+                removed_at = ?3, updated_at = ?3,
+                recovery_proof = NULL, reset_code_hash = NULL, reset_expires = NULL WHERE id = ?1",
         params![id, REMOVED_NAME, now()],
     )?;
     Ok(())
@@ -390,7 +391,7 @@ async fn set_members(State(st): State<AppState>, user: AuthUser, Path(id): Path<
     Ok(Json(json!({ "ok": true })))
 }
 
-fn new_code() -> String {
+pub(crate) fn new_code() -> String {
     let mut out = String::with_capacity(CODE_LEN);
     // Rifiuto dei byte oltre l'ultimo multiplo: ogni carattere ha la stessa probabilita'.
     let limit = 256 - 256 % CODE_ALPHABET.len();
@@ -405,7 +406,7 @@ fn new_code() -> String {
 }
 
 /// "k7q-4bx 29m" -> "K7Q4BX29M".
-fn normalize_code(raw: &str) -> String {
+pub(crate) fn normalize_code(raw: &str) -> String {
     raw.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).take(CODE_LEN + 1).collect()
 }
 
@@ -526,10 +527,11 @@ async fn join(
                 return Err(ApiError::Conflict(crate::meta::NAME_TAKEN));
             }
             tx.execute(
-                "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, recovery_wrapped_key, pending, pending_group_id, created_at, updated_at, first_name, last_name)
-                 VALUES (?1, ?2, ?3, 'alunno', ?4, ?5, ?6, ?7, 1, ?8, ?9, ?9, ?10, ?11)",
+                "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, recovery_wrapped_key, pending, pending_group_id, created_at, updated_at, first_name, last_name, recovery_proof)
+                 VALUES (?1, ?2, ?3, 'alunno', ?4, ?5, ?6, ?7, 1, ?8, ?9, ?9, ?10, ?11, ?12)",
                 params![auth::random_hex(16), account.username, account.display_name, hash, account.kdf_salt, account.wrapped_key,
-                        account.recovery_wrapped_key, group, now(), account.first_name, account.last_name],
+                        account.recovery_wrapped_key, group, now(), account.first_name, account.last_name,
+                        account.recovery_proof.as_deref().map(crate::password::digest)],
             )?;
             tx.execute("UPDATE invites SET uses = uses + 1 WHERE id = ?1", params![invite])?;
             tx.commit()?;

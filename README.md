@@ -27,6 +27,7 @@
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Moderazione**: sospensione (anche a tempo), espulsione e richiesta di cambiare nome, con motivo.
+- **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.
 - **Eliminazione account**: solo l'admin. Si cancellano i dati personali; gli eventi pubblicati per la classe restano.
 - **Classi, gruppi e inviti** con conferma dell'amministratore o di un rappresentante.
 - **Gruppi di lavoro** temporanei (al massimo 90 giorni), composti dai rappresentanti trascinando i nomi: ognuno ha un capogruppo e i suoi eventi li vedono solo i membri.
@@ -34,7 +35,7 @@
 - **Consultazione offline** e installazione come app (PWA) su telefono e computer.
 - **Grafico del carico** della settimana.
 
-**In arrivo:** notifiche push, plugin installabili, caricamento dei temi dall'app, cambio e recupero della password.
+**In arrivo:** notifiche push, plugin installabili, caricamento dei temi dall'app.
 
 I limiti di sicurezza e ciò che non è stato verificato sono in [`ARCHITETTURA.md`](ARCHITETTURA.md): leggilo prima di affidare all'app dati veri.
 
@@ -97,7 +98,7 @@ cd web && TASKHIT_E2E_URL=http://127.0.0.1:8080 npx vitest run src/lib/e2e.test.
 
 ## Installazione su UmbrelOS
 
-> Non ancora provata su un Umbrel vero: vedi [`ARCHITETTURA.md`](ARCHITETTURA.md).
+> Cosa è stato provato e cosa no è scritto in [`ARCHITETTURA.md`](ARCHITETTURA.md).
 
 1. Serve un [community app store](https://github.com/getumbrel/umbrel-community-app-store): un repository con `umbrel-app-store.yml` nella radice. Se non ne hai uno, parti dal contenuto di `umbrel-store/`.
 2. Copia nello store la cartella `umbrel-store/tombino104-taskhit/`. Il nome della cartella e l'`id` dell'app devono iniziare con l'`id` dello store.

@@ -374,6 +374,7 @@ impl Classe {
         let (app, _dir) = app(|c| {
             c.security.api_requests_per_minute = 10_000;
             c.security.login_attempts_per_minute_ip = 1_000;
+            c.security.login_attempts_per_minute_user = 50;
         });
         let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("admin", 1)), &[]).await;
         let admin = cookie_of(&h);
@@ -1276,4 +1277,74 @@ async fn the_admin_deletes_accounts_and_class_events_stay() {
     // Si elimina anche un altro admin.
     let (bid, _) = c.iscrivi("bis", "admin", 8).await;
     assert_eq!(c.post(&del(&bid), json!({}), &c.admin).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn passwords_can_be_changed_recovered_and_reset() {
+    let c = Classe::nuova().await;
+    let (aid, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let salt = B64.encode([8u8; 16]);
+    let blob = |n: u8| B64.encode([n; 60]);
+    let login = |k: u8| Some(json!({"username":"anna prova","auth_key":key(k)}));
+    let entra = async |k: u8| send(&c.app, Method::POST, "/api/auth/login", login(k), &[]).await.0;
+
+    // Un account senza prova di recupero: la registra solo chi riscrive la password.
+    assert_eq!(c.get("/api/me", &anna).await.1["recovery_ready"], json!(false));
+    let prova = |k: u8, blob: Option<String>| json!({"auth_key":key(k),"recovery_proof":key(40),"recovery_wrapped_key":blob});
+    assert_eq!(c.post("/api/me/recovery", prova(9, Some(blob(11))), &anna).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post("/api/me/recovery", prova(3, Some(blob(11))), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.1["recovery_ready"], json!(true));
+
+    // Cambio: serve la password attuale; le altre sessioni si chiudono, questa resta.
+    let (_, h, _) = send(&c.app, Method::POST, "/api/auth/login", login(3), &[]).await;
+    let altra = cookie_of(&h);
+    let cambio = |old: u8| json!({"auth_key":key(old),"new_auth_key":key(4),"kdf_salt":salt,"wrapped_key":blob(12),"recovery_proof":key(40)});
+    assert_eq!(c.post("/api/me/keys", json!({"auth_key":key(9)}), &anna).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post("/api/me/keys", json!({"auth_key":key(3)}), &anna).await.1["wrapped_key"], B64.encode([5u8; 60]));
+    assert_eq!(c.post("/api/me/password", cambio(9), &anna).await.0, StatusCode::FORBIDDEN);
+    let (s, b) = c.post("/api/me/password", cambio(3), &anna).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(c.get("/api/me", &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &altra).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(entra(3).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(entra(4).await, StatusCode::OK);
+
+    let privato = json!({"visibility":"private","id":"0123456789abcdef0123456789abcdef","payload":B64.encode([1u8; 40])});
+    assert_eq!(c.post("/api/events", privato, &anna).await.0, StatusCode::OK);
+
+    // Con la chiave di recupero. Un nome inesistente riceve un blocco finto, stabile e della stessa forma.
+    let start = async |chi: &str| send(&c.app, Method::POST, "/api/auth/recover/start", Some(json!({"username":chi})), &[]).await.2["recovery_wrapped_key"].clone();
+    assert_eq!(start("anna prova").await, blob(11));
+    let finto = start("fantasma prova").await;
+    assert_eq!(finto, start("fantasma prova").await);
+    assert_eq!(B64.decode(finto.as_str().unwrap()).unwrap().len(), 60);
+    let recupero = |proof: u8| Some(json!({"username":"Anna Prova","recovery_proof":key(proof),"auth_key":key(6),"kdf_salt":salt,"wrapped_key":blob(13)}));
+    assert_eq!(send(&c.app, Method::POST, "/api/auth/recover", recupero(41), &[]).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(send(&c.app, Method::POST, "/api/auth/recover", recupero(40), &[]).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.0, StatusCode::UNAUTHORIZED, "tutte le sessioni chiuse");
+    let (s, h, body) = send(&c.app, Method::POST, "/api/auth/login", login(6), &[]).await;
+    assert_eq!((s, body["wrapped_key"].clone()), (StatusCode::OK, json!(blob(13))));
+    let anna = cookie_of(&h);
+    assert_eq!(c.eventi(&anna).await.len(), 1, "gli eventi privati restano");
+
+    // Il codice lo genera solo l'admin, e non per se stesso.
+    let url = format!("/api/users/{aid}/reset-code");
+    assert_eq!(c.post(&url, json!({}), &rap).await.0, StatusCode::FORBIDDEN);
+    let (_, me) = c.get("/api/me", &c.admin).await;
+    let mio = format!("/api/users/{}/reset-code", me["id"].as_str().unwrap());
+    assert_eq!(c.post(&mio, json!({}), &c.admin).await.0, StatusCode::FORBIDDEN);
+    let (s, b) = c.post(&url, json!({}), &c.admin).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let code = b["code"].as_str().unwrap().to_owned();
+    let reset = |code: &str| Some(json!({"username":"anna prova","code":code,"auth_key":key(7),"kdf_salt":salt,"wrapped_key":blob(14),"recovery_wrapped_key":blob(15),"recovery_proof":key(42)}));
+    assert_eq!(send(&c.app, Method::POST, "/api/auth/reset", reset("AAAAAAAAA"), &[]).await.0, StatusCode::FORBIDDEN);
+    let scritto = format!("{}-{}-{}", &code[..3], &code[3..6], &code[6..]).to_lowercase();
+    assert_eq!(send(&c.app, Method::POST, "/api/auth/reset", reset(&scritto), &[]).await.0, StatusCode::OK);
+    assert_eq!(send(&c.app, Method::POST, "/api/auth/reset", reset(&code), &[]).await.0, StatusCode::FORBIDDEN, "vale una volta");
+    assert_eq!(c.get("/api/me", &anna).await.0, StatusCode::UNAUTHORIZED);
+    let (s, h, _) = send(&c.app, Method::POST, "/api/auth/login", login(7), &[]).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(c.eventi(&cookie_of(&h)).await.is_empty(), "gli eventi privati si cancellano");
+    assert_eq!(start("anna prova").await, blob(15));
 }

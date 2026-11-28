@@ -39,6 +39,8 @@ export interface Me extends User {
   first_name: string | null; last_name: string | null;
   photo: number | null;
   rename_request: { reason: string; tags: string[] } | null;
+  /** Falso finché la chiave di recupero non può reimpostare la password (account nati prima della 0.9). */
+  recovery_ready?: boolean;
 }
 export interface Blocco { kind: 'sospeso' | 'espulso'; until: number | null; reason: string; tags: string[] }
 export type Azione = 'sospendi' | 'espelli' | 'nome' | 'foto' | 'riattiva';
@@ -56,7 +58,12 @@ export interface Theme {
 }
 export interface NuovoAccount {
   first_name: string; last_name: string; auth_key: string; kdf_salt: string;
-  wrapped_key: string; recovery_wrapped_key?: string;
+  wrapped_key: string; recovery_wrapped_key?: string; recovery_proof?: string;
+}
+
+export interface NuovaPassword {
+  username: string; code: string; auth_key: string; kdf_salt: string;
+  wrapped_key: string; recovery_wrapped_key: string; recovery_proof: string;
 }
 
 export interface Materia { id: string; name: string; color: string }
@@ -143,6 +150,13 @@ export const api = {
   prelogin: (username: string) => call<{ kdf_salt: string; kdf: Kdf }>('POST', '/api/auth/prelogin', { username }),
   login: (username: string, auth_key: string) => call<LoginResult>('POST', '/api/auth/login', { username, auth_key }),
   logout: () => call<unknown>('POST', '/api/auth/logout', {}),
+  mieChiavi: (auth_key: string) => call<{ wrapped_key: string }>('POST', '/api/me/keys', { auth_key }),
+  cambiaPassword: (b: { auth_key: string; new_auth_key: string; kdf_salt: string; wrapped_key: string; recovery_proof: string }) => call<Ok>('POST', '/api/me/password', b),
+  salvaRecupero: (b: { auth_key: string; recovery_proof: string; recovery_wrapped_key?: string }) => call<Ok>('POST', '/api/me/recovery', b),
+  avviaRecupero: (username: string) => call<{ recovery_wrapped_key: string }>('POST', '/api/auth/recover/start', { username }),
+  recupera: (b: { username: string; recovery_proof: string; auth_key: string; kdf_salt: string; wrapped_key: string }) => call<Ok>('POST', '/api/auth/recover', b),
+  reimposta: (b: NuovaPassword) => call<Ok>('POST', '/api/auth/reset', b),
+  codicePassword: (userId: string) => call<{ code: string; expires_at: number }>('POST', `/api/users/${id(userId)}/reset-code`, {}),
   me: () => call<Me>('GET', '/api/me'),
   salvaMe: (b: { first_name?: string; last_name?: string; profile_blob?: string }) => call<Ok>('PATCH', '/api/me', b),
   salvaFoto: (data: string) => call<Ok>('PUT', '/api/me/photo', { data }),

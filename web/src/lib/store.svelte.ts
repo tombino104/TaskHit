@@ -143,9 +143,18 @@ export async function accedi(username: string, password: string): Promise<void> 
   const pre = await api.prelogin(username);
   const { authKey, wrapKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
   const res = await api.login(username, authKey);
-  await usaChiave(await C.unwrapDek(wrapKey, res.wrapped_key));
+  const grezza = await C.unwrapDek(wrapKey, res.wrapped_key);
+  const prova = await C.recoveryProof(grezza);
+  await usaChiave(grezza);
   scrivi(SBLOCCO, { username: res.user.username, kdf_salt: pre.kdf_salt, kdf: pre.kdf, wrapped_key: res.wrapped_key } satisfies Sblocco);
   await sincronizza();
+  await attivaRecupero(authKey, prova);
+}
+
+/** Gli account nati prima della 0.9 registrano la prova per il recupero appena si ha la password in mano. */
+async function attivaRecupero(auth_key: string, recovery_proof: string): Promise<void> {
+  if (app.utente?.recovery_ready !== false || !app.online) return;
+  try { await api.salvaRecupero({ auth_key, recovery_proof }); await sincronizza(); } catch { /* si riprova al prossimo accesso */ }
 }
 
 /** Le chiavi di un nuovo account, calcolate sul dispositivo. */
@@ -162,6 +171,7 @@ export async function preparaChiavi(password: string, kdf: Kdf | undefined) {
       auth_key: authKey, kdf_salt: C.b64.enc(salt),
       wrapped_key: await C.wrapDek(wrapKey, nuova),
       recovery_wrapped_key: await C.wrapDek(await C.recoveryWrapKey(recupero.bytes), nuova),
+      recovery_proof: await C.recoveryProof(nuova),
     },
   };
 }
@@ -180,9 +190,16 @@ export async function sblocca(password: string): Promise<void> {
   if (!utente) return;
   const salvato = leggi<Sblocco>(SBLOCCO);
   if (salvato && salvato.username === utente.username) {
-    const { wrapKey } = await C.deriveKeys(password, C.b64.dec(salvato.kdf_salt), salvato.kdf);
-    try { await usaChiave(await C.unwrapDek(wrapKey, salvato.wrapped_key)); return; }
+    const { authKey, wrapKey } = await C.deriveKeys(password, C.b64.dec(salvato.kdf_salt), salvato.kdf);
+    let grezza: Uint8Array | null = null;
+    try { grezza = await C.unwrapDek(wrapKey, salvato.wrapped_key); }
     catch { if (!app.online) throw new Error(t('Password errata.')); } // forse è cambiata: si chiede al server
+    if (grezza) {
+      const prova = await C.recoveryProof(grezza);
+      await usaChiave(grezza);
+      await attivaRecupero(authKey, prova);
+      return;
+    }
   }
   if (!app.online) throw new Error(t('Per sbloccare la prima volta serve la connessione.'));
   try { await accedi(utente.username, password); }
@@ -204,6 +221,71 @@ function dimentica(): void {
 export async function esci(): Promise<void> {
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
   dimentica();
+}
+
+// --- Password ---
+/** La chiave dei dati in chiaro, aperta con la password attuale: chi la riceve deve azzerarla. */
+async function apriDek(password: string) {
+  const pre = await api.prelogin(app.utente!.username);
+  const { authKey, wrapKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
+  const { wrapped_key } = await api.mieChiavi(authKey);
+  return { authKey, kdf: pre.kdf, grezza: await C.unwrapDek(wrapKey, wrapped_key) };
+}
+
+/** Le chiavi che proteggono `grezza` con una password nuova. */
+async function chiaviPer(password: string, grezza: Uint8Array, kdf: Kdf) {
+  const salt = C.randomBytes(16);
+  const { authKey, wrapKey } = await C.deriveKeys(password, salt, kdf);
+  return { authKey, kdf_salt: C.b64.enc(salt), wrapped_key: await C.wrapDek(wrapKey, grezza) };
+}
+
+export async function cambiaPassword(attuale: string, nuova: string): Promise<void> {
+  const { authKey, kdf, grezza } = await apriDek(attuale);
+  try {
+    const k = await chiaviPer(nuova, grezza, kdf);
+    await api.cambiaPassword({ auth_key: authKey, new_auth_key: k.authKey, kdf_salt: k.kdf_salt, wrapped_key: k.wrapped_key, recovery_proof: await C.recoveryProof(grezza) });
+    scrivi(SBLOCCO, { username: app.utente!.username, kdf_salt: k.kdf_salt, kdf, wrapped_key: k.wrapped_key } satisfies Sblocco);
+  } finally { grezza.fill(0); }
+  await sincronizza().catch(() => {});
+}
+
+/** Sostituisce la chiave di recupero: quella di prima non vale più. Restituisce la nuova, da mostrare una volta. */
+export async function nuovaChiaveRecupero(password: string): Promise<string> {
+  const { authKey, grezza } = await apriDek(password);
+  try {
+    const chiave = C.newRecoveryKey();
+    await api.salvaRecupero({
+      auth_key: authKey, recovery_proof: await C.recoveryProof(grezza),
+      recovery_wrapped_key: await C.wrapDek(await C.recoveryWrapKey(chiave.bytes), grezza),
+    });
+    // La chiave è già salvata: un errore qui non deve impedire di mostrarla.
+    await sincronizza().catch(() => {});
+    return chiave.text;
+  } finally { grezza.fill(0); }
+}
+
+/** Password dimenticata: la chiave di recupero apre la chiave dei dati, che si richiude con quella nuova. */
+export async function recuperaConChiave(username: string, chiave: string, nuova: string): Promise<void> {
+  const ingresso = await C.recoveryWrapKey(C.parseRecoveryKey(chiave));
+  const { recovery_wrapped_key } = await api.avviaRecupero(username);
+  let grezza: Uint8Array;
+  try { grezza = await C.unwrapDek(ingresso, recovery_wrapped_key); }
+  catch { throw new Error(t('Nome o chiave di recupero non corretti.')); }
+  try {
+    const pre = await api.prelogin(username);
+    const k = await chiaviPer(nuova, grezza, pre.kdf);
+    await api.recupera({ username, recovery_proof: await C.recoveryProof(grezza), auth_key: k.authKey, kdf_salt: k.kdf_salt, wrapped_key: k.wrapped_key });
+  } finally { grezza.fill(0); }
+}
+
+/** Persi password e chiave: con il codice dell'admin nascono chiavi nuove. Restituisce la chiave di recupero. */
+export async function reimpostaConCodice(username: string, code: string, nuova: string): Promise<string> {
+  const pre = await api.prelogin(username);
+  const k = await preparaChiavi(nuova, pre.kdf);
+  k.dek.fill(0);
+  const { auth_key, kdf_salt, wrapped_key, recovery_wrapped_key, recovery_proof } = k.account;
+  await api.reimposta({ username, code, auth_key, kdf_salt, wrapped_key, recovery_wrapped_key, recovery_proof });
+  return k.recupero;
 }
 
 // --- Scritture sugli eventi ---

@@ -92,6 +92,13 @@ export async function decryptJson<T = unknown>(key: CryptoKey, blob: string, con
   return JSON.parse(new TextDecoder().decode(await open(key, b64.dec(blob), context))) as T;
 }
 
+/** Prova di conoscere la chiave dei dati, senza rivelarla: serve a reimpostare la password con la chiave di recupero. */
+export async function recoveryProof(dek: Uint8Array): Promise<string> {
+  const base = await subtle().importKey('raw', dek as BufferSource, 'HKDF', false, ['deriveBits']);
+  const bits = await subtle().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode('th-recovery-proof') }, base, 256);
+  return b64.enc(new Uint8Array(bits));
+}
+
 // --- Chiave di recupero: 160 bit in base32, mostrata una sola volta all'admin. ---
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 

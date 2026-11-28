@@ -7,6 +7,7 @@
   import { api, ApiError, type Blocco as DatiBlocco, type Kdf } from '../api';
   import { accedi, app, messaggio, preparaChiavi } from '../store.svelte';
   import { rotta, sostituisci } from '../router.svelte';
+  import Recupero from './Recupero.svelte';
 
   let { kdf, errore: iniziale = '' }: { kdf: Kdf | null; errore?: string } = $props();
 
@@ -57,7 +58,9 @@
   }
 </script>
 
-{#if chiave}
+{#if rotta.nome === 'recupero'}
+  <Recupero />
+{:else if chiave}
   <ChiaveRecupero {chiave} onfatto={() => (chiave = '')} />
 {:else if inviata}
   <div class="schermata">
@@ -102,6 +105,7 @@
     {#if entra}
       <a href="#/accesso" class="collegamento">{t('Ho già un account')}</a>
     {:else}
+      <a href="#/recupero" class="collegamento">{t('Password dimenticata?')}</a>
       <a href="#/entra" class="collegamento">{t('Hai un codice invito?')}</a>
       <button type="button" class="collegamento vecchio" onclick={() => { vecchio = !vecchio; errore = ''; blocco = null; }}>{vecchio ? t('Entra con nome e cognome') : t('Avevi un nome utente?')}</button>
     {/if}

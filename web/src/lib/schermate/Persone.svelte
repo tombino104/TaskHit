@@ -97,6 +97,17 @@
     eliminando = false;
   }
 
+  // --- Password dimenticata ---
+  let daReimpostare = $state<Persona | null>(null);
+  let codicePassword = $state('');
+  let generando = $state(false);
+  function chiediCodice(p: Persona) { daReimpostare = p; codicePassword = ''; scelta = null; }
+  async function generaCodice() {
+    generando = true;
+    try { codicePassword = (await api.codicePassword(daReimpostare!.id)).code; }
+    catch (e) { avvisa(messaggio(e)); } finally { generando = false; }
+  }
+
   // --- Gruppi e inviti ---
   let nuovoGruppo = $state(false);
   // Membri di un gruppo interno a una classe (rappresentante).
@@ -252,6 +263,7 @@
     <button type="button" class="pulsante pieno grande" onclick={salva}>{t('Salva')}</button>
     {#if !io}
       <button type="button" class="pulsante" onclick={() => modera(scelta!)}>{t('Sospendi, espelli, nome o foto…')}</button>
+      {#if admin}<button type="button" class="pulsante" onclick={() => chiediCodice(scelta!)}>{t('Password dimenticata…')}</button>{/if}
       {#if admin}<button type="button" class="collegamento elimina" onclick={() => chiediElimina(scelta!)}>{t('Elimina account…')}</button>{/if}
     {/if}
   </Foglio>
@@ -263,6 +275,22 @@
     <p class="nota">{t('Si cancellano accesso, foto, eventi privati ed eventi che riguardano solo questa persona. Gli eventi pubblicati per la classe restano, firmati «Account eliminato».')}</p>
     <button type="button" class="pulsante pieno grande" disabled={eliminando || !app.online} aria-busy={eliminando} onclick={elimina}>{t('Elimina per sempre')}</button>
     <button type="button" class="pulsante" onclick={() => (daEliminare = null)}>{t('Annulla')}</button>
+  </Foglio>
+{/if}
+
+{#if daReimpostare}
+  <Foglio titolo={t('Password dimenticata')} onclose={() => (daReimpostare = null)}>
+    {#if codicePassword}
+      <p>{t('Consegna questo codice a {nome}. Vale 24 ore e una volta sola.', { nome: daReimpostare.display_name })}</p>
+      <span class="codice">{codiceLeggibile(codicePassword)}</span>
+      <p class="nota">{t('Nella schermata di accesso: «Password dimenticata?», poi «Ho un codice dell\'admin».')}</p>
+      <button type="button" class="pulsante pieno grande" onclick={() => (daReimpostare = null)}>{t('Fatto')}</button>
+    {:else}
+      <p>{t('Se {nome} ha ancora la chiave di recupero, può fare da sé dalla schermata di accesso senza perdere nulla.', { nome: daReimpostare.display_name })}</p>
+      <p class="nota">{t('Con un codice invece sceglie una password nuova, ma i suoi eventi privati e il compleanno vengono cancellati.')}</p>
+      <button type="button" class="pulsante pieno grande" disabled={generando || !app.online} aria-busy={generando} onclick={generaCodice}>{t('Genera il codice')}</button>
+      <button type="button" class="pulsante" onclick={() => (daReimpostare = null)}>{t('Annulla')}</button>
+    {/if}
   </Foglio>
 {/if}
 

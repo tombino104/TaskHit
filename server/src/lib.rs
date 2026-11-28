@@ -8,6 +8,7 @@ pub mod error;
 pub mod events;
 pub mod meta;
 pub mod moderation;
+pub mod password;
 pub mod people;
 pub mod photos;
 pub mod proposals;

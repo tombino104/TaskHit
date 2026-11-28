@@ -42,7 +42,9 @@ DEK  ──AES-256-GCM(chiave di recupero)──► recovery_wrapped_key  → al
 ```
 
 - Gli eventi privati e il profilo sono cifrati con la DEK (AES-256-GCM, IV casuale, dato aggiuntivo = contesto, p.es. `event:42`, così un blob spostato altrove non si decifra).
-- Cambiare password = ri-avvolgere la DEK, senza ricifrare i dati.
+- Cambiare password = ri-avvolgere la DEK, senza ricifrare i dati. Serve la password attuale; le altre sessioni si chiudono.
+- **Password dimenticata, con la chiave di recupero**: il client scarica `recovery_wrapped_key` (per i nomi inesistenti ne arriva uno finto e stabile), apre la DEK e invia le chiavi nuove con una prova, HKDF(DEK, "th-recovery-proof"). Il server ne conserva solo lo SHA-256. Gli account nati prima della 0.9 la registrano al primo accesso o sblocco. I dati privati restano.
+- **Persa anche la chiave**: l'admin genera un codice (24 ore, un solo uso) e la persona sceglie una password nuova. Nasce una DEK nuova: eventi privati e profilo cifrato vengono cancellati. L'admin può quindi prendere il posto di un account, ma non leggerne i dati privati. Non può farlo per se stesso.
 - La chiave di recupero (160 bit, base32) è mostrata una volta sola alla creazione dell'account (admin o iscrizione con invito) e non è conservata dal server.
 - La DEK sta solo in memoria. Dopo un riavvio l'app mostra gli eventi privati come bloccati finché non si riscrive la password.
 - Il parametro KDF è dichiarato dal server (`/api/setup/status`, `/api/auth/prelogin`) così si può rafforzare in futuro.
@@ -68,7 +70,7 @@ Per la consultazione offline il browser conserva in `localStorage` l'ultima risp
 4. **I promemoria hanno un `fire_at` in chiaro** (il server deve sapere quando mandare la notifica): rivela *quando*, non *cosa*. Il testo della notifica per eventi privati va cifrato e letto dal service worker.
 5. **L'IP del client viene da `cf-connecting-ip`.** Se il server è raggiungibile anche dalla LAN senza tunnel, chi si collega direttamente può falsificarlo e aggirare solo il *proprio* limite per IP; il limite per nome utente resta.
 6. **La difesa DDoS vera è Cloudflare.** Il server aggiunge solo limiti locali e load shedding.
-7. **Non esistono ancora** reimpostazione password, cambio password o rotazione della chiave di recupero (in roadmap). Si possono invece chiudere le sessioni sugli altri dispositivi.
+7. **Chi perde password e chiave di recupero perde i dati privati**, anche passando dal codice dell'admin. Se è l'unico admin a perderle entrambe, non c'è modo di rientrare con quell'account. Creare una chiave di recupero nuova rende inutile la vecchia sul server, ma non nei backup fatti prima.
 8. L'admin gestisce solo l'impianto: non fa parte di alcun gruppo, non riceve eventi né notifiche e non può scriverne. Chi in classe fa anche l'admin usa due account.
 
 ## 4. Dati
@@ -107,6 +109,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `GET /api/events`, `POST /api/events`, `PUT /api/events/{id}`, `POST …/delete`, `GET …/history` | eventi; per un nerd le scritture pubbliche diventano proposte |
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
 | `GET /api/inbox`, `POST /api/inbox/read` | notifiche |
+| `POST /api/me/keys`, `/api/me/password`, `/api/me/recovery`, `/api/auth/recover/start`, `/api/auth/recover`, `/api/auth/reset`, `/api/users/{id}/reset-code` | cambio e recupero della password |
 | `GET /api/meta`, `POST /api/tags`, `POST /api/labels`, `PUT /api/settings`, `PUT /api/plugins/{id}` | materie, etichette, gruppi, impostazioni |
 | `GET /api/users`, `PATCH …/{id}`, `POST …/accept`, `…/reject`, `POST /api/groups` | persone (admin); richieste e gruppi anche ai rappresentanti, per la propria classe (`PUT /api/groups/{id}/members`) |
 | `POST /api/work-groups`, `PUT …/{id}`, `POST …/extend`, `…/close`, `…/delete` | gruppi di lavoro (rappresentanti e capogruppo) |
@@ -187,9 +190,9 @@ Manifest JSON con id, nome, permessi richiesti e punti di aggancio (vista, widge
 - Backup: creazione, scaricamento, password errata e ripristino nel browser; ripristino su un server locale vuoto.
 - Corretti due difetti che nel browser impedivano l'uso: la CSP bloccava WebAssembly (quindi setup e accesso) e i font incorporati come `data:`.
 
-**Presente nell'interfaccia ma non funzionante** (comandi disattivati e indicati «in arrivo»): notifiche push, caricamento di un tema, installazione di plugin, foto profilo. Gli avvisi di un evento si salvano ma non inviano nulla.
+**Presente nell'interfaccia ma non funzionante** (comandi disattivati e indicati «in arrivo»): notifiche push, caricamento di un tema, installazione di plugin. Gli avvisi di un evento si salvano ma non inviano nulla.
 
-**Non ancora implementato**: sincronizzazione incrementale e coda offline, push, sistema dei plugin, cambio/recupero password, modifica o eliminazione di gruppi, materie ed etichette.
+**Non ancora implementato**: sincronizzazione incrementale e coda offline, push, sistema dei plugin, modifica o eliminazione di gruppi, materie ed etichette.
 
 **Non verificato**
 - Su un Umbrel vero la 0.1.2 è installata e raggiungibile dal tunnel. Restano da provare lì i backup e la cartella per la seconda copia.
@@ -205,10 +208,9 @@ PolyForm Noncommercial 1.0.0: consente uso, modifica e distribuzione per scopi n
 
 1. **Sync** incrementale e live (SSE), coda offline, risoluzione dei conflitti.
 2. **Push** (VAPID) e promemoria.
-3. Cambio/recupero password, rotazione della chiave di recupero.
-4. Gestione di gruppi, materie ed etichette; foto profilo; caricamento dei temi.
-5. Sistema dei **plugin**.
-6. Idee future: widget desktop, consigliere «giorno troppo carico», sincronizzazione con calendari nativi.
+3. Gestione di gruppi, materie ed etichette; caricamento dei temi.
+4. Sistema dei **plugin**.
+5. Idee future: widget desktop, consigliere «giorno troppo carico», sincronizzazione con calendari nativi.
 
 ## 13. Rischi aperti
 

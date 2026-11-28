@@ -40,6 +40,7 @@ pub fn routes() -> Router<AppState> {
         .merge(events::routes())
         .merge(proposals::routes())
         .merge(people::routes())
+        .merge(crate::password::routes())
         .merge(crate::work::routes())
         .merge(crate::moderation::routes())
         .merge(crate::photos::routes())
@@ -75,6 +76,8 @@ pub struct AccountKeys {
     pub kdf_salt: String,
     pub wrapped_key: String,
     pub recovery_wrapped_key: Option<String>,
+    /// Vedi `password`: permette di reimpostare la password con la chiave di recupero.
+    pub recovery_proof: Option<String>,
 }
 
 impl AccountKeys {
@@ -88,6 +91,7 @@ impl AccountKeys {
             || !auth::valid_b64(&self.kdf_salt, Some(16), 32)
             || !auth::valid_b64(&self.wrapped_key, None, 512)
             || self.recovery_wrapped_key.as_deref().is_some_and(|k| !auth::valid_b64(k, None, 512))
+            || self.recovery_proof.as_deref().is_some_and(|p| !auth::valid_b64(p, Some(32), 64))
         {
             return Err(ApiError::BadRequest("chiavi non valide"));
         }
@@ -153,6 +157,7 @@ async fn setup(
     let now = now_secs() as i64;
     let (uid, uname, dname, salt, wrapped) = (id.clone(), username.clone(), display_name.clone(), req.kdf_salt.clone(), req.wrapped_key.clone());
     let recovery = req.recovery_wrapped_key.clone();
+    let proof = req.recovery_proof.as_deref().map(crate::password::digest);
     let (first, last) = (req.first_name.clone(), req.last_name.clone());
     st.db
         .run(move |c| {
@@ -163,9 +168,9 @@ async fn setup(
                 return Err(ApiError::Conflict("la configurazione iniziale e' gia' stata completata"));
             }
             tx.execute(
-                "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, recovery_wrapped_key, created_at, updated_at, first_name, last_name)
-                 VALUES (?1, ?2, ?3, 'admin', ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)",
-                params![uid, uname, dname, hash, salt, wrapped, recovery, now, first, last],
+                "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, recovery_wrapped_key, created_at, updated_at, first_name, last_name, recovery_proof)
+                 VALUES (?1, ?2, ?3, 'admin', ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11)",
+                params![uid, uname, dname, hash, salt, wrapped, recovery, now, first, last, proof],
             )?;
             tx.execute("INSERT INTO settings (key, value) VALUES ('setup_completed_at', ?1)", params![now.to_string()])?;
             tx.execute("INSERT INTO audit_log (at, actor_id, action) VALUES (?1, ?2, 'setup_completed')", params![now, uid])?;

@@ -255,15 +255,15 @@ async fn save_plugin(State(st): State<AppState>, user: AuthUser, Path(id): Path<
 
 async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
     let uid = user.id.clone();
-    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64);
-    let (profile, first, last, rename, photo, sessions): Own = st
+    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64, bool);
+    let (profile, first, last, rename, photo, sessions, recovery): Own = st
         .db
         .run(move |c| {
             let sessions: i64 = c.query_row("SELECT COUNT(*) FROM sessions WHERE user_id = ?1 AND expires_at > ?2", params![uid, now()], |r| r.get(0))?;
             Ok(c.query_row(
-                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1) FROM users WHERE id = ?1",
+                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1), recovery_proof IS NOT NULL AND recovery_wrapped_key IS NOT NULL FROM users WHERE id = ?1",
                 params![uid],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions, r.get(5)?)),
             )?)
         })
         .await?;
@@ -271,7 +271,7 @@ async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, A
         "id": user.id, "username": user.username, "display_name": user.display_name, "role": user.role,
         "first_name": first, "last_name": last, "photo": photo,
         "rename_request": rename.and_then(|r| serde_json::from_str::<Value>(&r).ok()),
-        "profile_blob": profile, "sessions": sessions,
+        "profile_blob": profile, "sessions": sessions, "recovery_ready": recovery,
     })))
 }
 

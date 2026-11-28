@@ -4,8 +4,9 @@
   import Foglio from '../ui/Foglio.svelte';
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
+  import ChiaveRecupero from '../ui/ChiaveRecupero.svelte';
   import { api } from '../api';
-  import { app, avvisa, esci, leggiProfilo, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
+  import { app, avvisa, cambiaPassword, esci, leggiProfilo, nuovaChiaveRecupero, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
   import { NOMI_RUOLO } from '../events';
   import { riduciFoto } from '../foto';
   import { gruppiDiLavoro } from '../lavori';
@@ -28,7 +29,7 @@
   const nomeTema = $derived(app.preferenze.modo === 'sistema' ? t('Sistema') : app.preferenze.modo === 'chiaro' ? t('Chiaro') : t('Scuro'));
   const pluginAttivi = $derived(app.meta?.plugins.grafico.user && app.meta.plugins.grafico.instance ? 1 : 0);
 
-  let foglio = $state<'' | 'modifica' | 'privacy'>('');
+  let foglio = $state<'' | 'modifica' | 'privacy' | 'password' | 'recupero'>('');
   let sblocco = $state(false);
   let nome = $state('');
   let cognome = $state('');
@@ -47,6 +48,28 @@
       foglio = ''; avvisa(t('Profilo aggiornato.'));
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }
+  // --- Password e chiave di recupero ---
+  let attuale = $state('');
+  let nuova = $state('');
+  let ripetuta = $state('');
+  let chiave = $state('');
+  function apriAccesso(quale: 'password' | 'recupero') { attuale = nuova = ripetuta = errore = ''; foglio = quale; }
+  async function salvaPassword(ev: SubmitEvent) {
+    ev.preventDefault(); errore = '';
+    if (nuova.length < 10) { errore = t('La password deve avere almeno 10 caratteri.'); return; }
+    if (nuova !== ripetuta) { errore = t('Le password non coincidono.'); return; }
+    occupato = true;
+    try {
+      await cambiaPassword(attuale, nuova);
+      attuale = nuova = ripetuta = ''; foglio = ''; avvisa(t('Password cambiata.'));
+    } catch (e) { errore = messaggio(e); } finally { occupato = false; }
+  }
+  async function creaChiave(ev: SubmitEvent) {
+    ev.preventDefault(); errore = ''; occupato = true;
+    try { chiave = await nuovaChiaveRecupero(attuale); attuale = ''; foglio = ''; scrollTo(0, 0); }
+    catch (e) { errore = messaggio(e); } finally { occupato = false; }
+  }
+
   // --- Foto ---
   let caricando = $state(false);
   async function cambiaFoto(ev: Event) {
@@ -68,6 +91,9 @@
   }
 </script>
 
+{#if chiave}
+  <ChiaveRecupero {chiave} onfatto={() => (chiave = '')} />
+{:else}
 <div class="schermata con-menu profilo">
   <div class="testa">
     <span class="dato">{t('Profilo')}</span>
@@ -131,6 +157,7 @@
   <p class="piede">TaskHit {__VERSIONE__} · {location.host}<br />
     {t('Ultima sincronizzazione: {quando}', { quando: app.ultimaSync ? momento(app.ultimaSync / 1000) : t('mai') })} · {app.online ? t('dati disponibili offline') : t('sei offline')}</p>
 </div>
+{/if}
 
 <Sblocco bind:aperto={sblocco} riga={false} />
 
@@ -161,7 +188,29 @@
       <dt>{t('Accessi')}</dt><dd>{utente.sessions === 1 ? t('1 dispositivo collegato') : t('{n} dispositivi collegati', { n: utente.sessions })}</dd>
     </dl>
     <button type="button" class="pulsante grande" disabled={utente.sessions < 2 || !app.online} onclick={esciAltrove}>{t('Esci dagli altri dispositivi')}</button>
-    <p class="nota">{t('Il cambio password arriva in una prossima versione.')}</p>
+    <button type="button" class="pulsante grande" disabled={!app.online} onclick={() => apriAccesso('password')}>{t('Cambia password')}</button>
+    <button type="button" class="pulsante grande" disabled={!app.online} onclick={() => apriAccesso('recupero')}>{t('Nuova chiave di recupero')}</button>
+    <p class="nota">{t('La chiave di recupero serve se dimentichi la password. Se non l\'hai salvata, creane una nuova.')}</p>
+  </Foglio>
+{:else if foglio === 'password'}
+  <Foglio titolo={t('Cambia password')} onclose={() => (foglio = '')}>
+    <form onsubmit={salvaPassword}>
+      <label class="campo"><span class="dato">{t('Password attuale')}</span><input type="password" bind:value={attuale} required autocomplete="current-password" /></label>
+      <label class="campo"><span class="dato">{t('Nuova password')}</span><input type="password" bind:value={nuova} required autocomplete="new-password" placeholder={t('Almeno 10 caratteri')} /></label>
+      <label class="campo"><span class="dato">{t('Ripeti password')}</span><input type="password" bind:value={ripetuta} required autocomplete="new-password" /></label>
+      <p class="nota">{t('Gli altri dispositivi dovranno accedere di nuovo.')}</p>
+      {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+      <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{occupato ? t('Derivo le chiavi…') : t('Cambia password')}</button>
+    </form>
+  </Foglio>
+{:else if foglio === 'recupero'}
+  <Foglio titolo={t('Nuova chiave di recupero')} onclose={() => (foglio = '')}>
+    <p class="lede">{t('La chiave di prima smette di funzionare. La nuova si vede una volta sola.')}</p>
+    <form onsubmit={creaChiave}>
+      <label class="campo"><span class="dato">{t('Password attuale')}</span><input type="password" bind:value={attuale} required autocomplete="current-password" /></label>
+      {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+      <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{occupato ? t('Derivo le chiavi…') : t('Crea la chiave')}</button>
+    </form>
   </Foglio>
 {/if}
 
