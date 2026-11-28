@@ -1,10 +1,12 @@
 // Stato dell'app e azioni che parlano col server.
 //
 // Offline: l'ultima risposta del server è tenuta nel dispositivo, con gli eventi privati ancora cifrati.
-// La chiave dei dati (DEK) resta solo in memoria: dopo un riavvio si «sblocca» di nuovo con la password.
+// La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
+// finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t } from './i18n';
 import { api, ApiError, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Theme } from './api';
 import * as C from './crypto';
+import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, type Evento, type Filtri } from './events';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, setPrefs, tipoDi, type Preferenze } from './theme';
 
@@ -28,7 +30,9 @@ export const app = $state({
   avviso: '',
 });
 
-let dek: CryptoKey | null = null; // resta solo in memoria
+let dek: CryptoKey | null = null;
+/** Di chi è la chiave già salvata sul dispositivo, per non riscriverla a ogni sincronizzazione. */
+let salvataPer = '';
 let grezzi: EventoServer[] = [];
 /** Cambia a ogni uscita: le risposte arrivate dopo non devono riportare dati sul dispositivo. */
 let epoca = 0;
@@ -120,9 +124,10 @@ export async function sincronizza(): Promise<void> {
     app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     app.ultimaSync = Date.now(); app.online = true;
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
+    await allineaChiave(utente.id);
     await componi();
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) { dimentica(); return; }
+    if (e instanceof ApiError && e.status === 401) { await dimentica(); return; }
     if (e instanceof ApiError && e.status === 0) { app.online = false; return; }
     throw e;
   }
@@ -136,6 +141,7 @@ export async function riprendi(): Promise<boolean> {
   } catch { /* errore del server: si prova con la copia */ }
   if (!app.utente && copia && !app.online) {
     app.utente = copia.utente; app.meta = copia.meta; app.inbox = copia.inbox; grezzi = copia.eventi; app.ultimaSync = copia.at;
+    await allineaChiave(copia.utente.id);
     await componi();
   }
   return app.utente !== null;
@@ -184,7 +190,24 @@ export async function usaChiave(grezza: Uint8Array, ricorda?: Sblocco): Promise<
   grezza.fill(0);
   app.sbloccato = true;
   if (ricorda) scrivi(SBLOCCO, ricorda);
+  // Entrando da zero l'utente non è ancora noto: la si salva alla prima sincronizzazione.
+  salvataPer = '';
+  if (app.utente) await allineaChiave(app.utente.id);
   await componi();
+}
+
+/** Salva sul dispositivo la chiave appena ottenuta, oppure riprende quella salvata prima. */
+async function allineaChiave(utente: string): Promise<void> {
+  const inizio = epoca;
+  if (dek) {
+    if (salvataPer !== utente && (await ricordaChiave(utente, dek))) salvataPer = utente;
+    // Uscita mentre si salvava: sul dispositivo non deve restare nulla.
+    if (inizio !== epoca) await scordaChiave();
+    return;
+  }
+  const trovata = await chiaveRicordata(utente);
+  if (!trovata || inizio !== epoca) return;
+  dek = trovata; salvataPer = utente; app.sbloccato = true;
 }
 
 /** Riapre gli eventi privati con la password: online rifà l'accesso, offline usa i dati tenuti sul dispositivo. */
@@ -209,21 +232,22 @@ export async function sblocca(password: string): Promise<void> {
   catch (e) { throw e instanceof ApiError && e.status === 401 ? new Error(t('Password errata.')) : e; }
 }
 
-function blocca(): void { dek = null; app.sbloccato = false; }
+function blocca(): void { dek = null; salvataPer = ''; app.sbloccato = false; }
 
 /** Toglie dal dispositivo tutto ciò che appartiene all'utente. */
-function dimentica(): void {
+async function dimentica(): Promise<void> {
   epoca++;
   blocca();
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA;
   app.filtri = { ...SENZA_FILTRI };
   cancella(COPIA); cancella(SBLOCCO);
+  await scordaChiave();
 }
 
 export async function esci(): Promise<void> {
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
-  dimentica();
+  await dimentica();
 }
 
 // --- Password ---
@@ -327,7 +351,7 @@ export async function ripristina(nome: string, password: string): Promise<void> 
   const pre = await api.prelogin(utente.username);
   const { authKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
   await api.ripristinaBackup(nome, authKey);
-  dimentica(); // i dati sul dispositivo appartengono allo stato di prima
+  await dimentica(); // i dati sul dispositivo appartengono allo stato di prima
 }
 
 // --- Profilo cifrato ---

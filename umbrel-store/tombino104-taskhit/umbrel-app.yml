@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.10: materie, tipi di evento, classi e gruppi si possono rinominare ed eliminare."
+releaseNotes: "Novità 0.11: la password si scrive solo per accedere, non più per eventi privati e compleanno."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit

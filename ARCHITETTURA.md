@@ -46,7 +46,7 @@ DEK  ──AES-256-GCM(chiave di recupero)──► recovery_wrapped_key  → al
 - **Password dimenticata, con la chiave di recupero**: il client scarica `recovery_wrapped_key` (per i nomi inesistenti ne arriva uno finto e stabile), apre la DEK e invia le chiavi nuove con una prova, HKDF(DEK, "th-recovery-proof"). Il server ne conserva solo lo SHA-256. Gli account nati prima della 0.9 la registrano al primo accesso o sblocco. I dati privati restano.
 - **Persa anche la chiave**: l'admin genera un codice (24 ore, un solo uso) e la persona sceglie una password nuova. Nasce una DEK nuova: eventi privati e profilo cifrato vengono cancellati. L'admin può quindi prendere il posto di un account, ma non leggerne i dati privati. Non può farlo per se stesso.
 - La chiave di recupero (160 bit, base32) è mostrata una volta sola alla creazione dell'account (admin o iscrizione con invito) e non è conservata dal server.
-- La DEK sta solo in memoria. Dopo un riavvio l'app mostra gli eventi privati come bloccati finché non si riscrive la password.
+- La password serve solo per accedere. La DEK resta sul dispositivo in IndexedDB come `CryptoKey` **non esportabile** (`web/src/lib/chiave-dispositivo.ts`), così dopo un riavvio gli eventi privati sono già leggibili; si cancella con «Esci» o quando la sessione finisce. Se il browser non lo permette, la DEK sta solo in memoria e l'app chiede di sbloccare.
 - Il parametro KDF è dichiarato dal server (`/api/setup/status`, `/api/auth/prelogin`) così si può rafforzare in futuro.
 
 ### Sessione e abuso
@@ -60,7 +60,7 @@ DEK  ──AES-256-GCM(chiave di recupero)──► recovery_wrapped_key  → al
 
 ### Cosa resta sul dispositivo
 
-Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo legge i dati pubblici e può tentare di indovinare la password contro Argon2id; non legge i privati senza la password. Tutto viene cancellato con «Esci» o quando la sessione scade.
+Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo sbloccato, con l'accesso ancora attivo, **legge anche gli eventi privati**: la protezione è il blocco schermo del dispositivo. La chiave salvata si può usare ma non esportare dall'app (chi copia l'intero profilo del browser può comunque usarla). Tutto viene cancellato con «Esci» o quando la sessione scade.
 
 ### Limiti dichiarati (leggere prima di fidarsi)
 

@@ -184,7 +184,7 @@
     <dl class="scheda-dati">
       {#if !admin}
         <dt>{t('Privati')}</dt><dd>{t('Cifrati sul dispositivo: il server non li legge.')}</dd>
-        <dt>{t('Stato')}</dt><dd>{app.sbloccato ? t('Sbloccati in questa sessione') : t('Bloccati')}{#if !app.sbloccato}<button type="button" class="sblocca" onclick={() => { foglio = ''; sblocco = true; }}>{t('Sblocca')}</button>{/if}</dd>
+        <dt>{t('Stato')}</dt><dd>{app.sbloccato ? t('Sbloccati su questo dispositivo') : t('Bloccati')}{#if !app.sbloccato}<button type="button" class="sblocca" onclick={() => { foglio = ''; sblocco = true; }}>{t('Sblocca')}</button>{/if}</dd>
       {/if}
       <dt>{t('Accessi')}</dt><dd>{utente.sessions === 1 ? t('1 dispositivo collegato') : t('{n} dispositivi collegati', { n: utente.sessions })}</dd>
     </dl>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Avviso e pannello per riaprire gli eventi privati: la chiave sta solo in memoria.
+  // Avviso e pannello per riaprire gli eventi privati quando il dispositivo non ha ancora la chiave.
   import Foglio from './Foglio.svelte';
   import Icona from './Icona.svelte';
   import { app, avvisa, messaggio, sblocca } from '../store.svelte';
@@ -30,7 +30,7 @@
 
 {#if aperto}
   <Foglio titolo={t('Sblocca')} onclose={() => { aperto = false; password = ''; errore = ''; }}>
-    <p class="lede">{t('I tuoi eventi privati sono cifrati. Scrivi la password per leggerli su questo dispositivo: resta aperto finché non chiudi l\'app.')}</p>
+    <p class="lede">{t('I tuoi eventi privati sono cifrati. Scrivi la password una volta: questo dispositivo la ricorda finché non esci.')}</p>
     <form onsubmit={invia}>
       <label class="campo"><span class="dato">{t('Password')}</span><input type="password" bind:value={password} required autocomplete="current-password" /></label>
       {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
