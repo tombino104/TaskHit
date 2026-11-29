@@ -639,7 +639,7 @@ async fn test(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
         .await?
         .ok_or(ApiError::Conflict(NOT_SUBSCRIBED))?;
     let body = if english(&mine.lang) { "Notifications work on this device." } else { "Su questo dispositivo le notifiche funzionano." };
-    let message = Message { title: "TaskHit".into(), body: body.into(), url: "/#/oggi".into(), tag: "prova".into() };
+    let message = Message { title: "TaskHit".into(), body: body.into(), url: "/#/oggi".into(), tag: format!("prova-{}", auth::random_hex(4)) };
     match send_all(&st, vec![Delivery { target: mine, message }]).await?.first() {
         Some(Outcome::Sent) => Ok(Json(json!({ "ok": true }))),
         _ => Err(ApiError::Conflict(NOT_DELIVERED)),
