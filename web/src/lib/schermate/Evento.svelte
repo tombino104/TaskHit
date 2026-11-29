@@ -8,15 +8,18 @@
   import { app, avvisa, eliminaEvento, messaggio } from '../store.svelte';
   import { indietro, rotta, vai } from '../router.svelte';
   import {
-    etichettaGruppo, fraseStoria, gruppoDi, materiaDi, NOMI_RUOLO, testoAvvisi, testoSu, tipoDi,
+    etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, testoAvvisi, testoSu, tipoDi,
   } from '../events';
   import { dirittoSu } from '../lavori';
-  import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora, orario } from '../dates';
+  import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora } from '../dates';
+  import { notifiche } from '../notifiche.svelte';
 
   const evento = $derived(app.eventi.find((e) => e.id === rotta.arg));
   const materia = $derived(evento ? materiaDi(app.meta, evento.tag_id) : undefined);
   const tinta = $derived(materia?.color ?? '#B4B3BA');
   const inizio = $derived(evento ? daSecondi(evento.starts_at) : new Date());
+  const intero = $derived(!!evento && interoGiorno(evento));
+  const giorni = $derived(evento ? periodo(evento) : '');
   const gruppo = $derived(gruppoDi(app.meta, evento?.group_id ?? null));
   const alunno = $derived(gruppo?.members.find((m) => m.id === evento?.subject_id)?.name);
   const diritto = $derived(!evento || !app.utente ? 'no' : evento.privato ? 'diretto' : dirittoSu(app.utente, gruppo));
@@ -83,8 +86,12 @@
           </div>
           <div class="mono ore">
             <span>{meseBreve(inizio).toUpperCase()} {inizio.getFullYear()}</span>
-            <span class="ora">{ora(evento.starts_at)}</span>
-            {#if evento.ends_at}<span class="ora">{ora(evento.ends_at)}</span>{/if}
+            {#if intero}
+              <span class="ora">{giorni || t('Tutto il giorno')}</span>
+            {:else}
+              <span class="ora">{ora(evento.starts_at)}</span>
+              {#if evento.ends_at}<span class="ora">{ora(evento.ends_at)}</span>{/if}
+            {/if}
           </div>
         </div>
       </div>
@@ -114,7 +121,10 @@
 
       <dl class="scheda-dati">
         <dt>{t('Quando')}</dt>
-        <dd>{dataLunga(inizio)}, {orario(evento.starts_at, evento.ends_at)}</dd>
+        <dd>
+          {#if giorni && evento.ends_at}{t('Da {da} a {a}', { da: dataLunga(inizio), a: dataLunga(daSecondi(evento.ends_at)) })}
+          {:else}{dataLunga(inizio)}, {quandoOrario(evento)}{/if}
+        </dd>
         <dt>{t('Per')}</dt>
         <dd>{evento.privato ? t('Solo tu') : alunno ? `${alunno} · ${etichettaGruppo(gruppo)}` : etichettaGruppo(gruppo)}</dd>
         <dt>{t('Visibilità')}</dt>
@@ -170,7 +180,8 @@
   {:else if foglio === 'avvisi'}
     <Foglio titolo={t('Promemoria')} onclose={() => (foglio = '')}>
       <p class="lede">{t('Avvisi scelti:')} <strong>{testoAvvisi(evento.alerts)}</strong>.</p>
-      <p class="nota">{t('Le notifiche sul dispositivo arrivano in una prossima versione: per ora l\'avviso viene solo salvato con l\'evento.')}</p>
+      <p class="nota">{notifiche.attive ? t('Gli avvisi arrivano come notifica su questo dispositivo.') : t('Per ricevere gli avvisi attiva le notifiche su questo dispositivo.')}</p>
+      {#if !notifiche.attive}<a href="#/aspetto" class="pulsante grande">{t('Vai alle notifiche')}</a>{/if}
       <a href="#/modifica/{evento.id}" class="pulsante pieno grande">{t('Cambia avvisi')}</a>
     </Foglio>
   {:else if foglio === 'elimina'}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notifiche } from '../notifiche.svelte';
   import { t } from '../i18n';
   import Avatar from '../ui/Avatar.svelte';
   import Foglio from '../ui/Foglio.svelte';
@@ -135,7 +136,7 @@
       <a {href}><span class="serif">{titolo}</span><span class="valore">{valore}<Icona nome="destra" size={16} /></span></a>
     {/snippet}
     {@render riga('#/aspetto', t('Aspetto e tema'), nomeTema)}
-    {#if !admin}{@render riga('#/aspetto', t('Notifiche'), t('In arrivo'))}{/if}
+    {#if !admin}{@render riga('#/aspetto', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
     {#if !admin && classe}{@render riga('#/classe', t('La mia classe'), t('{n} persone', { n: mieiGruppi.find((g) => g.kind === 'classe')!.members.length }))}{/if}
     {#if !admin && (utente.role === 'rappresentante' || gruppiDiLavoro(app.meta).length)}
       {@render riga('#/lavori', t('Gruppi di lavoro'), lavoriAperti ? lavoriAperti === 1 ? t('1 aperto') : t('{n} aperti', { n: lavoriAperti }) : t('Nessuno aperto'))}

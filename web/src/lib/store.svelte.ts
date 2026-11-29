@@ -7,7 +7,8 @@ import { t } from './i18n';
 import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Theme } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
-import { SENZA_FILTRI, type Evento, type Filtri } from './events';
+import { SENZA_FILTRI, orariAvvisi, type Evento, type Filtri } from './events';
+import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, setPrefs, tipoDi, type Preferenze } from './theme';
 
 const COPIA = 'th-copia';
@@ -131,6 +132,7 @@ export async function sincronizza(): Promise<void> {
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
     await componi();
+    void allineaNotifiche(utente.id, utente.role);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { await dimentica(); return; }
     if (e instanceof ApiError && e.status === 0) { app.online = false; return; }
@@ -246,6 +248,7 @@ function blocca(): void { dek = null; salvataPer = ''; app.sbloccato = false; }
 async function dimentica(): Promise<void> {
   epoca++;
   blocca();
+  sospendiNotifiche();
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA;
   app.filtri = { ...SENZA_FILTRI };
@@ -255,6 +258,7 @@ async function dimentica(): Promise<void> {
 
 export async function esci(): Promise<void> {
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
+  await esciDalleNotifiche();
   await dimentica();
 }
 
@@ -335,6 +339,10 @@ export async function salvaEvento(
     const id = esistente?.id ?? [...C.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
     const payload = await C.encryptJson(dek, campi, `event:${id}`);
     esito = esistente ? await api.modifica(id, { rev: esistente.rev, payload }) : await api.creaPrivato(id, payload);
+    // Il server non può leggere l'evento: le ore degli avvisi gliele dice il dispositivo.
+    if (campi.alerts.length || esistente?.alerts.length) {
+      await api.promemoria(id, orariAvvisi(campi.starts_at, campi.alerts)).catch(() => { /* l'evento è salvato comunque */ });
+    }
   } else {
     const data: DatiPubblici = { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id };
     esito = esistente

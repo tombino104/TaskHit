@@ -19,6 +19,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_nomi_foto_moderazione.sql"),
     include_str!("../migrations/007_account_eliminati.sql"),
     include_str!("../migrations/008_password.sql"),
+    include_str!("../migrations/009_vacanze.sql"),
+    include_str!("../migrations/010_notifiche.sql"),
 ];
 
 /// Versione dello schema che questa build conosce.
@@ -141,5 +143,28 @@ mod tests {
         assert_eq!(one(&format!("SELECT COUNT(*) FROM proposals WHERE json_extract(data, '$.sub_kind') = 'recupero' AND json_extract(data, '$.label_id') = {verifica}")), 1);
         assert_eq!(one("SELECT COUNT(*) FROM labels WHERE hidden = 1"), 1);
         assert_eq!(one("SELECT COUNT(*) FROM users WHERE id = 'x' AND block_kind = 'sospeso'"), 1);
+    }
+
+    #[test]
+    fn upgrading_turns_fsl_into_the_internship_type() {
+        let mut c = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..8] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", 8).unwrap();
+        c.execute_batch(
+            "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, created_at, updated_at)
+             VALUES ('r','rap','R','rappresentante','h','s','w',0,0);
+             INSERT INTO groups (id, name, kind, created_at) VALUES ('g','4B','classe',0);
+             INSERT INTO events (id, visibility, owner_id, group_id, title, label_id, starts_at, created_by, created_at, updated_by, updated_at)
+             SELECT 'e','public','r','g','Stage', id, 1,'r',0,'r',0 FROM labels WHERE name = 'FSL';
+             INSERT INTO inbox (id, user_id, kind, created_at) VALUES ('i','r','added',5);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(one("SELECT COUNT(*) FROM events e JOIN labels l ON l.id = e.label_id WHERE l.name = 'Stage FSL' AND l.days_off = 1"), 1);
+        assert_eq!(one("SELECT COUNT(*) FROM labels WHERE name IN ('Vacanze','Stage FSL','FSL')"), 2);
+        assert_eq!(one("SELECT COUNT(*) FROM inbox WHERE pushed_at IS NULL"), 0, "le vecchie notizie non partono");
     }
 }

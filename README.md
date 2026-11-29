@@ -22,6 +22,8 @@
 ## Cosa fa
 
 - **Calendario** per giorno, settimana e mese, con materie colorate, tipi di evento, filtri e ricerca.
+- **Vacanze e stage** su più giorni, segnati sul calendario: creando una verifica si vede se il giorno è libero.
+- **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Ruoli**: l'admin gestisce solo il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
@@ -36,7 +38,7 @@
 - **Consultazione offline** e installazione come app (PWA) su telefono e computer.
 - **Grafico del carico** della settimana.
 
-**In arrivo:** notifiche push, plugin installabili, caricamento dei temi dall'app.
+**In arrivo:** plugin installabili, caricamento dei temi dall'app.
 
 I limiti di sicurezza e ciò che non è stato verificato sono in [`ARCHITETTURA.md`](ARCHITETTURA.md): leggilo prima di affidare all'app dati veri.
 
@@ -82,7 +84,7 @@ Sviluppo dell'interfaccia con ricarica a caldo: `cd web && npm run dev` (inoltra
 ## Test
 
 ```bash
-cd server && cargo test                 # 20 test di integrazione e 1 unitario
+cd server && cargo test                 # 39 test di integrazione e 11 unitari
 cd web && npm test                      # crittografia, date, eventi, temi, traduzioni
 cd web && npx svelte-check --tsgo       # tipi
 

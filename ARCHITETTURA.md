@@ -67,7 +67,7 @@ Per la consultazione offline il browser conserva in `localStorage` l'ultima risp
 1. **Cloudflare vede i dati pubblici.** Il tunnel termina il TLS da loro: eventi pubblici, nomi utente e metadati passano in chiaro per Cloudflare. Vedrebbe anche `auth_key` in transito (non la password). Gli eventi privati sono cifrati prima di partire.
 2. **Un operatore malevolo del server può comunque rubare la password**, servendo al browser un JavaScript modificato. La cifratura end-to-end protegge da database, disco e backup letti da altri e da un amministratore *curioso ma onesto*; non da chi controlla attivamente il codice servito. Il requisito «invisibile anche all'admin» è soddisfatto in questo senso, non in senso assoluto.
 3. **La chiave di SQLCipher sta in `/data/secrets/db.key`**, accanto al database, e i backup di Umbrel includono la cartella dati. SQLCipher quindi protegge da una copia del solo file `.db` o da un disco estratto da un sistema che non conserva anche i segreti; non è una protezione contro chi legge l'intera cartella. Per questo i contenuti sensibili sono comunque cifrati dal client.
-4. **I promemoria hanno un `fire_at` in chiaro** (il server deve sapere quando mandare la notifica): rivela *quando*, non *cosa*. Il testo della notifica per eventi privati va cifrato e letto dal service worker.
+4. **I promemoria hanno un `fire_at` in chiaro** (il server deve sapere quando mandare la notifica): rivela *quando*, non *cosa*. Per un evento privato la notifica dice solo che c'è un impegno in arrivo.
 5. **L'IP del client viene da `cf-connecting-ip`.** Se il server è raggiungibile anche dalla LAN senza tunnel, chi si collega direttamente può falsificarlo e aggirare solo il *proprio* limite per IP; il limite per nome utente resta.
 6. **La difesa DDoS vera è Cloudflare.** Il server aggiunge solo limiti locali e load shedding.
 7. **Chi perde password e chiave di recupero perde i dati privati**, anche passando dal codice dell'admin. Se è l'unico admin a perderle entrambe, non c'è modo di rientrare con quell'account. Creare una chiave di recupero nuova rende inutile la vecchia sul server, ma non nei backup fatti prima.
@@ -82,13 +82,13 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `users` | nome utente normalizzato, ruolo (`admin`, `rappresentante`, `nerd`, `alunno`), hash di `auth_key`, `kdf_salt`, `wrapped_key`, `recovery_wrapped_key`, `profile_blob` cifrato |
 | `sessions` | SHA-256 del token, scadenza |
 | `groups`, `group_members` | classi e gruppi; `parent_id` lega un gruppo a una classe (solo i suoi membri vi entrano) |
-| `tags`, `labels` | materie con colore esadecimale; tipi testuali (interrogazione, ed. Civica, verifica, verifica di recupero, corso scolastico/extrascolastico, rientro, FSL, altro), con sotto-tipo opzionale |
+| `tags`, `labels` | materie con colore esadecimale; tipi testuali (interrogazione, ed. Civica, verifica, verifica di recupero, corso scolastico/extrascolastico, rientro, stage FSL, vacanze, altro), con sotto-tipo opzionale; `days_off` segna quelli che occupano giorni interi senza verifiche |
 | `events` | pubblici: campi in chiaro; privati: **solo** `payload` cifrato. Un `CHECK` del database impone la separazione. Creatore/modificatore e timestamp registrati dal server, `rev` per la concorrenza, cancellazione logica |
 | `reminders` | promemoria opzionali per evento |
 | `proposals` | modifiche dei «Nerd» in attesa di approvazione (`create`/`update`/`delete`, stato) |
 | `inbox` | notifiche per utente: aggiunto, modificato, eliminato, proposta, decisione |
 | `changes` | registro ordinato (`seq`) per la sincronizzazione |
-| `push_subscriptions` | sottoscrizioni Web Push |
+| `push_subscriptions`, `push_prefs` | iscrizioni Web Push (legate alla sessione) e cosa vuole ricevere ognuno |
 | `invites` | codici invito per gruppo (7 giorni, revocabili, uno attivo per gruppo) |
 | `event_history` | cronologia degli eventi pubblici: chi ha cambiato cosa e chi ha approvato |
 | `settings`, `plugin_state`, `audit_log`, `backups` | impostazioni di istanza, plugin attivi (per istanza o per utente), registro di audit, elenco dei backup |
@@ -103,6 +103,14 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 
 **Da fare**: lettura incrementale `GET /api/sync?since=<seq>` sul registro `changes` (già compilato dal server), canale SSE, coda delle modifiche offline.
 
+## Notifiche push
+
+- **Web Push** senza servizi propri di terzi: il server cifra ogni messaggio per il dispositivo (RFC 8291, verificato sull'esempio della RFC) e si firma con una chiave VAPID generata al primo uso e tenuta nel database, quindi nei backup. Google, Apple o Mozilla consegnano senza leggere; sanno però quando e a quale dispositivo.
+- Il server chiama **solo** i servizi di notifica dei browser (elenco in `server/src/push.rs`): l'indirizzo lo manda il client e non deve poter puntare altrove. Serve che il server esca su Internet.
+- Le novità partono dall'Inbox (ogni 10 secondi), non per chi le ha scritte; quelle già lette non partono. «Non disturbare» (22–07, fuso dell'istanza) le trattiene fino al mattino; più di tre insieme diventano un riepilogo.
+- Promemoria: «la sera prima» alle 19, gli altri all'ora dell'evento ma tra le 7 e le 21. Quelli pubblici li calcola il server (se l'evento riguarda una persona, avvisano solo lei); quelli privati il dispositivo, che manda solo gli orari.
+- L'iscrizione cade con la sessione (uscita, cambio password, sospensione, scadenza dopo 30 giorni); al nuovo accesso l'app la rifà da sola.
+
 ## API
 
 | Percorso | Contenuto |
@@ -110,6 +118,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `GET /api/events`, `POST /api/events`, `PUT /api/events/{id}`, `POST …/delete`, `GET …/history` | eventi; per un nerd le scritture pubbliche diventano proposte |
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
 | `GET /api/inbox`, `POST /api/inbox/read` | notifiche |
+| `GET /api/push`, `PUT …/subscription`, `POST …/subscription/delete`, `PUT …/prefs`, `POST …/test`, `PUT /api/events/{id}/reminders` | notifiche push e promemoria degli eventi privati |
 | `POST /api/me/keys`, `/api/me/password`, `/api/me/recovery`, `/api/auth/recover/start`, `/api/auth/recover`, `/api/auth/reset`, `/api/users/{id}/reset-code` | cambio e recupero della password |
 | `GET /api/meta`, `POST /api/tags`, `POST /api/labels` (`PATCH`/`DELETE …/{id}`), `PUT /api/settings`, `PUT /api/plugins/{id}` | materie, etichette, gruppi, impostazioni |
 | `GET /api/users`, `PATCH …/{id}`, `POST …/accept`, `…/reject`, `POST /api/groups` | persone (admin); richieste e gruppi anche ai rappresentanti, per la propria classe (`PUT /api/groups/{id}/members`, `PATCH`/`DELETE /api/groups/{id}`, `GET …/{id}/impact`) |
@@ -192,11 +201,12 @@ Manifest JSON con id, nome, permessi richiesti e punti di aggancio (vista, widge
 - Backup: creazione, scaricamento, password errata e ripristino nel browser; ripristino su un server locale vuoto.
 - Corretti due difetti che nel browser impedivano l'uso: la CSP bloccava WebAssembly (quindi setup e accesso) e i font incorporati come `data:`.
 
-**Presente nell'interfaccia ma non funzionante** (comandi disattivati e indicati «in arrivo»): notifiche push, caricamento di un tema, installazione di plugin. Gli avvisi di un evento si salvano ma non inviano nulla.
+**Presente nell'interfaccia ma non funzionante** (comandi disattivati e indicati «in arrivo»): caricamento di un tema, installazione di plugin.
 
-**Non ancora implementato**: sincronizzazione incrementale e coda offline, push, sistema dei plugin.
+**Non ancora implementato**: sincronizzazione incrementale e coda offline, sistema dei plugin.
 
 **Non verificato**
+- Notifiche: provate con Chrome su macOS attraverso il servizio di Google; non ancora su iPhone, Android o Firefox veri.
 - Su un Umbrel vero la 0.1.2 è installata e raggiungibile dal tunnel. Restano da provare lì i backup e la cartella per la seconda copia.
 - `requiresHttps: true` con `manifestVersion: 2.0` presume UmbrelOS 2.x; il cookie `__Host-` richiede HTTPS. Se la tua versione è precedente, va riverificato.
 - Prove su telefoni veri (Safari/iOS compreso), tempo di Argon2id su dispositivi lenti, installazione come PWA, comportamento di `Origin`/`Host` dietro il proxy di Umbrel.
@@ -209,10 +219,9 @@ PolyForm Noncommercial 1.0.0: consente uso, modifica e distribuzione per scopi n
 ## 12. Roadmap
 
 1. **Sync** incrementale e live (SSE), coda offline, risoluzione dei conflitti.
-2. **Push** (VAPID) e promemoria.
-3. Caricamento dei temi.
-4. Sistema dei **plugin**.
-5. Idee future: widget desktop, consigliere «giorno troppo carico», sincronizzazione con calendari nativi.
+2. Caricamento dei temi.
+3. Sistema dei **plugin**.
+4. Idee future: widget desktop, consigliere «giorno troppo carico», sincronizzazione con calendari nativi.
 
 ## 13. Rischi aperti
 

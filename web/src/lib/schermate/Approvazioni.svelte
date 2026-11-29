@@ -6,8 +6,8 @@
   import { api, type Proposta, type TipoProposta } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { colore, differenze, etichettaGruppo, gruppoDi, NOMI_RUOLO, riassunto, righeModifiche, testoAvvisi } from '../events';
-  import { daSecondi, dataBreve, orario, quantoFa } from '../dates';
+  import { quandoOrario, colore, differenze, etichettaGruppo, gruppoDi, NOMI_RUOLO, riassunto, righeModifiche, testoAvvisi } from '../events';
+  import { daSecondi, dataBreve, quantoFa } from '../dates';
 
   /** Una decisione si può annullare per qualche secondo: parte allo scadere o quando si lascia la pagina. */
   const ATTESA = 6000;
@@ -69,7 +69,7 @@
     const d = p.data;
     return [
       { campo: t('DATA'), prima: '', dopo: dataBreve(daSecondi(d.starts_at)) },
-      { campo: t('ORA'), prima: '', dopo: orario(d.starts_at, d.ends_at) },
+      { campo: t('ORA'), prima: '', dopo: quandoOrario(d) },
       { campo: t('VISIB.'), prima: '', dopo: t('Pubblico') },
       ...(d.alerts.length ? [{ campo: t('AVVISO'), prima: '', dopo: testoAvvisi(d.alerts) }] : []),
       ...(d.description ? [{ campo: t('TESTO'), prima: '', dopo: d.description }] : []),
@@ -105,7 +105,7 @@
 
       <span class="dato {a.tono}">{a.testo}</span>
       <h2 class:barrato={p.kind === 'delete'}>{p.data.title}</h2>
-      <span class="riga-meta"><i class="quadratino" style:background={colore(app.meta, p.data.tag_id)}></i>{riassunto(app.meta, p.data)} · {p.kind === 'delete' ? `${dataBreve(daSecondi(p.data.starts_at))}, ${orario(p.data.starts_at, null)}` : etichettaGruppo(gruppoDi(app.meta, p.data.group_id))}</span>
+      <span class="riga-meta"><i class="quadratino" style:background={colore(app.meta, p.data.tag_id)}></i>{riassunto(app.meta, p.data)} · {p.kind === 'delete' ? `${dataBreve(daSecondi(p.data.starts_at))}, ${quandoOrario(p.data)}` : etichettaGruppo(gruppoDi(app.meta, p.data.group_id))}</span>
 
       {#if l.length}
         <div role="table" aria-label={t('Campi')} class="tabella">

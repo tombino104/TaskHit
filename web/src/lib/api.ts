@@ -92,6 +92,8 @@ export interface Tipo {
   id: string; name: string; subs: string[]; personal: boolean;
   /** Tipi ritirati: servono solo a leggere gli eventi vecchi. */
   hidden: boolean;
+  /** Giorni interi in cui non si mettono verifiche: vacanze, ponti, stage. */
+  days_off: boolean;
 }
 export interface Membro { id: string; name: string; role: Ruolo; photo: number | null }
 export interface Gruppo {
@@ -161,6 +163,9 @@ export interface StatoBackup {
   copy: { active: boolean; latest_copied: boolean }; items: Backup[]; dir: string;
 }
 
+export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; quiet: boolean }
+export interface StatoPush { key: string; endpoint: string | null; prefs: PreferenzePush }
+
 type Ok = { ok: boolean };
 const id = encodeURIComponent;
 
@@ -189,10 +194,10 @@ export const api = {
 
   meta: () => call<Meta>('GET', '/api/meta'),
   creaMateria: (name: string, color: string) => call<{ id: string }>('POST', '/api/tags', { name, color }),
-  creaTipo: (name: string) => call<{ id: string }>('POST', '/api/labels', { name }),
+  creaTipo: (name: string, days_off?: boolean) => call<{ id: string }>('POST', '/api/labels', { name, days_off }),
   salvaMateria: (tagId: string, name: string, color: string) => call<Ok>('PATCH', `/api/tags/${id(tagId)}`, { name, color }),
   eliminaMateria: (tagId: string) => call<Ok>('DELETE', `/api/tags/${id(tagId)}`),
-  salvaTipo: (labelId: string, name: string) => call<Ok>('PATCH', `/api/labels/${id(labelId)}`, { name }),
+  salvaTipo: (labelId: string, name: string, days_off?: boolean) => call<Ok>('PATCH', `/api/labels/${id(labelId)}`, { name, days_off }),
   eliminaTipo: (labelId: string) => call<Ok>('DELETE', `/api/labels/${id(labelId)}`),
   salvaImpostazioni: (b: Partial<Impostazioni>) => call<Ok>('PUT', '/api/settings', b),
   salvaPlugin: (plugin: string, scope: 'user' | 'instance', enabled: boolean) => call<Ok>('PUT', `/api/plugins/${id(plugin)}`, { scope, enabled }),
@@ -217,6 +222,13 @@ export const api = {
   elimina: (eventId: string, rev: number, note?: string) =>
     call<{ status: EsitoScrittura }>('POST', `/api/events/${id(eventId)}/delete`, { rev, note }),
   storia: (eventId: string) => call<{ history: VoceStoria[] }>('GET', `/api/events/${id(eventId)}/history`),
+
+  statoPush: () => call<StatoPush>('GET', '/api/push'),
+  iscriviPush: (b: { endpoint: string; p256dh: string; auth: string; lang: string }) => call<Ok>('PUT', '/api/push/subscription', b),
+  disiscriviPush: () => call<Ok>('POST', '/api/push/subscription/delete', {}),
+  preferenzePush: (b: PreferenzePush) => call<Ok>('PUT', '/api/push/prefs', b),
+  provaPush: () => call<Ok>('POST', '/api/push/test', {}),
+  promemoria: (eventId: string, times: number[]) => call<Ok>('PUT', `/api/events/${id(eventId)}/reminders`, { times }),
 
   inbox: () => call<Inbox>('GET', '/api/inbox'),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),

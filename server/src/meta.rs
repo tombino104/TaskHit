@@ -57,10 +57,10 @@ async fn meta(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
             let tags = rows(c, "SELECT id, name, color FROM tags ORDER BY sort, name COLLATE NOCASE", |r| {
                 Ok(json!({ "id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "color": r.get::<_, String>(2)? }))
             })?;
-            let labels = rows(c, "SELECT id, name, subs, personal, hidden FROM labels ORDER BY sort, name COLLATE NOCASE", |r| {
+            let labels = rows(c, "SELECT id, name, subs, personal, hidden, days_off FROM labels ORDER BY sort, name COLLATE NOCASE", |r| {
                 let subs: String = r.get(2)?;
                 Ok(json!({ "id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?,
-                           "subs": subs.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>(), "personal": r.get::<_, bool>(3)?, "hidden": r.get::<_, bool>(4)? }))
+                           "subs": subs.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>(), "personal": r.get::<_, bool>(3)?, "hidden": r.get::<_, bool>(4)?, "days_off": r.get::<_, bool>(5)? }))
             })?;
 
             // Ognuno vede i propri gruppi e i compagni che ne fanno parte. L'admin vede tutti i gruppi
@@ -161,6 +161,8 @@ async fn create_tag(State(st): State<AppState>, user: AuthUser, Json(req): Json<
 #[derive(Deserialize)]
 struct LabelReq {
     name: String,
+    /// Giorni interi in cui non si mettono verifiche. Se manca, resta com'e'.
+    days_off: Option<bool>,
 }
 
 async fn create_label(State(st): State<AppState>, user: AuthUser, Json(req): Json<LabelReq>) -> Result<Json<Value>, ApiError> {
@@ -173,7 +175,7 @@ async fn create_label(State(st): State<AppState>, user: AuthUser, Json(req): Jso
             if common::exists(c, "SELECT 1 FROM labels WHERE name = ?1", &name)? {
                 return Err(ApiError::Conflict("esiste gia' un tipo con questo nome"));
             }
-            c.execute("INSERT INTO labels (id, name, sort) VALUES (?1, ?2, 50)", params![lid, name])?;
+            c.execute("INSERT INTO labels (id, name, sort, days_off) VALUES (?1, ?2, 50, ?3)", params![lid, name, req.days_off.unwrap_or(false)])?;
             common::log_change(c, "label", &lid, "upsert", None, None, 1)
         })
         .await?;
@@ -230,7 +232,7 @@ async fn update_label(State(st): State<AppState>, user: AuthUser, Path(id): Path
             if c.prepare("SELECT 1 FROM labels WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
                 return Err(ApiError::Conflict("esiste gia' un tipo con questo nome"));
             }
-            if c.execute("UPDATE labels SET name = ?2 WHERE id = ?1 AND hidden = 0", params![id, name])? == 0 {
+            if c.execute("UPDATE labels SET name = ?2, days_off = coalesce(?3, days_off) WHERE id = ?1 AND hidden = 0", params![id, name, req.days_off])? == 0 {
                 return Err(ApiError::NotFound);
             }
             common::log_change(c, "label", &id, "upsert", None, None, 1)

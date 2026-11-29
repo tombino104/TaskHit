@@ -1,5 +1,5 @@
 //! API HTTP: stato, primo avvio, accesso, sessione e temi; il resto e' nei moduli
-//! `events`, `proposals`, `people` e `meta`. I backup stanno in `backup`; le push sono in roadmap (vedi ARCHITETTURA.md).
+//! `events`, `proposals`, `people` e `meta`. I backup stanno in `backup`, le notifiche in `push`.
 
 use crate::{
     auth::{self, AuthUser},
@@ -45,6 +45,7 @@ pub fn routes() -> Router<AppState> {
         .merge(crate::moderation::routes())
         .merge(crate::photos::routes())
         .merge(meta::routes())
+        .merge(crate::push::routes())
         .merge(crate::backup::routes())
         .fallback(|| async { ApiError::NotFound })
 }

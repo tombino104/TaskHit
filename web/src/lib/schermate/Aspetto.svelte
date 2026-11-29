@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
   import Icona from '../ui/Icona.svelte';
-  import Interruttore from '../ui/Interruttore.svelte';
+  import Notifiche from '../ui/Notifiche.svelte';
   import Lingue from '../ui/Lingue.svelte';
   import { app, caricaTemi, scegliPreferenze } from '../store.svelte';
   import { pickTheme, tipoDi, type Modo } from '../theme';
@@ -18,13 +18,6 @@
   });
   const VERSIONI = ['chiaro', 'scuro'] as const;
 
-  const NOTIFICHE = [
-    [t('Nuovi eventi pubblici'), t('Quando qualcuno aggiunge un evento per la classe')],
-    [t('Modifiche ed eliminazioni'), t('Date, orari o eventi annullati')],
-    [t('Promemoria'), t('Gli avvisi che imposti su ogni evento')],
-    [t('Proposte da approvare'), t('Solo per i rappresentanti')],
-    [t('Non disturbare'), t('Silenzia tutto dalle 22:00 alle 07:00')],
-  ] as const;
 </script>
 
 <div class="schermata aspetto">
@@ -68,13 +61,7 @@
   </section>
 
   {#if app.utente?.role !== 'admin'}
-  <section class="notifiche">
-    <h2 class="dato">{t('Notifiche push · in arrivo')}</h2>
-    {#each NOTIFICHE as [nome, descrizione] (nome)}
-      <Interruttore {nome} {descrizione} attivo={false} disabilitato />
-    {/each}
-    <button type="button" class="pulsante prova" disabled>{t('Invia una notifica di prova')}</button>
-  </section>
+    <Notifiche />
   {/if}
 </div>
 
@@ -93,7 +80,4 @@
   .segni i:last-child { width: 10px; height: 10px; border-radius: 50%; }
   .nome { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
   .nome .serif { font-size: 22px; line-height: 1; overflow-wrap: anywhere; }
-  .notifiche { gap: 0; }
-  .notifiche h2 { margin-bottom: 4px; }
-  .prova { margin-top: 16px; font-size: 14px; }
 </style>

@@ -7,17 +7,22 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use taskhit_server::{auth, backup, build_state, config::Config, router, themes, work};
+use taskhit_server::{auth, backup, build_state, config::Config, push, router, state::AppState, themes, work};
 use tower::ServiceExt;
 
 fn app(tweak: impl FnOnce(&mut Config)) -> (Router, PathBuf) {
+    let (state, dir) = state(tweak);
+    (router(state), dir)
+}
+
+fn state(tweak: impl FnOnce(&mut Config)) -> (AppState, PathBuf) {
     let dir = std::env::temp_dir().join(format!("taskhit-test-{}", auth::random_hex(8)));
     let mut cfg = Config::default();
     cfg.paths.data_dir = dir.clone();
     cfg.paths.web_dir = dir.join("web");
     cfg.security.cookie_secure = false;
     tweak(&mut cfg);
-    (router(build_state(cfg).expect("stato")), dir)
+    (build_state(cfg).expect("stato"), dir)
 }
 
 fn key(byte: u8) -> String { B64.encode([byte; 32]) }
@@ -370,6 +375,7 @@ async fn web_fallback_serves_app_routes_but_404s_missing_files() {
 
 /// Admin + una classe + un utente per ogni ruolo indicato; restituisce i cookie.
 struct Classe {
+    state: AppState,
     app: Router,
     admin: String,
     group: String,
@@ -377,16 +383,17 @@ struct Classe {
 
 impl Classe {
     async fn nuova() -> Self {
-        let (app, _dir) = app(|c| {
+        let (state, _dir) = state(|c| {
             c.security.api_requests_per_minute = 10_000;
             c.security.login_attempts_per_minute_ip = 1_000;
             c.security.login_attempts_per_minute_user = 50;
         });
+        let app = router(state.clone());
         let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("admin", 1)), &[]).await;
         let admin = cookie_of(&h);
         let (s, _, g) = send(&app, Method::POST, "/api/groups", Some(json!({"name":"4B","kind":"classe"})), &[("cookie", &admin)]).await;
         assert_eq!(s, StatusCode::OK, "{g}");
-        Self { app, admin, group: g["id"].as_str().unwrap().to_owned() }
+        Self { state, app, admin, group: g["id"].as_str().unwrap().to_owned() }
     }
 
     async fn get(&self, uri: &str, cookie: &str) -> (StatusCode, Value) {
@@ -458,7 +465,7 @@ async fn invites_require_admin_approval() {
     let (_, meta) = c.get("/api/meta", &anna).await;
     assert_eq!(meta["groups"][0]["name"], "4B");
     assert_eq!(meta["tags"].as_array().unwrap().len(), 7, "materie di partenza");
-    assert_eq!(meta["labels"].as_array().unwrap().len(), 8);
+    assert_eq!(meta["labels"].as_array().unwrap().len(), 9);
 
     // Un codice revocato non vale piu'.
     let (_, invs) = c.get("/api/invites", &c.admin).await;
@@ -803,7 +810,7 @@ async fn work_groups_are_temporary_private_and_led_by_their_leader() {
     let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("admin", 1)), &[]).await;
     let admin = cookie_of(&h);
     let (_, _, g) = send(&app, Method::POST, "/api/groups", Some(json!({"name":"4B","kind":"classe"})), &[("cookie", &admin)]).await;
-    let c = Classe { app: app.clone(), admin, group: g["id"].as_str().unwrap().to_owned() };
+    let c = Classe { state: state.clone(), app: app.clone(), admin, group: g["id"].as_str().unwrap().to_owned() };
     let (rid, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
     let (aid, anna) = c.iscrivi("anna", "alunno", 3).await;
     let (lid, luca) = c.iscrivi("luca", "alunno", 4).await;
@@ -1420,4 +1427,146 @@ async fn subjects_types_and_groups_can_be_renamed_and_deleted() {
     assert!(c.get("/api/meta", &c.admin).await.1["groups"].as_array().unwrap().is_empty());
     assert_eq!(c.get("/api/me", &rap).await.0, StatusCode::OK, "gli account restano");
     assert_eq!(call(Method::DELETE, classe, None, c.admin.clone()).await, StatusCode::NOT_FOUND);
+}
+
+// --- Vacanze, stage e notifiche push ---
+
+#[tokio::test]
+async fn holidays_and_internships_span_whole_days() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    let labels = meta["labels"].as_array().unwrap();
+    for name in ["Vacanze", "Stage FSL"] {
+        let l = labels.iter().find(|l| l["name"] == name).unwrap_or_else(|| panic!("manca {name}"));
+        assert_eq!(l["days_off"], true, "{name}");
+    }
+    assert!(labels.iter().all(|l| l["name"] != "FSL"));
+    let vacanze = labels.iter().find(|l| l["name"] == "Vacanze").unwrap()["id"].clone();
+    let mut e = c.evento("Vacanze di Natale");
+    e["data"]["label_id"] = vacanze;
+    e["data"]["ends_at"] = json!(1_795_500_000 + 20 * 86_400);
+    assert_eq!(c.post("/api/events", e.clone(), &rap).await.0, StatusCode::OK);
+    e["data"]["ends_at"] = json!(1_795_500_000 + 121 * 86_400);
+    assert_eq!(c.post("/api/events", e, &rap).await.0, StatusCode::BAD_REQUEST);
+
+    // Il rappresentante decide quali tipi lasciano a casa; senza indicarlo non cambia.
+    let (_, l) = c.post("/api/labels", json!({"name":"Ponte","days_off":true}), &rap).await;
+    let uri = format!("/api/labels/{}", l["id"].as_str().unwrap());
+    send(&c.app, Method::PATCH, &uri, Some(json!({"name":"Ponte lungo"})), &[("cookie", &rap)]).await;
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    assert!(meta["labels"].as_array().unwrap().iter().any(|x| x["name"] == "Ponte lungo" && x["days_off"] == true));
+}
+
+/// Chiave pubblica di un dispositivo di prova (quella dell'esempio della RFC 8291).
+const DEVICE_KEY: &str = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+
+impl Classe {
+    async fn put(&self, uri: &str, body: Value, cookie: &str) -> (StatusCode, Value) {
+        let (s, _, b) = send(&self.app, Method::PUT, uri, Some(body), &[("cookie", cookie)]).await;
+        (s, b)
+    }
+
+    /// Cio' che partirebbe all'istante `at`, dopo aver datato le novita' in attesa a un minuto prima.
+    async fn pending_pushes(&self, at: i64) -> Vec<push::Delivery> {
+        self.state
+            .db
+            .run(move |c| {
+                c.execute("UPDATE inbox SET created_at = ?1 WHERE pushed_at IS NULL", [at - 60])?;
+                push::collect_due(c, at)
+            })
+            .await
+            .unwrap()
+    }
+}
+
+/// Domani alle `hour`, ora di Roma.
+fn tomorrow(days: u64, hour: u32) -> i64 {
+    use chrono::TimeZone;
+    let rome = chrono_tz::Europe::Rome;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let day = rome.timestamp_opt(now, 0).unwrap().date_naive() + chrono::Days::new(days);
+    rome.from_local_datetime(&day.and_hms_opt(hour, 0, 0).unwrap()).unwrap().timestamp()
+}
+
+#[tokio::test]
+async fn push_follows_the_inbox_preferences_and_quiet_hours() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let device = json!({"endpoint":"https://web.push.apple.com/prova","p256dh":DEVICE_KEY,"auth":B64.encode([1u8; 16]),"lang":"it"});
+
+    for bad in [json!({"endpoint":"https://192.168.1.3/x"}), json!({"p256dh":"AAAA"}), json!({"auth":"AA"})] {
+        let mut body = device.clone();
+        body.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
+        assert_eq!(c.put("/api/push/subscription", body, &anna).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(c.put("/api/push/subscription", device.clone(), &c.admin).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.put("/api/push/subscription", device.clone(), &anna).await.0, StatusCode::OK);
+    let (_, status) = c.get("/api/push", &anna).await;
+    assert_eq!(status["endpoint"], "https://web.push.apple.com/prova");
+    assert_eq!(B64.decode(status["key"].as_str().unwrap()).unwrap().len(), 65);
+    assert_eq!(c.get("/api/push", &rap).await.1["key"], status["key"], "la chiave del server e' una sola");
+
+    c.post("/api/events", c.evento("Limiti"), &rap).await;
+    let sent = c.pending_pushes(tomorrow(1, 12)).await;
+    assert_eq!(sent.len(), 1, "solo chi ha un dispositivo iscritto, non chi scrive");
+    assert_eq!(sent[0].message.title, "Nuovo evento");
+    assert!(sent[0].message.body.starts_with("Limiti · "), "{}", sent[0].message.body);
+    assert!(sent[0].message.url.starts_with("/#/evento/"));
+    assert!(c.pending_pushes(tomorrow(1, 12)).await.is_empty(), "una volta sola");
+
+    // Di notte si aspetta il mattino; chi spegne «Non disturbare» riceve subito.
+    c.post("/api/events", c.evento("Derivate"), &rap).await;
+    assert!(c.pending_pushes(tomorrow(1, 23)).await.is_empty());
+    assert_eq!(c.pending_pushes(tomorrow(2, 8)).await.len(), 1);
+    let off = json!({"added":false,"changed":true,"reminders":true,"proposals":true,"quiet":false});
+    assert_eq!(c.put("/api/push/prefs", off, &anna).await.0, StatusCode::OK);
+    c.post("/api/events", c.evento("Integrali"), &rap).await;
+    assert!(c.pending_pushes(tomorrow(1, 23)).await.is_empty(), "i nuovi eventi sono spenti");
+
+    // Piu' novita' insieme diventano un riepilogo.
+    c.put("/api/push/prefs", json!({"added":true,"changed":true,"reminders":true,"proposals":true,"quiet":true}), &anna).await;
+    for n in 0..4 {
+        c.post("/api/events", c.evento(&format!("Compito {n}")), &rap).await;
+    }
+    let sent = c.pending_pushes(tomorrow(1, 12)).await;
+    assert_eq!((sent.len(), sent[0].message.url.as_str()), (1, "/#/inbox"));
+
+    // Uscendo, il dispositivo smette di ricevere.
+    c.post("/api/auth/logout", json!({}), &anna).await;
+    c.post("/api/events", c.evento("Serie"), &rap).await;
+    assert!(c.pending_pushes(tomorrow(1, 12)).await.is_empty());
+}
+
+#[tokio::test]
+async fn reminders_ring_once_for_public_and_private_events() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (anna_id, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let device = json!({"endpoint":"https://fcm.googleapis.com/fcm/send/prova","p256dh":DEVICE_KEY,"auth":B64.encode([1u8; 16]),"lang":"en"});
+    c.put("/api/push/subscription", device, &anna).await;
+
+    let mut e = c.evento("Verifica");
+    let start = tomorrow(3, 10);
+    e["data"]["starts_at"] = json!(start);
+    e["data"]["ends_at"] = json!(start + 3600);
+    e["data"]["alerts"] = json!(["g1"]);
+    e["data"]["subject_id"] = json!(anna_id);
+    c.post("/api/events", e, &rap).await;
+    assert_eq!(c.pending_pushes(tomorrow(1, 12)).await.len(), 1, "la novita'");
+    assert!(c.pending_pushes(tomorrow(2, 9)).await.is_empty(), "troppo presto");
+    let sent = c.pending_pushes(tomorrow(2, 10)).await;
+    assert_eq!((sent.len(), sent[0].message.title.as_str()), (1, "Reminder"));
+    assert!(c.pending_pushes(tomorrow(2, 11)).await.is_empty(), "una volta sola");
+
+    let id = "0123456789abcdef0123456789abcdef";
+    c.post("/api/events", json!({"visibility":"private","id":id,"payload":B64.encode([3u8; 40])}), &anna).await;
+    let uri = format!("/api/events/{id}/reminders");
+    assert_eq!(c.put(&uri, json!({"times":[tomorrow(1, 9)]}), &rap).await.0, StatusCode::NOT_FOUND, "solo chi lo possiede");
+    assert_eq!(c.put(&uri, json!({"times":[tomorrow(1, 9)]}), &anna).await.0, StatusCode::OK);
+    assert!(c.pending_pushes(tomorrow(1, 8)).await.is_empty());
+    let sent = c.pending_pushes(tomorrow(1, 9)).await;
+    assert_eq!((sent.len(), sent[0].message.body.as_str()), (1, "You have a private event coming up."));
+    assert!(c.pending_pushes(tomorrow(1, 9)).await.is_empty());
 }

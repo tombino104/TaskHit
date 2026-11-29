@@ -9,7 +9,7 @@
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
   import { rotta } from '../router.svelte';
-  import { colore, filtra, filtriAttivi, perGiorno, riassunto, materiaDi } from '../events';
+  import { aCasa, colore, filtra, filtriAttivi, giorniACasa, giorniDi, interoGiorno, perGiorno, riassunto, materiaDi } from '../events';
   import {
     chiave, chiaveValida, daChiave, dataLunga, giornoBreve, grigliaMese, maiuscola, mese, numeroSettimana,
     ora, piuGiorni, piuMesi, settimana,
@@ -29,8 +29,10 @@
   );
   const nelPeriodo = (eventi: typeof app.eventi) => {
     const chiavi = new Set(periodo.map(chiave));
-    return [...perGiorno(eventi)].filter(([k]) => chiavi.has(k)).reduce((n, [, l]) => n + l.length, 0);
+    return eventi.filter((e) => giorniDi(e).some((k) => chiavi.has(k))).length;
   };
+  /** Vacanze e stage segnano i giorni anche quando i filtri li nascondono. */
+  const casa = $derived(giorniACasa(app.eventi, app.meta));
   const delGiorno = $derived(giorni.get(chiave(scelto)) ?? []);
   const intervallo = $derived.by(() => {
     const [a, b] = [sett[0]!, sett[6]!];
@@ -40,7 +42,7 @@
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const graficoAttivo = $derived(!!app.meta?.plugins.grafico.user && !!app.meta.plugins.grafico.instance);
   const colonne = $derived(sett.map((d) => {
-    const l = giorni.get(chiave(d)) ?? [];
+    const l = (giorni.get(chiave(d)) ?? []).filter((e) => !aCasa(app.meta, e));
     return { etichetta: giornoBreve(d), nome: dataLunga(d), privati: l.filter((e) => e.privato).length, pubblici: l.filter((e) => !e.privato).length };
   }));
 
@@ -94,8 +96,8 @@
           {@const k = chiave(d)}
           {@const fuori = d.getMonth() !== scelto.getMonth()}
           {@const l = giorni.get(k) ?? []}
-          <button type="button" class:fuori class:presente={k === oggi} aria-pressed={k === chiave(scelto)}
-                  aria-label="{dataLunga(d)}{l.length ? `, ${l.length === 1 ? t('1 evento') : t('{n} eventi', { n: l.length })}` : ''}"
+          <button type="button" class:fuori class:casa={casa.has(k)} class:presente={k === oggi} aria-pressed={k === chiave(scelto)}
+                  aria-label="{dataLunga(d)}{casa.has(k) ? `, ${t('senza verifiche')}` : ''}{l.length ? `, ${l.length === 1 ? t('1 evento') : t('{n} eventi', { n: l.length })}` : ''}"
                   onclick={() => (stato.giorno = k)}>
             <span class="numero">{d.getDate()}</span>
             <span class="barre">{#each l.slice(0, 3) as e (e.id)}<i style:background={colore(app.meta, e.tag_id)}></i>{/each}</span>
@@ -123,12 +125,12 @@
         {#each sett as d, i (chiave(d))}
           {@const k = chiave(d)}
           {@const l = giorni.get(k) ?? []}
-          <section aria-label={dataLunga(d)} class:presente={k === oggi} class:festivo={i >= 5}>
+          <section aria-label={dataLunga(d)} class:presente={k === oggi} class:festivo={i >= 5} class:casa={casa.has(k)}>
             <h2><span class="dato">{giornoBreve(d)}</span><span class="grande">{d.getDate()}</span></h2>
             <div class="schede-evento">
               {#each l as e (e.id)}
                 <a href="#/evento/{e.id}" class="tinta-materia" style:--materia={materiaDi(app.meta, e.tag_id)?.color}>
-                  <span class="mono riga"><span>{ora(e.starts_at)}</span><span>{e.privato ? t('PRIVATO') : t('PUBBLICO')}</span></span>
+                  <span class="mono riga"><span>{interoGiorno(e) ? t('Tutto il giorno') : ora(e.starts_at)}</span><span>{e.privato ? t('PRIVATO') : t('PUBBLICO')}</span></span>
                   <span class="dato">{riassunto(app.meta, e)}</span>
                   <span class="nome">{e.title}</span>
                 </a>
@@ -193,6 +195,8 @@
   button[aria-pressed='true'] .numero, .griglia .presente .numero { font-weight: 600; }
   .griglia .presente .numero { background: var(--inchiostro); color: var(--sfondo); }
   .fuori .numero { color: var(--attenuato); }
+  .griglia button.casa, .colonne section.casa { background: color-mix(in srgb, var(--accento) 11%, transparent); }
+  .griglia button.casa[aria-pressed='true'] { background: color-mix(in srgb, var(--accento) 18%, var(--superficie)); }
   .barre { display: flex; flex-direction: column; gap: 2px; width: 70%; }
   .barre i { display: block; height: 3px; }
   .giornata { display: flex; flex-direction: column; padding: 4px 4px 0; }

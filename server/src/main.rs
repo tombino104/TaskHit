@@ -54,6 +54,18 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Notifiche push: poco dopo ogni novita' del calendario e all'ora dei promemoria.
+    let push = state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(10));
+        loop {
+            tick.tick().await;
+            if let Err(e) = taskhit_server::push::run_due(&push).await {
+                tracing::error!("invio delle notifiche non riuscito: {e:?}");
+            }
+        }
+    });
+
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("TaskHit {} in ascolto su {bind}", env!("CARGO_PKG_VERSION"));
     axum::serve(listener, router(state).into_make_service_with_connect_info::<SocketAddr>())

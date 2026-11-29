@@ -1,7 +1,7 @@
 // Il modello degli eventi dell'interfaccia e le funzioni pure che lo trasformano.
 import { t } from './i18n';
 import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, VoceStoria } from './api';
-import { chiave, chiaveDi, daSecondi, dataBreve, nomeGiorno, maiuscola, ora, piuGiorni } from './dates';
+import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
 /** Un evento pronto da mostrare: per quelli privati i campi arrivano dalla decifratura. */
 export interface Evento extends Campi {
@@ -26,15 +26,61 @@ export function filtra(eventi: Evento[], f: Filtri): Evento[] {
 /** Aggiunge o toglie un valore da una lista. */
 export const commuta = <T>(lista: T[], v: T): T[] => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 
-/** Raggruppa per giorno di inizio, in ordine di orario. */
+type Durata = Pick<Campi, 'starts_at' | 'ends_at'>;
+
+/** Un evento di più giorni dura al massimo questo: lo controlla anche il server. */
+export const MASSIMO_GIORNI = 120;
+
+/** Giorni interi (vacanze, stage): dalle 00:00 del primo alle 23:59 dell'ultimo. */
+export const interoGiorno = (e: Durata): boolean => e.ends_at !== null && ora(e.starts_at) === '00:00' && ora(e.ends_at) === '23:59';
+
+/** I giorni occupati, dal primo all'ultimo. */
+export function giorniDi(e: Durata): string[] {
+  const primo = chiaveDi(e.starts_at);
+  const ultimo = e.ends_at === null ? primo : chiaveDi(e.ends_at);
+  const out = [primo];
+  for (let d = daSecondi(e.starts_at); out.at(-1)! < ultimo && out.length <= MASSIMO_GIORNI; ) {
+    d = piuGiorni(d, 1);
+    out.push(chiave(d));
+  }
+  return out;
+}
+
+const giornoMese = (s: number) => `${daSecondi(s).getDate()} ${meseBreve(daSecondi(s))}`;
+/** "Dal 23 dic al 6 gen"; vuoto per un evento di un giorno solo. */
+export const periodo = (e: Durata): string =>
+  e.ends_at !== null && chiaveDi(e.starts_at) !== chiaveDi(e.ends_at) ? t('Dal {da} al {a}', { da: giornoMese(e.starts_at), a: giornoMese(e.ends_at) }) : '';
+
+/** Quando succede, senza la data di un evento di un giorno: "08:00–09:00", "Tutto il giorno", "Dal 23 dic al 6 gen". */
+export const quandoOrario = (e: Durata): string => periodo(e) || (interoGiorno(e) ? t('Tutto il giorno') : orario(e.starts_at, e.ends_at));
+
+/** Raggruppa per giorno, in ordine di orario: un evento di più giorni compare in ognuno. */
 export function perGiorno(eventi: Evento[]): Map<string, Evento[]> {
   const out = new Map<string, Evento[]>();
   for (const e of [...eventi].sort((a, b) => a.starts_at - b.starts_at)) {
-    const k = chiaveDi(e.starts_at);
-    const lista = out.get(k);
-    if (lista) lista.push(e); else out.set(k, [e]);
+    for (const k of giorniDi(e)) {
+      const lista = out.get(k);
+      if (lista) lista.push(e); else out.set(k, [e]);
+    }
   }
   return out;
+}
+
+/** Vacanze, ponti, stage: giorni in cui non si mettono verifiche. */
+export const aCasa = (meta: Meta | null, e: { label_id: string | null }): boolean => !!tipoDi(meta, e.label_id)?.days_off;
+/** I giorni occupati da vacanze e simili, per segnarli sul calendario. */
+export const giorniACasa = (eventi: Evento[], meta: Meta | null): Set<string> => new Set(eventi.filter((e) => aCasa(meta, e)).flatMap(giorniDi));
+/** Verifiche e interrogazioni: quelle per cui conta trovare un giorno libero. */
+export const eProva = (meta: Meta | null, labelId: string | null): boolean => /^(Verifica|Interrogazione)/.test(tipoDi(meta, labelId)?.name ?? '');
+
+/**
+ * Cosa occupa già un giorno scelto per un evento di `gruppo` (`null` = privato): i periodi a casa
+ * e le altre verifiche o interrogazioni.
+ */
+export function impegniDel(eventi: Evento[], meta: Meta | null, giorno: string, gruppo: Gruppo | null, escluso?: string) {
+  const delGiorno = eventi.filter((e) => e.id !== escluso && giorniDi(e).includes(giorno)
+    && (!gruppo || e.privato || e.group_id === gruppo.id || e.group_id === gruppo.parent_id));
+  return { casa: delGiorno.filter((e) => aCasa(meta, e)), prove: delGiorno.filter((e) => eProva(meta, e.label_id)) };
 }
 
 export const materiaDi = (meta: Meta | null, id: string | null) => meta?.tags.find((t) => t.id === id);
@@ -76,6 +122,21 @@ export const AVVISI: { id: string; nome: string }[] = [
   { id: 'sera', nome: t('La sera prima') },
   { id: 'sett', nome: t('1 settimana prima') },
 ];
+/**
+ * A che ora suonano gli avvisi di un evento privato: il server non lo conosce, quindi li calcola il
+ * dispositivo con le stesse regole di quelli pubblici (la sera prima alle 19, gli altri all'ora
+ * dell'evento ma mai prima delle 7 né dopo le 21).
+ */
+export function orariAvvisi(inizio: number, avvisi: string[], adesso = Date.now() / 1000): number[] {
+  const d = daSecondi(inizio);
+  const minuti = Math.min(21 * 60, Math.max(7 * 60, d.getHours() * 60 + d.getMinutes()));
+  const prima: Record<string, number> = { g1: 1, g2: 2, sett: 7, sera: 1 };
+  return [...new Set(avvisi.filter((a) => a in prima).map((a) => {
+    const m = a === 'sera' ? 19 * 60 : minuti;
+    return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() - prima[a]!, Math.floor(m / 60), m % 60).getTime() / 1000);
+  }))].filter((s) => s > adesso).sort((a, b) => a - b);
+}
+
 export function testoAvvisi(avvisi: string[]): string {
   const nomi = AVVISI.filter((a) => avvisi.includes(a.id)).map((a, i) => (i ? a.nome.charAt(0).toLowerCase() + a.nome.slice(1) : a.nome));
   if (!nomi.length) return t('Nessuno');
@@ -107,8 +168,10 @@ const inParole = (n: number) => NUMERI[n] ?? String(n);
 /** La frase d'apertura di «Oggi»: quanti impegni ci sono e il prossimo giorno impegnativo. */
 export function fraseOggi(eventi: Evento[], meta: Meta | null, adesso: Date): string {
   const giorni = perGiorno(eventi);
-  const n = giorni.get(chiave(adesso))?.length ?? 0;
-  const prima = n === 0 ? t('Oggi non hai impegni.') : n === 1 ? t('Oggi hai un impegno.') : t('Oggi hai {n} impegni.', { n: inParole(n) });
+  const diOggi = giorni.get(chiave(adesso)) ?? [];
+  const casa = diOggi.find((e) => aCasa(meta, e));
+  const n = diOggi.filter((e) => !aCasa(meta, e)).length;
+  const prima = n === 0 ? (casa ? t('Oggi: {titolo}.', { titolo: casa.title }) : t('Oggi non hai impegni.')) : n === 1 ? t('Oggi hai un impegno.') : t('Oggi hai {n} impegni.', { n: inParole(n) });
   const verifiche = (k: string) => (giorni.get(k) ?? []).filter((e) => tipoDi(meta, e.label_id)?.name.startsWith('Verifica')).length;
   const prossimi = Array.from({ length: 6 }, (_, i) => piuGiorni(adesso, i + 1));
   const quando = (d: Date, i: number) => (i === 0 ? t('Domani') : maiuscola(nomeGiorno(d)));
@@ -118,6 +181,9 @@ export function fraseOggi(eventi: Evento[], meta: Meta | null, adesso: Date): st
   if (primaVerifica >= 0) return `${prima} ${t("{quando} c'è una verifica.", { quando: quando(prossimi[primaVerifica]!, primaVerifica) })}`;
   return prima;
 }
+
+/** La mezzanotte è l'inizio di un giorno intero, non un orario. */
+const oraInizio = (s: number): string => (ora(s) === '00:00' ? t('Tutto il giorno') : ora(s));
 
 /** `campo` è il nome da mostrare, `chiave` quello fisso su cui ragiona il codice. */
 export interface RigaModifica { chiave: string; campo: string; prima: string; dopo: string }
@@ -132,12 +198,18 @@ export function righeModifiche(meta: Meta | null, modifiche: Modifiche): RigaMod
   if (m.starts_at) {
     const [a, b] = m.starts_at as [number, number];
     aggiungi('DATA', dataBreve(daSecondi(a)), dataBreve(daSecondi(b)));
-    aggiungi('ORA', ora(a), ora(b));
+    aggiungi('ORA', oraInizio(a), oraInizio(b));
   }
   // Se inizio e fine si spostano insieme, la durata non cambia e basta dire il nuovo orario.
   const stessaDurata = m.starts_at && m.ends_at && m.ends_at[0] !== null && m.ends_at[1] !== null
     && m.ends_at[0] - m.starts_at[0] === m.ends_at[1] - m.starts_at[1];
-  if (m.ends_at && !stessaDurata) aggiungi('FINE', m.ends_at[0] ? ora(m.ends_at[0]) : '—', m.ends_at[1] ? ora(m.ends_at[1]) : '—');
+  if (m.ends_at && !stessaDurata) {
+    const [a, b] = m.ends_at as [number | null, number | null];
+    // Se cambia il giorno della fine (eventi di più giorni) l'ora non basta.
+    const giorni = a !== null && b !== null && chiaveDi(a) !== chiaveDi(b);
+    const fine = (s: number | null) => (s === null ? '—' : ora(s) === '23:59' ? dataBreve(daSecondi(s)) : giorni ? `${dataBreve(daSecondi(s))}, ${ora(s)}` : ora(s));
+    aggiungi('FINE', fine(a), fine(b));
+  }
   if (m.tag_id) aggiungi('MATERIA', materiaDi(meta, m.tag_id[0])?.name ?? '—', materiaDi(meta, m.tag_id[1])?.name ?? '—');
   if (m.label_id) aggiungi('TIPO', t(tipoDi(meta, m.label_id[0])?.name ?? '—'), t(tipoDi(meta, m.label_id[1])?.name ?? '—'));
   if (m.sub_kind) aggiungi('MODALITÀ', m.sub_kind[0] ? t(m.sub_kind[0]) : '—', m.sub_kind[1] ? t(m.sub_kind[1]) : '—');
@@ -178,4 +250,4 @@ export function fraseStoria(meta: Meta | null, v: VoceStoria): string {
 
 /** La notifica di un evento in una riga: "Matematica · Verifica teorica · Mar 24 nov, 08:00". */
 export const metaNotifica = (meta: Meta | null, f: Fotografia): string =>
-  `${riassunto(meta, f)} · ${dataBreve(daSecondi(f.starts_at))}, ${ora(f.starts_at)}`;
+  `${riassunto(meta, f)} · ${dataBreve(daSecondi(f.starts_at))}${ora(f.starts_at) === '00:00' ? '' : `, ${ora(f.starts_at)}`}`;

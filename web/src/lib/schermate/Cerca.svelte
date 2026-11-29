@@ -5,14 +5,20 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import { app } from '../store.svelte';
   import { indietro } from '../router.svelte';
-  import { perGiorno, riassunto } from '../events';
-  import { daChiave, dataLunga } from '../dates';
+  import { riassunto, type Evento } from '../events';
+  import { chiaveDi, daChiave, dataLunga } from '../dates';
 
   let testo = $state('');
   const trovati = $derived.by(() => {
     const q = testo.trim().toLowerCase();
     if (q.length < 2) return [];
-    return [...perGiorno(app.eventi.filter((e) => `${e.title} ${e.description ?? ''} ${riassunto(app.meta, e)}`.toLowerCase().includes(q)))];
+    // Qui un evento di più giorni compare una volta, nel giorno in cui inizia.
+    const per = new Map<string, Evento[]>();
+    for (const e of app.eventi.filter((e) => `${e.title} ${e.description ?? ''} ${riassunto(app.meta, e)}`.toLowerCase().includes(q))) {
+      const k = chiaveDi(e.starts_at);
+      per.set(k, [...(per.get(k) ?? []), e]);
+    }
+    return [...per];
   });
   const fuoco = (el: HTMLInputElement) => el.focus();
 </script>

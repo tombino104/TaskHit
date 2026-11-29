@@ -5,7 +5,8 @@
   import RigaEvento from '../ui/RigaEvento.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import { app } from '../store.svelte';
-  import { colore, filtra, fraseOggi, perGiorno } from '../events';
+  import { colore, filtra, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, settimana, dataLunga, daChiave } from '../dates';
   import { orologio } from '../orologio.svelte';
 
@@ -14,6 +15,7 @@
   const visibili = $derived(filtra(app.eventi, app.filtri));
   const giorni = $derived(perGiorno(visibili));
   const diOggi = $derived(giorni.get(oggi) ?? []);
+  const casa = $derived(giorniACasa(app.eventi, app.meta));
   const prossimi = $derived([...giorni.keys()].filter((k) => k > oggi).sort().slice(0, 2));
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const testata = $derived(
@@ -47,7 +49,7 @@
       {@const k = chiave(d)}
       {@const del = giorni.get(k) ?? []}
       <li>
-        <a href="#/calendario/{k}" class:presente={k === oggi} class:festivo={i >= 5} aria-current={k === oggi ? 'date' : undefined}
+        <a href="#/calendario/{k}" class:presente={k === oggi} class:festivo={i >= 5} class:casa={casa.has(k)} aria-current={k === oggi ? 'date' : undefined}
            aria-label="{dataLunga(d)}{del.length ? `, ${del.length === 1 ? t('1 evento') : t('{n} eventi', { n: del.length })}` : ''}">
           <span class="sigla">{giornoBreve(d).toUpperCase()}</span>
           <span class="numero">{d.getDate()}</span>
@@ -58,6 +60,7 @@
   </ul>
 
   <Sblocco />
+  <InvitoNotifiche />
 
   <section aria-label={t('Oggi')} class="lista">
     <h2 class="dato occhiello"><span>{t('Oggi')}</span><span>{diOggi.length}</span></h2>
@@ -95,6 +98,7 @@
   .punti { display: flex; gap: 3px; height: 6px; }
   .punti i { width: 6px; height: 6px; }
   .festivo { color: var(--attenuato); }
+  .settimana a.casa { background: color-mix(in srgb, var(--accento) 11%, transparent); }
   .presente .sigla { color: var(--inchiostro); font-weight: 500; }
   .presente .numero { background: var(--inchiostro); color: var(--sfondo); font-weight: 600; }
   .lista { display: flex; flex-direction: column; }

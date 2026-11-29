@@ -9,8 +9,10 @@ import './app.css';
 import { mount } from 'svelte';
 import { preparaLingua } from './lib/i18n';
 import { tieniAggiornata } from './lib/aggiornamento';
+import { ascoltaTocchi } from './lib/notifiche.svelte';
 
 tieniAggiornata();
+ascoltaTocchi();
 
 // L'interfaccia si carica dopo la lingua: così anche i testi preparati all'avvio sono tradotti.
 preparaLingua()

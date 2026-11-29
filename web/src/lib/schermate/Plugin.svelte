@@ -7,7 +7,7 @@
   import { api } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { perGiorno, puoGestire } from '../events';
+  import { aCasa, perGiorno, puoGestire } from '../events';
   import { chiave, dataLunga, giornoBreve, grigliaMese, mese, meseBreve, piuGiorni, settimana } from '../dates';
 
   type Periodo = 'prossimi' | 'settimana' | 'mese';
@@ -27,7 +27,8 @@
     const [a, b] = [date[0]!, date.at(-1)!];
     return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${meseBreve(b)}` : `${a.getDate()} ${meseBreve(a)} – ${b.getDate()} ${meseBreve(b)}`;
   });
-  const giorni = $derived(perGiorno(app.eventi));
+  // Vacanze e stage non sono carico di lavoro.
+  const giorni = $derived(perGiorno(app.eventi.filter((e) => !aCasa(app.meta, e))));
   const colonne = $derived(date.map((d, i) => {
     const l = giorni.get(chiave(d)) ?? [];
     return {

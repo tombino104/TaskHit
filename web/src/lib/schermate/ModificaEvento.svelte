@@ -8,9 +8,9 @@
   import { api } from '../api';
   import { app, avvisa, messaggio, salvaEvento, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
-  import { AVVISI, commuta, etichettaGruppo, nomeModo, puoPubblicare } from '../events';
+  import { AVVISI, MASSIMO_GIORNI, commuta, eProva, etichettaGruppo, giorniDi, impegniDel, interoGiorno, nomeModo, periodo, puoPubblicare } from '../events';
   import { dirittoSu } from '../lavori';
-  import { aSecondi, chiave, chiaveDi, chiaveValida, daChiave, dataBreve, ora } from '../dates';
+  import { aSecondi, chiave, chiaveDi, chiaveValida, daChiave, dataBreve, ora, piuGiorni } from '../dates';
 
   // Il componente viene ricreato a ogni indirizzo (vedi App.svelte): i valori iniziali si leggono una volta.
   const { modo, arg } = untrack(() => ({ modo: rotta.nome, arg: rotta.arg }));
@@ -48,8 +48,12 @@
   let sotto = $state<string | null>(iniziale ? iniziale.sotto : (predefinito?.subs[0] ?? null));
   let materia = $state<string | null>(untrack(() => app.meta?.tags.find((x) => x.id === origine?.tag_id)?.id ?? null));
   let giorno = $state(origine ? chiaveDi(origine.starts_at) : chiaveValida(arg) ? arg : chiave(new Date()));
-  let dalle = $state(origine ? ora(origine.starts_at) : '08:00');
-  let alle = $state(origine?.ends_at ? ora(origine.ends_at) : '');
+  const eraIntero = !!origine && interoGiorno(origine);
+  const eraLungo = !!origine && giorniDi(origine).length > 1;
+  let durata = $state<'uno' | 'piu'>(eraLungo ? 'piu' : 'uno');
+  let ultimo = $state(eraLungo ? chiaveDi(origine!.ends_at!) : '');
+  let dalle = $state(origine && !eraIntero ? ora(origine.starts_at) : '08:00');
+  let alle = $state(origine?.ends_at && !eraIntero ? ora(origine.ends_at) : '');
   let per = $state<'classe' | 'alunno'>(origine?.subject_id ? 'alunno' : 'classe');
   let gruppo = $state(origine?.group_id ?? (gruppiMiei.find((g) => g.kind === 'classe') ?? gruppiMiei[0])?.id ?? '');
   let soggetto = $state(origine?.subject_id ?? '');
@@ -62,6 +66,11 @@
   let sblocco = $state(false);
 
   const scelto = $derived(app.meta?.labels.find((t) => t.id === tipo));
+  /** Senza orari: più giorni, oppure vacanze e stage. */
+  const intero = $derived(durata === 'piu' || !!scelto?.days_off);
+  /** Cosa c'è già nel giorno scelto, per non mettere una verifica nel posto sbagliato. */
+  const giaPreso = $derived(scelto?.days_off || !giorno ? null
+    : impegniDel(app.eventi, app.meta, giorno, privato ? null : (gruppi.find((g) => g.id === gruppo) ?? null), esistente?.id));
   const membri = $derived(gruppi.find((g) => g.id === gruppo)?.members ?? []);
   const destinazione = $derived(gruppi.find((g) => g.id === gruppo));
   const diritto = $derived(app.utente ? dirittoSu(app.utente, destinazione) : 'no');
@@ -77,6 +86,11 @@
   );
   const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
 
+  function scegliDurata(d: 'uno' | 'piu') {
+    durata = d;
+    if (d === 'piu' && giorno && ultimo <= giorno) ultimo = chiave(piuGiorni(daChiave(giorno), 1));
+  }
+
   function scegliTipo(id: string) {
     tipo = id;
     sotto = app.meta?.labels.find((t) => t.id === id)?.subs[0] ?? null;
@@ -85,10 +99,12 @@
   async function salva(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
     if (!titolo.trim()) { errore = t('Scrivi un titolo.'); return; }
-    if (!giorno || !dalle) { errore = t('Scegli data e ora.'); return; }
-    const inizio = aSecondi(giorno, dalle);
-    const fine = alle ? aSecondi(giorno, alle) : null;
+    if (!giorno || (!intero && !dalle) || (durata === 'piu' && !ultimo)) { errore = intero ? t('Scegli le date.') : t('Scegli data e ora.'); return; }
+    if (durata === 'piu' && ultimo <= giorno) { errore = t('L\'ultimo giorno deve venire dopo il primo.'); return; }
+    const inizio = aSecondi(giorno, intero ? '00:00' : dalle);
+    const fine = intero ? aSecondi(durata === 'piu' ? ultimo : giorno, '23:59') : alle ? aSecondi(giorno, alle) : null;
     if (fine !== null && fine <= inizio) { errore = t('L\'ora di fine deve seguire quella di inizio.'); return; }
+    if (fine !== null && giorniDi({ starts_at: inizio, ends_at: fine }).length > MASSIMO_GIORNI) { errore = t('Un evento può durare al massimo {n} giorni.', { n: MASSIMO_GIORNI }); return; }
     if (privato && !app.sbloccato) { sblocco = true; return; }
     if (!privato && per === 'alunno' && !membri.some((m) => m.id === soggetto)) { errore = t('Scegli a quale alunno si riferisce.'); return; }
     occupato = true;
@@ -179,11 +195,34 @@
         </div>
       </fieldset>
 
-      <div class="quando">
-        <CampoData etichetta={t('Data')} tipo="date" bind:valore={giorno} testo={giorno ? dataBreve(daChiave(giorno)) : t('Scegli')} />
-        <CampoData etichetta={t('Dalle')} tipo="time" bind:valore={dalle} testo={dalle || '—'} mono />
-        <CampoData etichetta={t('Alle')} tipo="time" bind:valore={alle} testo={alle || '—'} mono />
-      </div>
+      <fieldset>
+        <legend class="dato">{t('Quando')}</legend>
+        <div role="radiogroup" aria-label={t('Durata')} class="segmenti durata">
+          <button type="button" role="radio" aria-checked={durata === 'uno'} onclick={() => scegliDurata('uno')}>{t('Un giorno')}</button>
+          <button type="button" role="radio" aria-checked={durata === 'piu'} onclick={() => scegliDurata('piu')}>{t('Più giorni')}</button>
+        </div>
+        <div class="quando" class:intero class:date={durata === 'piu'}>
+          <CampoData etichetta={durata === 'piu' ? t('Primo giorno') : t('Data')} tipo="date" bind:valore={giorno} testo={giorno ? dataBreve(daChiave(giorno)) : t('Scegli')} />
+          {#if durata === 'piu'}
+            <CampoData etichetta={t('Ultimo giorno')} tipo="date" bind:valore={ultimo} testo={ultimo ? dataBreve(daChiave(ultimo)) : t('Scegli')} />
+          {:else if !intero}
+            <CampoData etichetta={t('Dalle')} tipo="time" bind:valore={dalle} testo={dalle || '—'} mono />
+            <CampoData etichetta={t('Alle')} tipo="time" bind:valore={alle} testo={alle || '—'} mono />
+          {/if}
+        </div>
+        {#if giaPreso?.casa.length}
+          <p class="attenzione" role="status">
+            <strong>{t('Attenzione: quel giorno non è libero.')}</strong>
+            {#each giaPreso.casa as e (e.id)}<span>{[e.title, periodo(e)].filter(Boolean).join(' · ')}</span>{/each}
+          </p>
+        {/if}
+        {#if giaPreso?.prove.length && eProva(app.meta, tipo)}
+          <p class="gia" role="status">
+            <strong>{t('Quel giorno c’è già:')}</strong>
+            {#each giaPreso.prove as e (e.id)}<span>{[e.title, app.meta?.tags.find((m) => m.id === e.tag_id)?.name].filter(Boolean).join(' · ')}</span>{/each}
+          </p>
+        {/if}
+      </fieldset>
 
       <fieldset>
         <legend class="dato">{t('Per chi')}</legend>
@@ -299,6 +338,13 @@
   .modi i { width: 8px; height: 8px; border-radius: 50%; }
   .modi [aria-checked='true'] i { background: var(--inchiostro); }
   .quando { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .quando.intero { grid-template-columns: minmax(0, 1fr); }
+  .quando.date { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .durata { margin-bottom: 14px; }
+  .durata > * { min-height: 40px; font-size: 14px; }
+  .attenzione, .gia { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+  .attenzione { background: #F6CFC4; color: #4A1608; }
+  .gia { border: 1px solid var(--filetto); background: var(--superficie); }
   .per { display: flex; align-items: stretch; gap: 10px; }
   .per .segmenti > * { flex: none; padding: 0 14px; }
   .per .campo { flex: 1; min-width: 0; }

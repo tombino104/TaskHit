@@ -2,18 +2,24 @@
   import { t } from '../i18n';
   import Icona from './Icona.svelte';
   import { app } from '../store.svelte';
-  import { colore, etichettaGruppo, gruppoDi, materiaDi, nomeSoggetto, nomeTipo, riassunto, type Evento } from '../events';
+  import { colore, etichettaGruppo, gruppoDi, materiaDi, nomeSoggetto, nomeTipo, riassunto, interoGiorno, periodo, type Evento } from '../events';
   import { ora } from '../dates';
 
   let { evento, compatta = false }: { evento: Evento; compatta?: boolean } = $props();
   const materia = $derived(materiaDi(app.meta, evento.tag_id));
   const soggetto = $derived(nomeSoggetto(app.meta, evento));
+  const intero = $derived(interoGiorno(evento));
+  const giorni = $derived(periodo(evento));
 </script>
 
 <a href="#/evento/{evento.id}" class="tinta-materia" class:compatta style:--materia={materia?.color}>
   <span class="orari">
-    <span>{ora(evento.starts_at)}</span>
-    {#if evento.ends_at && !compatta}<span class="fine">{ora(evento.ends_at)}</span>{/if}
+    {#if intero}
+      <span class="intero">{t('Tutto il giorno')}</span>
+    {:else}
+      <span>{ora(evento.starts_at)}</span>
+      {#if evento.ends_at && !compatta}<span class="fine">{ora(evento.ends_at)}</span>{/if}
+    {/if}
   </span>
   <span class="corpo">
     <span class="dato meta">
@@ -26,6 +32,7 @@
       {/if}
     </span>
     <span class="nome">{evento.title}</span>
+    {#if giorni}<span class="chi">{giorni}</span>{/if}
     {#if soggetto}
       <span class="chi per"><Icona nome="profilo" size={14} />{t('Per {nome}', { nome: soggetto })}</span>
     {/if}
@@ -51,4 +58,5 @@
   .chi { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--inchiostro-2); }
   .per { color: var(--inchiostro); font-weight: 600; }
   .fine { color: var(--inchiostro-2); }
+  .intero { font-family: var(--font-testo); font-size: 11.5px; line-height: 1.25; color: var(--inchiostro-2); }
 </style>

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { differenze, filtra, fraseOggi, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { differenze, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
 import type { Theme } from './api';
 
 const meta: Meta = {
   tags: [{ id: 'mat', name: 'Matematica', color: '#E4572E' }],
-  labels: [{ id: 'ver', name: 'Verifica', subs: ['teorica'], personal: false, hidden: false }, { id: 'int', name: 'Interrogazione', subs: [], personal: true, hidden: false }],
+  labels: [
+    { id: 'ver', name: 'Verifica', subs: ['teorica'], personal: false, hidden: false, days_off: false },
+    { id: 'int', name: 'Interrogazione', subs: [], personal: true, hidden: false, days_off: false },
+    { id: 'vac', name: 'Vacanze', subs: [], personal: false, hidden: false, days_off: true },
+  ],
   groups: [], pending: 0, settings: { instance_name: '', public_url: '', school_year: '', timezone: '' },
   plugins: { grafico: { user: true, instance: true } },
 };
@@ -91,5 +95,40 @@ describe('temi', () => {
     expect(aggiornaPreferenze({ modo: 'sistema', chiaro: 'carta', scuro: 'lavagna' }).tema).toBe('lavagna');
     expect(aggiornaPreferenze({ modo: 'chiaro', chiaro: 'quaderno', scuro: 'lavagna' }).tema).toBe('quaderno');
     expect(aggiornaPreferenze({ modo: 'scuro', chiaro: 'quaderno', scuro: 'notte' }).tema).toBe('carta');
+  });
+});
+
+describe('vacanze e stage', () => {
+  const vacanze = evento('Natale', '2026-12-23', { label_id: 'vac', tag_id: null, starts_at: quando('2026-12-23', '00:00'), ends_at: quando('2027-01-06', '23:59') });
+  it('un evento di più giorni compare in ognuno, e i giorni restano in ordine', () => {
+    expect([giorniDi(vacanze).length, giorniDi(vacanze)[0], giorniDi(vacanze).at(-1)]).toEqual([15, '2026-12-23', '2027-01-06']);
+    const g = perGiorno([evento('dopo', '2027-01-08'), vacanze, evento('prima', '2026-12-22'), evento('dentro', '2026-12-28')]);
+    expect([...g.keys()]).toEqual([...g.keys()].sort());
+    expect(g.get('2026-12-28')!.map((e) => e.id)).toEqual(['Natale', 'dentro']);
+  });
+  it('dice quando senza orari inventati', () => {
+    expect([interoGiorno(vacanze), periodo(vacanze), quandoOrario(vacanze)]).toEqual([true, 'Dal 23 dic al 6 gen', 'Dal 23 dic al 6 gen']);
+    const uno = { starts_at: quando('2026-12-07', '00:00'), ends_at: quando('2026-12-07', '23:59') };
+    expect([periodo(uno), quandoOrario(uno)]).toEqual(['', 'Tutto il giorno']);
+    expect(interoGiorno(evento('x', '2026-12-07'))).toBe(false);
+  });
+  it('avvisa se il giorno scelto non è libero', () => {
+    const altra = evento('Limiti', '2026-12-28');
+    const classe = { id: 'g', parent_id: null } as never;
+    const dentro = impegniDel([vacanze, altra], meta, '2026-12-28', classe);
+    expect([dentro.casa.map((e) => e.id), dentro.prove.map((e) => e.id)]).toEqual([['Natale'], ['Limiti']]);
+    expect(impegniDel([vacanze, altra], meta, '2027-01-07', classe).casa).toEqual([]);
+    expect(impegniDel([vacanze, altra], meta, '2026-12-28', classe, 'Limiti').prove).toEqual([]);
+    expect(impegniDel([vacanze], meta, '2026-12-28', { id: 'altro', parent_id: null } as never).casa).toEqual([]);
+  });
+  it('in «Oggi» le vacanze non contano come impegni', () => {
+    expect(fraseOggi([vacanze], meta, D.daChiave('2026-12-28'))).toBe('Oggi: Natale.');
+  });
+  it('gli avvisi degli eventi privati non suonano di notte', () => {
+    const prima = quando('2026-11-01') - 1;
+    expect(orariAvvisi(quando('2026-12-10', '08:00'), ['g1', 'sera', 'sett'], prima))
+      .toEqual([quando('2026-12-03', '08:00'), quando('2026-12-09', '08:00'), quando('2026-12-09', '19:00')]);
+    expect(orariAvvisi(quando('2026-12-23', '00:00'), ['g2'], prima)).toEqual([quando('2026-12-21', '07:00')]);
+    expect(orariAvvisi(quando('2026-12-10'), ['g1'], quando('2026-12-09', '09:00'))).toEqual([]);
   });
 });

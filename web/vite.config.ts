@@ -31,7 +31,7 @@ export default defineConfig({
         // Le API e i temi non vanno mai serviti dalla cache del service worker: ci pensa l'app.
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
-        importScripts: ['sw-aggiorna.js'],
+        importScripts: ['sw-aggiorna.js', 'sw-notifiche.js'],
         // Con la registrazione fatta a mano il plugin non le attiva da sé: senza, la versione nuova resta in attesa.
         skipWaiting: true,
         clientsClaim: true,

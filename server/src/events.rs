@@ -24,6 +24,8 @@ const MAX_PENDING_PROPOSALS: i64 = 50;
 const MAX_PRIVATE_EVENTS: i64 = 2_000;
 /// 1 gennaio 2100: oltre e' certamente un errore.
 const MAX_TIME: i64 = 4_102_444_800;
+/// Un evento di piu' giorni (vacanze, stage) dura al massimo questo.
+const MAX_LENGTH: i64 = 120 * 86_400;
 const ALERTS: [&str; 4] = ["g1", "g2", "sera", "sett"];
 
 pub fn routes() -> Router<AppState> {
@@ -61,7 +63,7 @@ pub struct Data {
 pub fn clean(c: &Connection, mut d: Data) -> Result<Data, ApiError> {
     d.title = common::required_text(&d.title, 120, "il titolo deve avere da 1 a 120 caratteri")?;
     d.description = common::optional_text(d.description, 4000, "la descrizione e' troppo lunga")?;
-    if !(0..MAX_TIME).contains(&d.starts_at) || d.ends_at.is_some_and(|e| e <= d.starts_at || e - d.starts_at > 31 * 86_400) {
+    if !(0..MAX_TIME).contains(&d.starts_at) || d.ends_at.is_some_and(|e| e <= d.starts_at || e - d.starts_at > MAX_LENGTH) {
         return Err(ApiError::BadRequest("data o orario non validi: la fine deve seguire l'inizio"));
     }
     if !common::exists(c, "SELECT 1 FROM groups WHERE id = ?1", &d.group_id)? {

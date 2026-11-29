@@ -12,6 +12,7 @@ pub mod password;
 pub mod people;
 pub mod photos;
 pub mod proposals;
+pub mod push;
 pub mod ratelimit;
 pub mod secrets;
 pub mod state;
