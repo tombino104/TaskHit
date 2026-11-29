@@ -3,7 +3,7 @@
   let { chiave, onfatto, cta = t('L\'ho salvata, continua') }: { chiave: string; onfatto: () => void; cta?: string } = $props();
 </script>
 
-<div class="schermata">
+<div class="schermata" data-non-ricaricare>
   <span class="marchio">TaskHit</span>
   <span class="dato">{t('Passo obbligatorio')}</span>
   <h1>{t('Conserva la chiave di recupero')}</h1>

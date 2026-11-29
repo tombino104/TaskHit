@@ -58,7 +58,7 @@ pub async fn origin_guard(State(st): State<AppState>, req: Request, next: Next) 
     next.run(req).await
 }
 
-/// Cache: API mai in cache; risorse con hash nel nome per sempre; il resto (index, service worker) sempre riconvalidato.
+/// Cache: API e service worker mai in cache; risorse con hash nel nome per sempre; il resto (index) sempre riconvalidato.
 pub async fn cache_headers(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let mut res = next.run(req).await;
@@ -66,6 +66,9 @@ pub async fn cache_headers(req: Request, next: Next) -> Response {
         "no-store"
     } else if path.starts_with("/assets/") {
         "public, max-age=31536000, immutable"
+    } else if path.starts_with("/sw") {
+        // Il service worker decide gli aggiornamenti: nemmeno un proxy o un tunnel deve tenerlo.
+        "no-store"
     } else {
         "no-cache"
     };

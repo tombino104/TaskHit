@@ -8,6 +8,9 @@ import '@fontsource/geist-mono/500.css';
 import './app.css';
 import { mount } from 'svelte';
 import { preparaLingua } from './lib/i18n';
+import { tieniAggiornata } from './lib/aggiornamento';
+
+tieniAggiornata();
 
 // L'interfaccia si carica dopo la lingua: così anche i testi preparati all'avvio sono tradotti.
 preparaLingua()

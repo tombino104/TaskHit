@@ -196,6 +196,12 @@ async fn api_hardening_headers_and_unknown_routes() {
     assert_eq!(get("cache-control"), "no-store");
     assert!(get("strict-transport-security").starts_with("max-age="));
 
+    // Il service worker non va tenuto in cache da nessuno, altrimenti gli aggiornamenti tardano.
+    for file in ["/sw.js", "/sw-aggiorna.js"] {
+        let (_, h, _) = send(&app, Method::GET, file, None, &[]).await;
+        assert_eq!(h.get("cache-control").unwrap(), "no-store", "{file}");
+    }
+
     let (s, _, body) = send(&app, Method::GET, "/api/inesistente", None, &[]).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert!(body["error"].is_string(), "le API sconosciute non finiscono nell'interfaccia web");

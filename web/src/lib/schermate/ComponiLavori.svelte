@@ -65,7 +65,7 @@
   }
 </script>
 
-<div class="schermata componi">
+<div data-non-ricaricare class="schermata componi">
   <button type="button" class="torna" onclick={() => vai('lavori')}><Icona nome="sinistra" size={20} />{t('Gruppi di lavoro')}</button>
   <h1 class="titolo sottolineato">{modifica ? attivita : t('Nuovi gruppi')}</h1>
 

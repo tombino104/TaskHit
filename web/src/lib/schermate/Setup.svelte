@@ -97,7 +97,7 @@
 {#if chiave}
   <ChiaveRecupero {chiave} onfatto={() => (chiave = '')} />
 {:else}
-  <div class="pagina">
+  <div class="pagina" data-non-ricaricare>
     <div class="schermata setup">
       <div class="testa">
         <span class="marchio">TaskHit</span>

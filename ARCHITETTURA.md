@@ -99,6 +99,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 - Il client rilegge profilo, dati di contorno, eventi e Inbox all'avvio, dopo ogni scrittura, quando torna visibile o online e ogni 60 secondi.
 - Ogni evento ha `rev`: la scrittura la dichiara e, se il server ne ha una più recente, risponde 409 invece di sovrascrivere. Vale anche per le proposte: una proposta superata si può solo rifiutare.
 - Offline si **consulta** (copia sul dispositivo, §3); le scritture sono disattivate. Vale come offline anche un server che non risponde: errore di rete, lettura oltre 10 secondi, errori del proxy o del tunnel (502, 504, 520–530) e risposte che non sono di TaskHit. In quel caso l'app ricontrolla ogni 15 secondi.
+- **Aggiornamenti**: il service worker nuovo si attiva subito; l'app lo cerca all'apertura, al ritorno in primo piano e ogni 15 minuti (`web/src/lib/aggiornamento.ts`) e si ricarica quando non fa perdere nulla (le schermate delicate hanno `data-non-ricaricare`). `web/public/sw-aggiorna.js` ricarica le versioni fino alla 0.12.0, che non lo sanno fare. `sw.js` è servito con `no-store`.
 
 **Da fare**: lettura incrementale `GET /api/sync?since=<seq>` sul registro `changes` (già compilato dal server), canale SSE, coda delle modifiche offline.
 

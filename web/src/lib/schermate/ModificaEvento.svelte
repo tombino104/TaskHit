@@ -131,7 +131,7 @@
   }
 </script>
 
-<div class="pagina">
+<div class="pagina" data-non-ricaricare>
   <header>
     <span class="dato">{modo === 'modifica' ? t('Modifica evento') : t('Nuovo evento')}</span>
     <button type="button" class="tondo" aria-label={t('Chiudi')} onclick={() => indietro()}><Icona nome="chiudi" /></button>

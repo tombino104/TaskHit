@@ -10,6 +10,8 @@ export default defineConfig({
     svelte(),
     VitePWA({
       registerType: 'autoUpdate',
+      // La registrazione è in src/lib/aggiornamento.ts.
+      injectRegister: false,
       manifest: {
         name: 'TaskHit',
         short_name: 'TaskHit',
@@ -29,6 +31,10 @@ export default defineConfig({
         // Le API e i temi non vanno mai serviti dalla cache del service worker: ci pensa l'app.
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+        importScripts: ['sw-aggiorna.js'],
+        // Con la registrazione fatta a mano il plugin non le attiva da sé: senza, la versione nuova resta in attesa.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],
