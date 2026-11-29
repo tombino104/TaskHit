@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Il calendario condiviso della classe, da ospitare a casa.</strong><br>
+  <strong>Il calendario condiviso della classe, privato e Open Source.</strong><br>
   Verifiche e interrogazioni per tutti, impegni privati cifrati sul dispositivo.
 </p>
 
