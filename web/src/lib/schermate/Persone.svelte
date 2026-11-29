@@ -126,8 +126,8 @@
   const sottotitolo = (g: (typeof gruppi)[number]) => {
     const n = (r: Ruolo) => g.members.filter((m) => m.role === r).length;
     const r = n('rappresentante'), k = n('nerd');
-    const tipo = g.kind === 'classe' ? t('Classe') : g.parent_id ? t('Gruppo di {nome}', { nome: nomeGruppo(g.parent_id) ?? t('classe') }) : t('Gruppo');
-    return `${tipo} · ${r === 1 ? t('1 rappresentante') : t('{n} rappresentanti', { n: r })}, ${t('{n} nerd', { n: k })}`;
+    const di = g.parent_id ? `${t('di {nome}', { nome: nomeGruppo(g.parent_id) ?? t('classe') })} · ` : '';
+    return `${di}${r === 1 ? t('1 rappresentante') : t('{n} rappresentanti', { n: r })}, ${t('{n} nerd', { n: k })}`;
   };
   const scadenza = (s: number) => `${daSecondi(s).getDate()} ${mese(daSecondi(s))}`;
   async function copia(code: string) {
@@ -187,7 +187,10 @@
     <ul class="elenco">
       {#each gruppi as g (g.id)}
         <li class="gruppo">
-          <span class="voce"><span class="serif">{g.name}</span><span class="nota">{sottotitolo(g)}</span></span>
+          <span class="voce">
+            <span class="serif">{g.name}</span>
+            <span class="dettagli"><span class="genere" class:classe={g.kind === 'classe'}>{g.kind === 'classe' ? t('Classe') : t('Gruppo')}</span><span class="nota">{sottotitolo(g)}</span></span>
+          </span>
           <span class="comandi">
             {#if !admin && g.parent_id}
               <button type="button" class="cambia" aria-label={t('Scegli i membri di {nome}', { nome: g.name })} onclick={() => apriGruppo(g)}>{t('MEMBRI {n}', { n: g.members.length })}<Icona nome="giu" size={14} /></button>
@@ -358,4 +361,7 @@
   .spiega { padding-top: 10px; }
   .elimina { align-self: center; color: var(--accento); }
   .spunta { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--filetto); }
+  .dettagli { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+  .genere { padding: 1px 7px; font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; background: #FFE1A8; color: #4A2F00; }
+  .genere.classe { background: var(--accento); color: var(--su-accento); }
 </style>

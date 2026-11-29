@@ -9,26 +9,47 @@ const CAMPI_NOME = ['name', 'display_name', 'actor', 'approver', 'approved_by'];
 const tradotto = (campo: string, valore: unknown): unknown =>
   valore === 'Account eliminato' && CAMPI_NOME.includes(campo) ? t('Account eliminato') : valore;
 
+/** Chi vuole sapere se il server risponde (lo stato dell'app) si registra qui. */
+let rete: (raggiunto: boolean) => void = () => {};
+export const ascoltaRete = (f: (raggiunto: boolean) => void): void => { rete = f; };
+
+/** Risposte di chi sta davanti al server (proxy di Umbrel, tunnel Cloudflare) quando il server non c'è. */
+const intermediario = (stato: number) => stato === 502 || stato === 504 || (stato >= 520 && stato <= 530);
+/** Una lettura che non arriva entro questo tempo vale come server assente: si passa alla copia salvata. */
+const ATTESA = 10_000;
+
+function irraggiungibile(): never {
+  rete(false);
+  throw new ApiError(0, t('Server non raggiungibile.'));
+}
+
 /** `keepalive` fa partire la richiesta anche se la pagina si sta chiudendo. */
 async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
+  let testo: string;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
       keepalive,
+      signal: method === 'GET' ? AbortSignal.timeout?.(ATTESA) : undefined,
       headers: body === undefined ? undefined : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
+    testo = await res.text();
   } catch {
-    throw new ApiError(0, t('Server non raggiungibile.'));
+    irraggiungibile();
   }
-  const data = await res.text().then((x) => JSON.parse(x, tradotto)).catch(() => ({}));
+  let data: any = null;
+  try { data = JSON.parse(testo, tradotto); } catch { /* risposta vuota o pagina di errore */ }
+  // Un errore di TaskHit è sempre JSON con `error`; e una risposta buona non è mai una pagina HTML.
+  if (intermediario(res.status) || (res.status >= 500 && typeof data?.error !== 'string') || (res.ok && data === null && testo)) irraggiungibile();
+  rete(true);
   if (!res.ok) {
     const retry = Number(res.headers.get('retry-after')) || undefined;
     throw new ApiError(res.status, data?.error ?? t('Errore {n}', { n: res.status }), retry, data?.blocked);
   }
-  return data as T;
+  return (data ?? {}) as T;
 }
 
 export type Ruolo = 'admin' | 'rappresentante' | 'nerd' | 'alunno';

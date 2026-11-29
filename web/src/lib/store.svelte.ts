@@ -4,7 +4,7 @@
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t } from './i18n';
-import { api, ApiError, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Theme } from './api';
+import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Theme } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, type Evento, type Filtri } from './events';
@@ -24,11 +24,16 @@ export const app = $state({
   temi: [] as Theme[],
   preferenze: getPrefs(),
   filtri: { ...SENZA_FILTRI } as Filtri,
+  /** Il server risponde: senza, si guarda la copia salvata e non si modifica nulla. */
   online: navigator.onLine,
+  /** Il dispositivo ha una rete: distingue «sei offline» da «il server non risponde». */
+  rete: navigator.onLine,
   sbloccato: false,
   ultimaSync: 0,
   avviso: '',
 });
+
+ascoltaRete((raggiunto) => (app.online = raggiunto));
 
 let dek: CryptoKey | null = null;
 /** Di chi è la chiave già salvata sul dispositivo, per non riscriverla a ogni sincronizzazione. */
@@ -136,9 +141,12 @@ export async function sincronizza(): Promise<void> {
 /** Avvio: sessione valida, oppure copia sul dispositivo se il server non c'è. */
 export async function riprendi(): Promise<boolean> {
   const copia = leggi<Copia>(COPIA);
-  try {
-    await sincronizza();
-  } catch { /* errore del server: si prova con la copia */ }
+  // Se si sa già che il server non risponde non si aspetta un'altra volta.
+  if (app.online) {
+    try {
+      await sincronizza();
+    } catch { /* errore del server: si prova con la copia */ }
+  }
   if (!app.utente && copia && !app.online) {
     app.utente = copia.utente; app.meta = copia.meta; app.inbox = copia.inbox; grezzi = copia.eventi; app.ultimaSync = copia.at;
     await allineaChiave(copia.utente.id);

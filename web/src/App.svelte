@@ -1,7 +1,8 @@
 <script lang="ts">
   import { t } from './lib/i18n';
   import { onMount } from 'svelte';
-  import { api, type Kdf } from './lib/api';
+  import { api, ApiError, type Kdf } from './lib/api';
+  import { cachedThemes } from './lib/theme';
   import { app, caricaTemi, messaggio, riapplicaTema, riprendi, sincronizza } from './lib/store.svelte';
   import { rotta, sostituisci } from './lib/router.svelte';
   import Barra from './lib/ui/Barra.svelte';
@@ -24,11 +25,13 @@
   import Classe from './lib/schermate/Classe.svelte';
   import Materie from './lib/schermate/Materie.svelte';
   import CambiaNome from './lib/schermate/CambiaNome.svelte';
+  import BandaOffline from './lib/ui/BandaOffline.svelte';
   import ComponiLavori from './lib/schermate/ComponiLavori.svelte';
   import ServeHttps from './lib/schermate/ServeHttps.svelte';
 
   /** Ogni quanto si ricontrolla il server mentre l'app è visibile. */
   const INTERVALLO = 60_000;
+  const ATTESA_RITORNO = 15_000;
 
   /** In HTTP, fuori da localhost, manca WebCrypto: l'app non può funzionare. */
   const cifraturaDisponibile = globalThis.crypto?.subtle !== undefined;
@@ -42,23 +45,39 @@
     try { await sincronizza(); } catch { /* si riprova al giro successivo */ }
   }
 
+  /** Con il server assente si ricontrolla spesso, anche dalla pagina di accesso. */
+  async function riprova() {
+    if (fase !== 'pronta' || document.visibilityState !== 'visible') return;
+    if (app.utente) return aggiorna();
+    try {
+      const st = await api.setupStatus();
+      kdf = st.kdf;
+      if (st.needs_setup) fase = 'setup';
+    } catch { /* ancora assente */ }
+  }
+
   onMount(() => {
-    const su = () => { app.online = true; void aggiorna(); };
-    const giu = () => (app.online = false);
+    const su = () => { app.rete = true; void riprova(); };
+    const giu = () => { app.rete = false; app.online = false; };
     const scuro = matchMedia('(prefers-color-scheme: dark)');
     addEventListener('online', su); addEventListener('offline', giu);
     document.addEventListener('visibilitychange', aggiorna);
     scuro.addEventListener('change', riapplicaTema);
     const timer = setInterval(aggiorna, INTERVALLO);
+    const ritorno = setInterval(() => { if (!app.online) void riprova(); }, ATTESA_RITORNO);
+    // I temi salvati valgono subito: con il server assente l'avvio non deve aspettarli.
+    app.temi = cachedThemes();
+    riapplicaTema();
     (async () => {
-      await caricaTemi();
+      void caricaTemi();
       if (!cifraturaDisponibile) return;
       try {
         const st = await api.setupStatus();
         kdf = st.kdf;
         if (st.needs_setup) { fase = 'setup'; return; }
       } catch (e) {
-        errore = messaggio(e); // offline: si prova con la copia sul dispositivo
+        // Server assente: lo dice la banda in alto, e si prova con la copia sul dispositivo.
+        if (!(e instanceof ApiError && e.status === 0)) errore = messaggio(e);
       }
       await riprendi();
       fase = 'pronta';
@@ -68,6 +87,7 @@
       document.removeEventListener('visibilitychange', aggiorna);
       scuro.removeEventListener('change', riapplicaTema);
       clearInterval(timer);
+      clearInterval(ritorno);
     };
   });
 
@@ -95,13 +115,14 @@
 {:else if fase === 'setup'}
   <main><Setup {kdf} onfine={() => { sostituisci('oggi'); fase = 'pronta'; }} /></main>
 {:else if !app.utente}
-  <main><Accesso {kdf} {errore} /></main>
+  <main><BandaOffline onriprova={riprova} /><Accesso {kdf} {errore} /></main>
 {:else if app.meta && (app.utente.rename_request || app.utente.first_name === null)}
-  <main><CambiaNome /></main>
+  <main><BandaOffline onriprova={riprova} /><CambiaNome /></main>
 {:else if app.meta}
   <div class="app">
     <Barra />
     <main>
+      <BandaOffline onriprova={riprova} />
       {#if !permessa}<!-- si sta passando alla pagina giusta -->
       {:else if rotta.nome === 'oggi'}<Oggi />
       {:else if rotta.nome === 'calendario'}<Calendario />

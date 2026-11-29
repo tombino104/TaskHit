@@ -98,7 +98,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 **Oggi**
 - Il client rilegge profilo, dati di contorno, eventi e Inbox all'avvio, dopo ogni scrittura, quando torna visibile o online e ogni 60 secondi.
 - Ogni evento ha `rev`: la scrittura la dichiara e, se il server ne ha una più recente, risponde 409 invece di sovrascrivere. Vale anche per le proposte: una proposta superata si può solo rifiutare.
-- Offline si **consulta** (copia sul dispositivo, §3); le scritture sono disattivate.
+- Offline si **consulta** (copia sul dispositivo, §3); le scritture sono disattivate. Vale come offline anche un server che non risponde: errore di rete, lettura oltre 10 secondi, errori del proxy o del tunnel (502, 504, 520–530) e risposte che non sono di TaskHit. In quel caso l'app ricontrolla ogni 15 secondi.
 
 **Da fare**: lettura incrementale `GET /api/sync?since=<seq>` sul registro `changes` (già compilato dal server), canale SSE, coda delle modifiche offline.
 

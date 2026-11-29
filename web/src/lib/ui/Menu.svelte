@@ -4,9 +4,12 @@
   import Icona, { type NomeIcona } from './Icona.svelte';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
+  import { stato } from '../schermate/vistaCalendario.svelte';
 
   type Voce = { id: string; nome: string; icona: NomeIcona };
   const admin = $derived(app.utente?.role === 'admin');
+  /** Dal calendario l'evento nuovo nasce nel giorno selezionato; dalle altre pagine, oggi. */
+  const nuovo = $derived(rotta.nome === 'calendario' && stato.giorno ? `#/nuovo/${stato.giorno}` : '#/nuovo');
   const gestione: Voce[] = [
     { id: 'persone', nome: t('Persone'), icona: 'profilo' },
     { id: 'backup', nome: t('Backup'), icona: 'aggiorna' },
@@ -39,7 +42,7 @@
   {:else}
     {@render voce(voci[0]!)}
     {@render voce(voci[1]!)}
-    <a href="#/nuovo" class="aggiungi" aria-label={t('Nuovo evento')}><Icona nome="piu" spessore={1.8} /></a>
+    <a href={nuovo} class="aggiungi" aria-label={t('Nuovo evento')}><Icona nome="piu" spessore={1.8} /></a>
     {@render voce(voci[2]!)}
     {@render voce(voci[3]!)}
   {/if}

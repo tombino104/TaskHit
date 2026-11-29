@@ -31,7 +31,7 @@
       </div>
     </div>
     <div class="dato striscia">
-      <span>{testata || t('Calendario')}{app.online ? '' : t(' · offline')}</span>
+      <span>{testata || t('Calendario')}</span>
       <span>{t('Settimana {n}', { n: numeroSettimana(adesso) })}</span>
     </div>
   </header>
