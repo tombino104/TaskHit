@@ -21,8 +21,8 @@
 
 ## Cosa fa
 
-- **Calendario** per giorno, settimana e mese, con materie colorate, tipi di evento, filtri e ricerca.
-- **Vacanze e stage** su più giorni, segnati sul calendario: creando una verifica si vede se il giorno è libero.
+- **Calendario** per giorno, settimana e mese, con materie colorate, tipi di evento, filtri e ricerca. Si scorre con le frecce, con il dito o con il trackpad; «Oggi» riporta alla data di oggi.
+- **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Ruoli**: l'admin gestisce solo il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.

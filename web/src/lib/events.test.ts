@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { differenze, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { aFascia, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
 import type { Theme } from './api';
@@ -130,5 +131,35 @@ describe('vacanze e stage', () => {
       .toEqual([quando('2026-12-03', '08:00'), quando('2026-12-09', '08:00'), quando('2026-12-09', '19:00')]);
     expect(orariAvvisi(quando('2026-12-23', '00:00'), ['g2'], prima)).toEqual([quando('2026-12-21', '07:00')]);
     expect(orariAvvisi(quando('2026-12-10'), ['g1'], quando('2026-12-09', '09:00'))).toEqual([]);
+  });
+});
+
+describe('linee del calendario', () => {
+  const lungo = (id: string, da: string, a: string, extra: Partial<Evento> = {}) =>
+    evento(id, da, { starts_at: quando(da, '00:00'), ends_at: quando(a, '23:59'), ...extra });
+  const sett = D.settimana(D.daChiave('2026-12-09')).map(D.chiave);
+
+  it('un evento lungo, o a casa, è una linea; gli altri no', () => {
+    expect(aFascia(meta, lungo('a', '2026-12-07', '2026-12-09'))).toBe(true);
+    expect(aFascia(meta, evento('b', '2026-12-08', { label_id: 'vac' }))).toBe(true);
+    expect(aFascia(meta, evento('c', '2026-12-08'))).toBe(false);
+  });
+  it('taglia ai bordi della settimana e separa quelli sovrapposti', () => {
+    const linee = fasce([
+      lungo('stage', '2026-12-09', '2026-12-18'),
+      lungo('vacanze', '2026-12-03', '2026-12-08'),
+      lungo('ponte', '2026-12-11', '2026-12-11'),
+      lungo('gita', '2026-12-08', '2026-12-10'),
+      lungo('fuori', '2026-12-20', '2026-12-22'),
+    ], sett);
+    expect(linee.map((f) => [f.evento.id, f.da, f.a, f.riga, f.inizia, f.finisce])).toEqual([
+      ['vacanze', 0, 1, 0, false, true],
+      ['gita', 1, 3, 1, true, true],
+      ['stage', 2, 6, 0, true, false],
+      ['ponte', 4, 4, 1, true, true],
+    ]);
+  });
+  it('una strisciata vale solo se orizzontale', () => {
+    expect([versoStrisciata(-80, 10), versoStrisciata(80, -10), versoStrisciata(30, 0), versoStrisciata(80, 70)]).toEqual([1, -1, 0, 0]);
   });
 });

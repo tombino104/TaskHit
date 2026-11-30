@@ -66,6 +66,36 @@ export function perGiorno(eventi: Evento[]): Map<string, Evento[]> {
   return out;
 }
 
+/** Si disegna come una linea continua: dura più giorni, oppure occupa il giorno (vacanze, stage). */
+export const aFascia = (meta: Meta | null, e: Durata & { label_id: string | null }): boolean =>
+  aCasa(meta, e) || (e.ends_at !== null && chiaveDi(e.starts_at) !== chiaveDi(e.ends_at));
+
+/** Il pezzo di un evento dentro una settimana: colonne `da`–`a` (0 = lunedì) sulla riga `riga`. */
+export interface Fascia { evento: Evento; da: number; a: number; riga: number; inizia: boolean; finisce: boolean }
+
+/**
+ * Le linee di una settimana, data come sette chiavi di giorno. Gli eventi che si sovrappongono vanno
+ * su righe diverse, i più vecchi e lunghi in alto.
+ */
+export function fasce(eventi: Evento[], settimana: string[]): Fascia[] {
+  const [primo, ultimo] = [settimana[0]!, settimana.at(-1)!];
+  const dentro = eventi
+    .map((evento) => ({ evento, giorni: giorniDi(evento) }))
+    .filter(({ giorni }) => giorni[0]! <= ultimo && giorni.at(-1)! >= primo)
+    .sort((x, y) => x.evento.starts_at - y.evento.starts_at || y.giorni.length - x.giorni.length || x.evento.id.localeCompare(y.evento.id));
+  const occupate: number[] = []; // per ogni riga, l'ultima colonna presa
+  return dentro.map(({ evento, giorni }) => {
+    const inizia = giorni[0]! >= primo;
+    const finisce = giorni.at(-1)! <= ultimo;
+    const da = inizia ? settimana.indexOf(giorni[0]!) : 0;
+    const a = finisce ? settimana.indexOf(giorni.at(-1)!) : settimana.length - 1;
+    let riga = occupate.findIndex((fine) => fine < da);
+    if (riga < 0) riga = occupate.length;
+    occupate[riga] = a;
+    return { evento, da, a, riga, inizia, finisce };
+  });
+}
+
 /** Vacanze, ponti, stage: giorni in cui non si mettono verifiche. */
 export const aCasa = (meta: Meta | null, e: { label_id: string | null }): boolean => !!tipoDi(meta, e.label_id)?.days_off;
 /** I giorni occupati da vacanze e simili, per segnarli sul calendario. */

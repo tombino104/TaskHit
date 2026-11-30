@@ -3,13 +3,15 @@
   import Icona from '../ui/Icona.svelte';
   import RigaEvento from '../ui/RigaEvento.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
+  import Fasce from '../ui/Fasce.svelte';
   import Grafico from '../ui/Grafico.svelte';
   import Filtri from './Filtri.svelte';
   import { app } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
   import { rotta } from '../router.svelte';
-  import { aCasa, colore, filtra, filtriAttivi, giorniACasa, giorniDi, interoGiorno, perGiorno, riassunto, materiaDi } from '../events';
+  import { aCasa, aFascia, colore, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, interoGiorno, perGiorno, riassunto, materiaDi } from '../events';
+  import { scorrimento } from '../scorrimento';
   import {
     chiave, chiaveValida, daChiave, dataLunga, giornoBreve, grigliaMese, maiuscola, mese, numeroSettimana,
     ora, piuGiorni, piuMesi, settimana,
@@ -34,6 +36,23 @@
   /** Vacanze e stage segnano i giorni anche quando i filtri li nascondono. */
   const casa = $derived(giorniACasa(app.eventi, app.meta));
   const delGiorno = $derived(giorni.get(chiave(scelto)) ?? []);
+  /** Gli eventi disegnati come linee: quelli filtrati, più vacanze e stage che si vedono sempre. */
+  const lunghi = $derived.by(() => {
+    const visibili = filtra(app.eventi, app.filtri);
+    const nascosti = app.eventi.filter((e) => aCasa(app.meta, e) && !visibili.includes(e));
+    return [...visibili.filter((e) => aFascia(app.meta, e)), ...nascosti];
+  });
+  /** Quelli di un giorno che non sono già una linea. */
+  const singoli = (k: string) => (giorni.get(k) ?? []).filter((e) => !aFascia(app.meta, e));
+  const settimaneMese = $derived.by(() => {
+    const g = grigliaMese(scelto);
+    return Array.from({ length: 6 }, (_, i) => {
+      const date = g.slice(i * 7, i * 7 + 7);
+      return { date, linee: fasce(lunghi, date.map(chiave)) };
+    });
+  });
+  const lineeSettimana = $derived(fasce(lunghi, sett.map(chiave)));
+  const coperto = (i: number) => lineeSettimana.some((f) => f.da <= i && i <= f.a);
   const intervallo = $derived.by(() => {
     const [a, b] = [sett[0]!, sett[6]!];
     return a.getMonth() === b.getMonth() ? { numeri: `${a.getDate()} — ${b.getDate()}`, mese: mese(a) }
@@ -50,11 +69,12 @@
     const d = vista === 'mese' ? piuMesi(scelto, verso) : piuGiorni(scelto, verso * (vista === 'settimana' ? 7 : 1));
     stato.giorno = chiave(d);
   }
+  const LINEE_NEL_MESE = 4;
   const VISTE = [['giorno', t('Giorno')], ['settimana', t('Settimana')], ['mese', t('Mese')]] as const;
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
 </script>
 
-<div class="schermata con-menu calendario" class:ampia={vista === 'settimana'}>
+<div class="schermata con-menu calendario" class:ampia={vista === 'settimana'} use:scorrimento={scorri}>
   <div class="cima">
   <header class:sett={vista === 'settimana'}>
     <div class="intestazione">
@@ -92,16 +112,22 @@
     <div class="mese">
       <div class="sigle" aria-hidden="true">{#each sett as d, i (i)}<span>{giornoBreve(d).toUpperCase()}</span>{/each}</div>
       <div class="griglia">
-        {#each grigliaMese(scelto) as d (chiave(d))}
-          {@const k = chiave(d)}
-          {@const fuori = d.getMonth() !== scelto.getMonth()}
-          {@const l = giorni.get(k) ?? []}
-          <button type="button" class:fuori class:casa={casa.has(k)} class:presente={k === oggi} aria-pressed={k === chiave(scelto)}
-                  aria-label="{dataLunga(d)}{casa.has(k) ? `, ${t('senza verifiche')}` : ''}{l.length ? `, ${l.length === 1 ? t('1 evento') : t('{n} eventi', { n: l.length })}` : ''}"
-                  onclick={() => (stato.giorno = k)}>
-            <span class="numero">{d.getDate()}</span>
-            <span class="barre">{#each l.slice(0, 3) as e (e.id)}<i style:background={colore(app.meta, e.tag_id)}></i>{/each}</span>
-          </button>
+        {#each settimaneMese as s (chiave(s.date[0]!))}
+          {@const righe = Math.min(LINEE_NEL_MESE, s.linee.reduce((n, f) => Math.max(n, f.riga + 1), 0))}
+          <div class="riga-mese" style:--linee={righe}>
+            {#each s.date as d (chiave(d))}
+              {@const k = chiave(d)}
+              {@const fuori = d.getMonth() !== scelto.getMonth()}
+              {@const l = giorni.get(k) ?? []}
+              <button type="button" class:fuori class:presente={k === oggi} aria-pressed={k === chiave(scelto)}
+                      aria-label="{dataLunga(d)}{casa.has(k) ? `, ${t('senza verifiche')}` : ''}{l.length ? `, ${l.length === 1 ? t('1 evento') : t('{n} eventi', { n: l.length })}` : ''}"
+                      onclick={() => (stato.giorno = k)}>
+                <span class="numero">{d.getDate()}</span>
+                <span class="barre">{#each singoli(k).slice(0, 3) as e (e.id)}<i style:background={colore(app.meta, e.tag_id)}></i>{/each}</span>
+              </button>
+            {/each}
+            {#if righe}<div class="linee"><Fasce linee={s.linee} massimo={LINEE_NEL_MESE} /></div>{/if}
+          </div>
         {/each}
       </div>
     </div>
@@ -121,11 +147,12 @@
     </section>
   {:else if largo.attivo}
     <div class="scorrimento">
+      {#if lineeSettimana.length}<div class="fascia-settimana"><Fasce linee={lineeSettimana} collegate /></div>{/if}
       <div class="colonne">
         {#each sett as d, i (chiave(d))}
           {@const k = chiave(d)}
-          {@const l = giorni.get(k) ?? []}
-          <section aria-label={dataLunga(d)} class:presente={k === oggi} class:festivo={i >= 5} class:casa={casa.has(k)}>
+          {@const l = singoli(k)}
+          <section aria-label={dataLunga(d)} class:presente={k === oggi} class:festivo={i >= 5}>
             <h2><span class="dato">{giornoBreve(d)}</span><span class="grande">{d.getDate()}</span></h2>
             <div class="schede-evento">
               {#each l as e (e.id)}
@@ -135,7 +162,7 @@
                   <span class="nome">{e.title}</span>
                 </a>
               {:else}
-                <span class="libero">{t('Libero')}</span>
+                {#if !coperto(i)}<span class="libero">{t('Libero')}</span>{/if}
               {/each}
             </div>
           </section>
@@ -153,11 +180,17 @@
       </section>
     {/if}
   {:else}
-    {#each sett as d (chiave(d))}
-      {@const l = giorni.get(chiave(d)) ?? []}
+    {#if lineeSettimana.length}
+      <div class="fascia-stretta">
+        <div class="sigle" aria-hidden="true">{#each sett as d (chiave(d))}<span>{giornoBreve(d).toUpperCase()} {d.getDate()}</span>{/each}</div>
+        <Fasce linee={lineeSettimana} collegate />
+      </div>
+    {/if}
+    {#each sett as d, i (chiave(d))}
+      {@const l = singoli(chiave(d))}
       <section class="giornata">
-        <h2 class="dato occhiello"><span>{dataLunga(d)}</span><span>{l.length}</span></h2>
-        {#each l as e (e.id)}<RigaEvento evento={e} compatta />{:else}<p class="vuoto stretto">{t('Libero')}</p>{/each}
+        <h2 class="dato occhiello"><span>{dataLunga(d)}</span><span>{(giorni.get(chiave(d)) ?? []).length}</span></h2>
+        {#each l as e (e.id)}<RigaEvento evento={e} compatta />{:else}{#if !coperto(i)}<p class="vuoto stretto">{t('Libero')}</p>{/if}{/each}
       </section>
     {/each}
   {/if}
@@ -168,7 +201,7 @@
 {/if}
 
 <style>
-  .calendario { --margine: 20px; gap: 14px; }
+  .calendario { --margine: 20px; gap: 14px; touch-action: pan-y; }
   .cima { display: flex; flex-direction: column; gap: 14px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 0 4px; }
   header.sett { flex-wrap: wrap; }
@@ -179,7 +212,7 @@
   h1 em { color: var(--inchiostro-2); }
   .anno { font-size: 13px; color: var(--inchiostro-2); }
   .frecce { display: flex; align-items: center; }
-  .adesso { display: none; }
+  .adesso { height: 34px; padding: 0 10px; border: 1px solid var(--filetto); font-size: 13px; }
   .barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
   .viste > * { flex: none; min-height: 34px; font-size: 13px; }
   .viste > [aria-pressed='false'] { color: var(--inchiostro-2); }
@@ -187,16 +220,20 @@
   .nuovo { display: none; }
   .mese { display: flex; flex-direction: column; }
   .sigle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-family: var(--font-dati); font-size: 10px; letter-spacing: .06em; color: var(--attenuato); border-bottom: 1px solid var(--inchiostro); padding-bottom: 6px; text-align: center; }
-  .griglia { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .griglia button { height: 52px; border-bottom: 1px solid var(--filetto); padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .griglia { display: flex; flex-direction: column; }
+  /* Le linee stanno sopra le caselle, tra il numero del giorno e le barrette: il tocco passa sotto. */
+  .riga-mese { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .linee { position: absolute; left: 0; right: 0; top: 32px; pointer-events: none; }
+  .griglia button { min-height: 52px; border-bottom: 1px solid var(--filetto); padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .griglia .barre { margin-top: calc(var(--linee, 0) * 16px); }
+  .fascia-settimana { min-width: 920px; padding: 0 0 8px; }
+  .fascia-stretta { display: flex; flex-direction: column; gap: 6px; padding: 0 4px; }
   .griglia button[aria-pressed='true'] { background: var(--superficie); outline: 1px solid var(--inchiostro); outline-offset: -1px; }
   .griglia button:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
   .numero { font-size: 14px; line-height: 1; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   button[aria-pressed='true'] .numero, .griglia .presente .numero { font-weight: 600; }
   .griglia .presente .numero { background: var(--inchiostro); color: var(--sfondo); }
   .fuori .numero { color: var(--attenuato); }
-  .griglia button.casa, .colonne section.casa { background: color-mix(in srgb, var(--accento) 11%, transparent); }
-  .griglia button.casa[aria-pressed='true'] { background: color-mix(in srgb, var(--accento) 18%, var(--superficie)); }
   .barre { display: flex; flex-direction: column; gap: 2px; width: 70%; }
   .barre i { display: block; height: 3px; }
   .giornata { display: flex; flex-direction: column; padding: 4px 4px 0; }
@@ -212,7 +249,7 @@
     .cima { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 16px; }
     .frecce { gap: 10px; }
     .frecce .tondo { width: 40px; height: 40px; border: 1px solid var(--filetto); }
-    .adesso { display: block; height: 40px; padding: 0 14px; border: 1px solid var(--filetto); font-size: 13.5px; }
+    .adesso { height: 40px; padding: 0 14px; font-size: 13.5px; }
     /* Titolo a sinistra, comandi in fila a destra. */
     header { display: contents; }
     .intestazione { margin-right: auto; }
