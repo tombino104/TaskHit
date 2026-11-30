@@ -125,5 +125,5 @@ Da *Profilo → Backup* l'amministratore sceglie quando farli (di partenza: ogni
 
 
 ## Contributi 
-- @tombino104 e @toto-exe 
+- @tombino104 e @toto-exe e @GoodOlCactus
 - Claude
