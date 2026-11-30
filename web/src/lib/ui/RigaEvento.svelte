@@ -38,8 +38,10 @@
     {/if}
     {#if !compatta}
       <span class="chi">
+        <!-- Il simbolo dice se è pubblico o privato; la parola resta per chi usa un lettore di schermo. -->
         <Icona nome={evento.privato ? 'lucchetto' : 'globo'} size={14} />
-        {evento.privato ? t('Privato · Solo tu') : `${t('Pubblico')} · ${etichettaGruppo(gruppoDi(app.meta, evento.group_id))}`}
+        <span class="nascosto">{evento.privato ? t('Privato') : t('Pubblico')}</span>
+        {evento.privato ? t('Solo tu') : etichettaGruppo(gruppoDi(app.meta, evento.group_id))}
         {#if evento.proposed}{t('· modifica in attesa')}{/if}
       </span>
     {/if}

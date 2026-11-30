@@ -13,6 +13,7 @@
   import { dirittoSu } from '../lavori';
   import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora } from '../dates';
   import { notifiche } from '../notifiche.svelte';
+  import { tingiCima } from '../theme';
 
   const evento = $derived(app.eventi.find((e) => e.id === rotta.arg));
   const materia = $derived(evento ? materiaDi(app.meta, evento.tag_id) : undefined);
@@ -26,6 +27,9 @@
   /** Chi decide sulle proposte di questo evento. */
   const approva = $derived(gruppo?.work ? t('il capogruppo') : t('un rappresentante'));
   const modificato = $derived(!!evento && evento.rev > 1);
+
+  // Barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
+  $effect(() => { if (evento) return tingiCima(tinta); });
 
   let storia = $state<VoceStoria[]>([]);
   // Si ricarica quando cambia l'evento o la sua revisione.
@@ -72,6 +76,8 @@
     <Sblocco />
   </div>
 {:else}
+  <!-- La zona dell'orologio resta del colore dell'evento, anche scorrendo. -->
+  <div class="cima" style:background={tinta} aria-hidden="true"></div>
   <article class="dettaglio">
     <header style:background={tinta} style:color={testoSu(tinta)}>
       <div class="interno">
@@ -144,18 +150,21 @@
       {/if}
 
       {#if cronologia.length}
-        <section class="cronologia">
-          <h2 class="dato">{t('Cronologia')}</h2>
-          <ol>
-            {#each cronologia as v, i (i)}
-              <li>
-                <i aria-hidden="true" class:ultima={i === 0}></i>
-                <span class="mono tenue">{momento(v.at).replace(',', ' ·').toUpperCase()}</span>
-                <span>{v.testo}</span>
-              </li>
-            {/each}
-          </ol>
-        </section>
+        <!-- Chiusa all'inizio, anche passando da un evento all'altro. -->
+        {#key evento.id}
+          <details class="cronologia">
+            <summary><h2 class="dato">{t('Cronologia')} · {cronologia.length}</h2><Icona nome="destra" size={16} /></summary>
+            <ol>
+              {#each cronologia as v, i (i)}
+                <li>
+                  <i aria-hidden="true" class:ultima={i === 0}></i>
+                  <span class="mono tenue">{momento(v.at).replace(',', ' ·').toUpperCase()}</span>
+                  <span>{v.testo}</span>
+                </li>
+              {/each}
+            </ol>
+          </details>
+        {/key}
       {/if}
     </div>
   </article>
@@ -202,6 +211,7 @@
 <style>
   .dettaglio { line-height: 1.5; padding-bottom: calc(120px + var(--basso)); }
   header { min-height: 318px; display: flex; }
+  .cima { position: fixed; z-index: 9; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); }
   .interno { width: 100%; max-width: 620px; margin: 0 auto; padding: var(--alto) 16px 20px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
   .comandi { display: flex; justify-content: space-between; margin-left: -8px; }
   .cerchio { width: 44px; height: 44px; border: 1px solid currentColor; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -224,9 +234,12 @@
   .scheda-dati { grid-template-columns: 96px minmax(0, 1fr); }
   .argomento { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
   .argomento p { font-size: 16px; line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; display: flow-root; }
-  .argomento p::first-letter { float: left; font-family: var(--font-titoli); font-size: 66px; line-height: .8; padding: 6px 8px 0 0; color: var(--accento); }
-  .cronologia { padding-top: 8px; }
-  .cronologia h2 { margin-bottom: 6px; }
+  /* Capolettera rialzato: la prima riga poggia sulla stessa base della lettera grande. */
+  .argomento p::first-letter { font-family: var(--font-titoli); font-size: 66px; line-height: 1; padding-right: 1px; color: var(--accento); }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--filetto); cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .cronologia[open] summary { margin-bottom: 8px; }
+  .cronologia[open] summary :global(svg) { transform: rotate(90deg); }
   ol { margin-left: 4px; border-left: 1px solid var(--inchiostro); }
   li { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 6px 0 10px 16px; font-size: 14px; }
   li .mono { font-size: 11px; }

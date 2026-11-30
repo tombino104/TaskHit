@@ -81,11 +81,11 @@
                    style:--materia={materiaDi(app.meta, e.tag_id)?.color}
                    title="{orario(e.starts_at, e.ends_at)} · {e.title} · {riassunto(app.meta, e)} · {e.privato ? t('Privato · Solo tu') : t('Pubblico')}">
                   {#if b.eventi.length === 1}
-                    <span class="mono quando">{orario(e.starts_at, e.ends_at)}{#if e.privato}<Icona nome="lucchetto" size={11} />{/if}</span>
+                    <span class="mono quando">{orario(e.starts_at, e.ends_at)}<Icona nome={e.privato ? 'lucchetto' : 'globo'} size={11} /></span>
                     <span class="nome">{e.title}</span>
                     <span class="dato">{riassunto(app.meta, e)}</span>
                   {:else}
-                    <span class="nome">{e.title}</span>{#if e.privato}<Icona nome="lucchetto" size={11} />{/if}
+                    <span class="nome">{e.title}</span><Icona nome={e.privato ? 'lucchetto' : 'globo'} size={11} />
                   {/if}
                 </a>
               {/each}

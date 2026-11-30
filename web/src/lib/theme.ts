@@ -14,6 +14,28 @@ export const PREFERENZE_BASE: Preferenze = { modo: 'sistema', tema: 'carta' };
 
 export const tipoDi = (pref: Preferenze, prefersDark: boolean): Tipo => (pref.modo === 'sistema' ? (prefersDark ? 'scuro' : 'chiaro') : pref.modo);
 
+let sfondoTema: string | undefined;
+let tintaCima: string | null = null;
+
+/** Il colore che il telefono usa intorno all'app: quello del tema, o quello chiesto dalla pagina. */
+function coloraCima(): void {
+  const colore = tintaCima ?? sfondoTema;
+  if (colore) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colore);
+}
+
+/** Tinge la parte alta dello schermo; la funzione restituita rimette il colore del tema. */
+export function tingiCima(colore: string): () => void {
+  tintaCima = colore;
+  document.documentElement.style.setProperty('--cima', colore);
+  document.documentElement.classList.add('cima-tinta');
+  coloraCima();
+  return () => {
+    tintaCima = null;
+    document.documentElement.classList.remove('cima-tinta');
+    coloraCima();
+  };
+}
+
 /** I temi arrivano dal server ma sono trattati come dati: solo valori colore e nomi font sicuri finiscono nel CSS. */
 export function applyTheme(t: Theme, tipo: Tipo): void {
   const root = document.documentElement.style;
@@ -34,7 +56,8 @@ export function applyTheme(t: Theme, tipo: Tipo): void {
   document.documentElement.dataset.tema = t.id;
   document.documentElement.dataset.tipo = tipo;
   root.colorScheme = tipo === 'scuro' ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colori.sfondo);
+  sfondoTema = colori.sfondo;
+  coloraCima();
 }
 
 export const pickTheme = (themes: Theme[], pref: Preferenze): Theme | undefined =>
