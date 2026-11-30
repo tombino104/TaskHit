@@ -5,6 +5,7 @@ pub mod backup;
 pub mod common;
 pub mod config;
 pub mod db;
+pub mod devices;
 pub mod error;
 pub mod events;
 pub mod meta;

@@ -4,10 +4,13 @@
   import Interruttore from './Interruttore.svelte';
   import { api, type PreferenzePush } from '../api';
   import { app, avvisa, messaggio } from '../store.svelte';
-  import { attivaNotifiche, disattivaNotifiche, notifiche, salvaPreferenze } from '../notifiche.svelte';
+  import { attivaNotifiche, disattivaNotifiche, notifiche, rileggiPreferenze, salvaPreferenze } from '../notifiche.svelte';
+  import { onMount } from 'svelte';
 
   let errore = $state('');
   let occupato = $state(false);
+
+  onMount(() => { if (app.online && notifiche.supporto === 'si') void rileggiPreferenze(); });
 
   const VOCI: [keyof PreferenzePush, string, string][] = [
     ['added', t('Nuovi eventi pubblici'), t('Quando qualcuno aggiunge un evento per la classe')],

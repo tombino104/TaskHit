@@ -9,12 +9,14 @@ import './app.css';
 import { mount } from 'svelte';
 import { preparaLingua } from './lib/i18n';
 import { tieniAggiornata } from './lib/aggiornamento';
-import { ascoltaTocchi } from './lib/notifiche.svelte';
 
 tieniAggiornata();
-ascoltaTocchi();
 
 // L'interfaccia si carica dopo la lingua: così anche i testi preparati all'avvio sono tradotti.
+// Qui sopra non si importa nulla che abbia testi propri (eventi, date, notifiche): resterebbero in italiano.
 preparaLingua()
-  .then(() => import('./App.svelte'))
-  .then(({ default: App }) => mount(App, { target: document.getElementById('app')! }));
+  .then(() => Promise.all([import('./App.svelte'), import('./lib/notifiche.svelte')]))
+  .then(([{ default: App }, { ascoltaTocchi }]) => {
+    ascoltaTocchi();
+    mount(App, { target: document.getElementById('app')! });
+  });

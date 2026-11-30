@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { linguaAttiva, lingue, scegliLingua, t } from '../i18n';
+  import { linguaAttiva, lingue, t } from '../i18n';
+  import { cambiaLingua } from '../store.svelte';
 </script>
 
 {#if lingue().length > 1}
   <div role="radiogroup" aria-label={t('Lingua')} class="segmenti">
     {#each lingue() as l (l.id)}
-      <button type="button" role="radio" lang={l.id} aria-checked={linguaAttiva() === l.id} onclick={() => scegliLingua(l.id)}>{l.nome}</button>
+      <button type="button" role="radio" lang={l.id} aria-checked={linguaAttiva() === l.id} onclick={() => cambiaLingua(l.id)}>{l.nome}</button>
     {/each}
   </div>
 {/if}

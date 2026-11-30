@@ -286,7 +286,7 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
         "UPDATE users SET username = 'eliminato:' || id, display_name = ?2, first_name = NULL, last_name = NULL, role = 'alunno',
                 auth_hash = '', kdf_salt = '', wrapped_key = '', recovery_wrapped_key = NULL, profile_blob = NULL,
                 rename_request = NULL, pending = 0, pending_group_id = NULL, disabled = 1,
-                block_kind = NULL, block_until = NULL, block_reason = NULL, block_tags = '', blocked_by_role = NULL,
+                block_kind = NULL, block_until = NULL, block_reason = NULL, block_tags = '', blocked_by_role = NULL, settings = NULL,
                 removed_at = ?3, updated_at = ?3,
                 recovery_proof = NULL, reset_code_hash = NULL, reset_expires = NULL WHERE id = ?1",
         params![id, REMOVED_NAME, now()],

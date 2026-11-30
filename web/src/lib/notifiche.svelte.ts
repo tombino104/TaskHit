@@ -101,6 +101,11 @@ export async function salvaPreferenze(p: PreferenzePush): Promise<void> {
   try { await api.preferenzePush(p); } catch (e) { notifiche.preferenze = prima; throw e; }
 }
 
+/** Le preferenze possono essere state cambiate da un altro dispositivo. */
+export async function rileggiPreferenze(): Promise<void> {
+  try { notifiche.preferenze = (await api.statoPush()).prefs; } catch { /* restano quelle di prima */ }
+}
+
 export function rimandaInvito(): void { scrivi(RIMANDATO, '1'); notifiche.invitoRimandato = true; }
 
 /** Toccando una notifica con l'app aperta, il service worker dice quale pagina mostrare. */

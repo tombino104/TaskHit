@@ -86,10 +86,6 @@
     try { await api.togliFoto(); await sincronizza(); avvisa(t('Foto tolta.')); }
     catch (e) { avvisa(messaggio(e)); }
   }
-  async function esciAltrove() {
-    try { await api.esciAltrove(); await sincronizza(); avvisa(t('Gli altri dispositivi sono stati disconnessi.')); }
-    catch (e) { avvisa(messaggio(e)); }
-  }
 </script>
 
 {#if chiave}
@@ -141,6 +137,7 @@
     {#if !admin && (utente.role === 'rappresentante' || gruppiDiLavoro(app.meta).length)}
       {@render riga('#/lavori', t('Gruppi di lavoro'), lavoriAperti ? lavoriAperti === 1 ? t('1 aperto') : t('{n} aperti', { n: lavoriAperti }) : t('Nessuno aperto'))}
     {/if}
+    {@render riga('#/dispositivi', t('Dispositivi collegati'), utente.sessions === 1 ? t('1 dispositivo') : t('{n} dispositivi', { n: utente.sessions }))}
     {@render riga('#/plugin', t('Plugin'), pluginAttivi ? t('1 attivo') : t('Nessuno attivo'))}
     {#if admin}
       {@render riga('#/persone', t('Persone e gruppi'), app.meta?.pending ? t('{n} in attesa', { n: app.meta.pending }) : t('Admin'))}
@@ -151,7 +148,7 @@
     {/if}
     <button type="button" class="voce-menu" onclick={() => (foglio = 'privacy')}>
       <span class="serif">{t('Privacy e sicurezza')}</span>
-      <span class="valore">{utente.sessions === 1 ? t('1 dispositivo') : t('{n} dispositivi', { n: utente.sessions })}<Icona nome="destra" size={16} /></span>
+      <span class="valore"><Icona nome="destra" size={16} /></span>
     </button>
     <button type="button" class="voce-menu esci" onclick={esci}><span class="serif">{t('Esci')}</span></button>
   </nav>
@@ -182,14 +179,12 @@
   </Foglio>
 {:else if foglio === 'privacy'}
   <Foglio titolo={t('Privacy e sicurezza')} onclose={() => (foglio = '')}>
-    <dl class="scheda-dati">
-      {#if !admin}
+    {#if !admin}
+      <dl class="scheda-dati">
         <dt>{t('Privati')}</dt><dd>{t('Cifrati sul dispositivo: il server non li legge.')}</dd>
         <dt>{t('Stato')}</dt><dd>{app.sbloccato ? t('Sbloccati su questo dispositivo') : t('Bloccati')}{#if !app.sbloccato}<button type="button" class="sblocca" onclick={() => { foglio = ''; sblocco = true; }}>{t('Sblocca')}</button>{/if}</dd>
-      {/if}
-      <dt>{t('Accessi')}</dt><dd>{utente.sessions === 1 ? t('1 dispositivo collegato') : t('{n} dispositivi collegati', { n: utente.sessions })}</dd>
-    </dl>
-    <button type="button" class="pulsante grande" disabled={utente.sessions < 2 || !app.online} onclick={esciAltrove}>{t('Esci dagli altri dispositivi')}</button>
+      </dl>
+    {/if}
     <button type="button" class="pulsante grande" disabled={!app.online} onclick={() => apriAccesso('password')}>{t('Cambia password')}</button>
     <button type="button" class="pulsante grande" disabled={!app.online} onclick={() => apriAccesso('recupero')}>{t('Nuova chiave di recupero')}</button>
     <p class="nota">{t('La chiave di recupero serve se dimentichi la password. Se non l\'hai salvata, creane una nuova.')}</p>

@@ -29,6 +29,7 @@
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
 - **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
+- **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.
 - **Moderazione**: sospensione (anche a tempo), espulsione e richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.
 - **Materie, tipi e gruppi** si rinominano e si eliminano. Togliendo una materia o un tipo gli eventi restano; togliendo una classe o un gruppo si cancellano anche i suoi eventi pubblici, dopo conferma.

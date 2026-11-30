@@ -112,6 +112,12 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 - Promemoria: «la sera prima» alle 19, gli altri all'ora dell'evento ma tra le 7 e le 21. Quelli pubblici li calcola il server (se l'evento riguarda una persona, avvisano solo lei); quelli privati il dispositivo, che manda solo gli orari.
 - L'iscrizione cade con la sessione (uscita, cambio password, sospensione, scadenza dopo 30 giorni); al nuovo accesso l'app la rifà da sola.
 
+## Dispositivi e impostazioni
+
+- Un dispositivo è una sessione. Il modello lo dichiara l'app stessa ed è solo un'etichetta: Apple non dice quale iPhone o Mac sia, Chrome su Android di solito sì.
+- Disconnettere un dispositivo richiede la password e vale dalla sua richiesta successiva; la copia consultabile offline resta lì finché non si ricollega.
+- Tema, modalità e lingua stanno nell'account: vince la scelta fatta per ultima su un dispositivo e arrivata al server. Il permesso delle notifiche resta di ogni dispositivo.
+
 ## API
 
 | Percorso | Contenuto |
@@ -128,7 +134,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `GET /api/moderation`, `POST /api/users/{id}/sanction`, `PUT /api/me/photo`, `POST …/delete`, `GET /api/users/{id}/photo` | moderazione e foto profilo |
 | `GET /api/invites`, `POST /api/invites`, `POST …/revoke`, `POST /api/join` | inviti; chi si iscrive resta in attesa dell'admin |
 | `GET /api/backups`, `POST /api/backups`, `PUT …/settings`, `GET …/{nome}`, `POST …/{nome}/delete`, `…/restore`, `POST …/upload`, `POST /api/setup/restore` | backup e ripristino (admin; l'ultimo solo su un'installazione vuota) |
-| `GET /api/me`, `PATCH /api/me`, `POST /api/me/sessions/revoke-others`, `GET /api/admin/status` | profilo e stato del server |
+| `GET /api/me`, `PATCH /api/me`, `PUT /api/me/settings`, `GET /api/admin/status` | profilo, impostazioni che seguono la persona e stato del server |
+| `GET /api/me/sessions`, `POST …/revoke`, `PUT /api/me/device` | dispositivi collegati; per disconnetterne serve la password |
 
 ## Backup
 

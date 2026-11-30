@@ -47,6 +47,7 @@ pub fn routes() -> Router<AppState> {
         .merge(crate::photos::routes())
         .merge(meta::routes())
         .merge(crate::push::routes())
+        .merge(crate::devices::routes())
         .merge(crate::backup::routes())
         .fallback(|| async { ApiError::NotFound })
 }

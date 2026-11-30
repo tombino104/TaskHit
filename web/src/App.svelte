@@ -14,6 +14,7 @@
   import Evento from './lib/schermate/Evento.svelte';
   import ModificaEvento from './lib/schermate/ModificaEvento.svelte';
   import Inbox from './lib/schermate/Inbox.svelte';
+  import Dispositivi from './lib/schermate/Dispositivi.svelte';
   import Approvazioni from './lib/schermate/Approvazioni.svelte';
   import Profilo from './lib/schermate/Profilo.svelte';
   import Aspetto from './lib/schermate/Aspetto.svelte';
@@ -97,7 +98,7 @@
   });
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
-  const COMUNI = ['profilo', 'aspetto', 'plugin'];
+  const COMUNI = ['profilo', 'aspetto', 'plugin', 'dispositivi'];
   const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
@@ -135,6 +136,7 @@
       {:else if rotta.nome === 'profilo'}<Profilo />
       {:else if rotta.nome === 'aspetto'}<Aspetto />
       {:else if rotta.nome === 'plugin'}<Plugin />
+      {:else if rotta.nome === 'dispositivi'}<Dispositivi />
       {:else if rotta.nome === 'persone'}<Persone />
       {:else if rotta.nome === 'backup'}<Backup />
       {:else if rotta.nome === 'cerca'}<Cerca />

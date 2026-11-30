@@ -3,13 +3,16 @@
 // Offline: l'ultima risposta del server è tenuta nel dispositivo, con gli eventi privati ancora cifrati.
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
-import { t } from './i18n';
-import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Theme } from './api';
+import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
+import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, orariAvvisi, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
-import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, setPrefs, tipoDi, type Preferenze } from './theme';
+import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
+import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
+import { questoDispositivo } from './dispositivi';
+import { rotta } from './router.svelte';
 
 const COPIA = 'th-copia';
 const SBLOCCO = 'th-sblocco';
@@ -49,10 +52,58 @@ export function riapplicaTema(): void {
   if (t) applyTheme(t, tipoDi(app.preferenze, matchMedia('(prefers-color-scheme: dark)').matches));
 }
 
-export function scegliPreferenze(p: Partial<Preferenze>): void {
+/** Cambia a ogni scelta fatta qui: una sincronizzazione partita prima non deve annullarla. */
+let scelteFatte = 0;
+
+function usaPreferenze(p: Partial<Preferenze>): void {
   app.preferenze = { ...app.preferenze, ...p };
   setPrefs($state.snapshot(app.preferenze));
   riapplicaTema();
+}
+
+export function scegliPreferenze(p: Partial<Preferenze>): void {
+  scelteFatte++;
+  usaPreferenze(p);
+  const scelte: Scelte = { ...(p.tema ? { theme: p.tema } : {}), ...(p.modo ? { mode: p.modo } : {}) };
+  daInviare(scelte);
+  if (app.utente) void invia(scelte);
+}
+
+export async function cambiaLingua(id: string): Promise<void> {
+  if (id === linguaAttiva()) return;
+  scelteFatte++;
+  daInviare({ language: id });
+  // Prima di ricaricare si prova a dirlo al server; se non risponde parte alla prossima sincronizzazione.
+  if (app.utente && app.online) await Promise.race([invia({ language: id }), new Promise((ok) => setTimeout(ok, 2000))]);
+  scegliLingua(id);
+}
+
+async function invia(scelte: Scelte): Promise<void> {
+  try { await api.salvaScelte(scelte); inviate(scelte); } catch { /* si riprova alla prossima sincronizzazione */ }
+}
+
+/** Porta qui le scelte fatte su altri dispositivi e manda al server quelle che non ha. */
+function allineaScelte(server: Scelte): void {
+  const qui = prefsScelte();
+  const lingua = linguaScelta();
+  const { valgono, invia: daMandare } = concilia(server, inAttesa(), {
+    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}),
+  });
+  if (Object.keys(daMandare).length) void invia(daMandare);
+  const tema = valgono.theme ?? app.preferenze.tema;
+  const modo = valgono.mode ?? app.preferenze.modo;
+  if (tema !== app.preferenze.tema || modo !== app.preferenze.modo) usaPreferenze({ tema, modo });
+  const nuova = valgono.language;
+  // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
+  if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica'].includes(rotta.nome)) scegliLingua(nuova);
+}
+
+/** Per chi ha già fatto presente al server che dispositivo è. */
+let descritto = '';
+async function descriviQuesto(utente: string): Promise<void> {
+  if (descritto === utente) return;
+  descritto = utente;
+  try { await api.descriviDispositivo(await questoDispositivo()); } catch { descritto = ''; }
 }
 
 export async function caricaTemi(): Promise<void> {
@@ -119,6 +170,7 @@ async function componi(): Promise<void> {
 /** Scarica tutto dal server. Se il server non risponde restano i dati già presenti. */
 export async function sincronizza(): Promise<void> {
   const inizio = epoca;
+  const scelteAllora = scelteFatte;
   try {
     const [utente, meta, ev, inbox] = await Promise.all([api.me(), api.meta(), api.eventi(), api.inbox()]);
     if (inizio !== epoca) return;
@@ -133,6 +185,8 @@ export async function sincronizza(): Promise<void> {
     await allineaChiave(utente.id);
     await componi();
     void allineaNotifiche(utente.id, utente.role);
+    void descriviQuesto(utente.id);
+    if (scelteAllora === scelteFatte) allineaScelte(utente.settings ?? {});
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { await dimentica(); return; }
     if (e instanceof ApiError && e.status === 0) { app.online = false; return; }
@@ -249,6 +303,7 @@ async function dimentica(): Promise<void> {
   epoca++;
   blocca();
   sospendiNotifiche();
+  descritto = '';
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA;
   app.filtri = { ...SENZA_FILTRI };
@@ -260,6 +315,8 @@ export async function esci(): Promise<void> {
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
   await esciDalleNotifiche();
   await dimentica();
+  // Solo uscendo apposta: la lingua scelta nella pagina di accesso deve arrivare al server.
+  scordaAttesa();
 }
 
 // --- Password ---
@@ -325,6 +382,14 @@ export async function reimpostaConCodice(username: string, code: string, nuova: 
   const { auth_key, kdf_salt, wrapped_key, recovery_wrapped_key, recovery_proof } = k.account;
   await api.reimposta({ username, code, auth_key, kdf_salt, wrapped_key, recovery_wrapped_key, recovery_proof });
   return k.recupero;
+}
+
+/** Fa uscire un altro dispositivo (o tutti gli altri): serve la password. */
+export async function disconnetti(password: string, id?: string): Promise<void> {
+  const pre = await api.prelogin(app.utente!.username);
+  const { authKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
+  await api.disconnetti(authKey, id);
+  await sincronizza().catch(() => {});
 }
 
 // --- Scritture sugli eventi ---

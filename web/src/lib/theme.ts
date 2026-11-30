@@ -50,6 +50,11 @@ export function aggiornaPreferenze(salvate: { modo?: Modo; tema?: string; chiaro
   return { modo, tema: preferito ?? PREFERENZE_BASE.tema };
 }
 
+/** Le preferenze scelte su questo dispositivo; `null` se non è mai stato scelto nulla. */
+export function prefsScelte(): Preferenze | null {
+  try { return localStorage.getItem(PREF) ? getPrefs() : null; } catch { return null; }
+}
+
 export function getPrefs(): Preferenze {
   try {
     const salvata = localStorage.getItem(PREF);

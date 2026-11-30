@@ -55,6 +55,8 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 export type Ruolo = 'admin' | 'rappresentante' | 'nerd' | 'alunno';
 export interface User { id: string; username: string; display_name: string; role: Ruolo }
 export interface Me extends User {
+  /** Manca nelle copie salvate sul dispositivo prima della 0.16. */
+  settings?: Scelte;
   profile_blob: string | null; sessions: number;
   /** Vuoti per gli account creati prima di nome e cognome. */
   first_name: string | null; last_name: string | null;
@@ -169,6 +171,16 @@ export interface StatoBackup {
   copy: { active: boolean; latest_copied: boolean }; items: Backup[]; dir: string;
 }
 
+export interface DescrizioneDispositivo {
+  kind: 'telefono' | 'tablet' | 'computer'; system: 'iphone' | 'ipad' | 'android' | 'mac' | 'windows' | 'chromeos' | 'linux' | 'altro';
+  model: string; browser: string; installed: boolean;
+}
+export interface Dispositivo {
+  id: string; current: boolean; created_at: number; last_seen: number; user_agent: string | null; device: DescrizioneDispositivo | null; notifications: boolean;
+}
+/** Le impostazioni che seguono la persona su tutti i dispositivi. */
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema'; language?: string }
+
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; prefs: PreferenzePush }
 
@@ -195,7 +207,11 @@ export const api = {
   togliFoto: () => call<Ok>('POST', '/api/me/photo/delete', {}),
   moderazione: () => call<{ users: Moderato[] }>('GET', '/api/moderation'),
   sanziona: (userId: string, b: { action: Azione; tags?: string[]; reason?: string; days?: number }) => call<Ok>('POST', `/api/users/${id(userId)}/sanction`, b),
-  esciAltrove: () => call<Ok>('POST', '/api/me/sessions/revoke-others', {}),
+  dispositivi: () => call<{ devices: Dispositivo[] }>('GET', '/api/me/sessions'),
+  /** Senza `id` disconnette tutti gli altri. */
+  disconnetti: (auth_key: string, deviceId?: string) => call<Ok>('POST', '/api/me/sessions/revoke', { auth_key, id: deviceId }),
+  descriviDispositivo: (b: DescrizioneDispositivo) => call<Ok>('PUT', '/api/me/device', b),
+  salvaScelte: (b: Scelte) => call<Ok>('PUT', '/api/me/settings', b),
   themes: () => call<{ themes: Theme[]; invalid: { file: string; error: string }[] }>('GET', '/api/themes'),
 
   meta: () => call<Meta>('GET', '/api/meta'),

@@ -25,6 +25,9 @@
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     carica: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
     aggiorna: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>',
+    telefono: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
+    computer: '<rect x="5" y="5" width="14" height="10" rx="1"/><path d="M2.5 19h19"/>',
   };
   export type NomeIcona = keyof typeof ICONE;
 </script>

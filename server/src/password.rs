@@ -57,7 +57,7 @@ fn check_proof(proof: &str) -> Result<(), ApiError> {
 }
 
 /// Chi ha gia' una sessione deve comunque riscrivere la password. Restituisce l'hash appena verificato.
-async fn require_password(st: &AppState, user: &AuthUser, auth_key: String) -> Result<String, ApiError> {
+pub(crate) async fn require_password(st: &AppState, user: &AuthUser, auth_key: String) -> Result<String, ApiError> {
     if !st.limiter.hit(&format!("password:{}", user.id), st.cfg.security.login_attempts_per_minute_user, 60) {
         return Err(ApiError::TooManyRequests);
     }

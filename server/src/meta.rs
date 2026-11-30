@@ -31,7 +31,6 @@ pub fn routes() -> Router<AppState> {
         .route("/settings", put(save_settings))
         .route("/plugins/{id}", put(save_plugin))
         .route("/me", get(me).patch(update_me))
-        .route("/me/sessions/revoke-others", post(revoke_others))
         .route("/admin/status", get(admin_status))
 }
 
@@ -343,15 +342,15 @@ async fn save_plugin(State(st): State<AppState>, user: AuthUser, Path(id): Path<
 
 async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
     let uid = user.id.clone();
-    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64, bool);
-    let (profile, first, last, rename, photo, sessions, recovery): Own = st
+    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64, bool, Option<String>);
+    let (profile, first, last, rename, photo, sessions, recovery, settings): Own = st
         .db
         .run(move |c| {
             let sessions: i64 = c.query_row("SELECT COUNT(*) FROM sessions WHERE user_id = ?1 AND expires_at > ?2", params![uid, now()], |r| r.get(0))?;
             Ok(c.query_row(
-                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1), recovery_proof IS NOT NULL AND recovery_wrapped_key IS NOT NULL FROM users WHERE id = ?1",
+                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1), recovery_proof IS NOT NULL AND recovery_wrapped_key IS NOT NULL, settings FROM users WHERE id = ?1",
                 params![uid],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions, r.get(5)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions, r.get(5)?, r.get(6)?)),
             )?)
         })
         .await?;
@@ -360,6 +359,7 @@ async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, A
         "first_name": first, "last_name": last, "photo": photo,
         "rename_request": rename.and_then(|r| serde_json::from_str::<Value>(&r).ok()),
         "profile_blob": profile, "sessions": sessions, "recovery_ready": recovery,
+        "settings": settings.and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or_else(|| json!({})),
     })))
 }
 
@@ -409,16 +409,6 @@ async fn update_me(State(st): State<AppState>, user: AuthUser, Json(req): Json<M
             )?;
             tx.commit()?;
             Ok(())
-        })
-        .await?;
-    Ok(Json(json!({ "ok": true })))
-}
-
-async fn revoke_others(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
-    st.db
-        .run(move |c| {
-            c.execute("DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2", params![user.id, user.session_id])?;
-            common::audit(c, &user.id, "sessions_revoked", None)
         })
         .await?;
     Ok(Json(json!({ "ok": true })))

@@ -62,8 +62,14 @@ export async function preparaLingua(): Promise<void> {
   document.documentElement.lang = attiva;
 }
 
-/** Cambiare lingua ricarica l'app. */
-export function scegliLingua(id: string): void {
+/** La lingua scelta su questo dispositivo; `null` se segue quella del sistema. */
+export const linguaScelta = (): string | null => leggi<string>(SCELTA);
+
+/** Cambiare lingua ricarica l'app. Restituisce `false` se la scelta non si può ricordare. */
+export function scegliLingua(id: string): boolean {
   scrivi(SCELTA, id);
+  // Senza memoria la ricarica ripartirebbe uguale, anche all'infinito.
+  if (leggi<string>(SCELTA) !== id) return false;
   location.reload();
+  return true;
 }

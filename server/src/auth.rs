@@ -171,7 +171,7 @@ impl FromRequestParts<AppState> for AuthUser {
         let sid2 = sid.clone();
         // Chi deve cambiare nome puo' solo leggere, cambiarlo o uscire.
         let reading = matches!(parts.method, axum::http::Method::GET | axum::http::Method::HEAD);
-        let allowed_anyway = reading || ["/me", "/me/recovery", "/auth/logout", "/me/sessions/revoke-others"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
+        let allowed_anyway = reading || ["/me", "/me/recovery", "/auth/logout", "/me/sessions/revoke", "/me/device", "/me/settings"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
         state
             .db
             .run(move |c| {

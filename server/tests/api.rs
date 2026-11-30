@@ -1646,3 +1646,56 @@ async fn important_announcements_ring_at_night_and_mentions_survive_the_switch()
     assert_eq!((sent.len(), sent[0].message.title.as_str()), (1, "Ti hanno menzionato"));
     assert_eq!(sent[0].message.body, "giulia Prova: Tocca a @anna Prova");
 }
+
+#[tokio::test]
+async fn devices_are_listed_and_disconnected_only_with_the_password() {
+    let c = Classe::nuova().await;
+    let (_, phone) = c.iscrivi("anna", "alunno", 3).await;
+    let sign_in = json!({"username":"anna prova","auth_key":key(3)});
+    let (_, h, _) = send(&c.app, Method::POST, "/api/auth/login", Some(sign_in.clone()), &[("user-agent", "Mozilla/5.0 (Macintosh)")]).await;
+    let mac = cookie_of(&h);
+    let (_, bruno) = c.iscrivi("bruno", "alunno", 4).await;
+    let device = json!({"kind":"telefono","system":"iphone","model":"","browser":"Safari","installed":true});
+    assert_eq!(c.put("/api/me/device", device.clone(), &phone).await.0, StatusCode::OK);
+    let mut bad = device;
+    bad["kind"] = json!("frigorifero");
+    assert_eq!(c.put("/api/me/device", bad, &phone).await.0, StatusCode::BAD_REQUEST);
+
+    let (_, mine) = c.get("/api/me/sessions", &phone).await;
+    let list = mine["devices"].as_array().unwrap();
+    assert_eq!(list.len(), 2, "{mine}");
+    assert_eq!((list[0]["current"].clone(), list[0]["device"]["system"].clone()), (json!(true), json!("iphone")));
+    assert_eq!(list[1]["user_agent"], "Mozilla/5.0 (Macintosh)");
+    let (this, other) = (list[0]["id"].as_str().unwrap().to_owned(), list[1]["id"].as_str().unwrap().to_owned());
+
+    let revoke = |id: Option<&str>, byte: u8| json!({"auth_key": key(byte), "id": id});
+    assert_eq!(c.post("/api/me/sessions/revoke", revoke(Some(&other), 9), &phone).await.0, StatusCode::FORBIDDEN, "password errata");
+    assert_eq!(c.post("/api/me/sessions/revoke", revoke(Some(&this), 3), &phone).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(c.post("/api/me/sessions/revoke", revoke(Some(&other), 4), &bruno).await.0, StatusCode::NOT_FOUND, "non e' suo");
+    assert_eq!(c.get("/api/me", &mac).await.0, StatusCode::OK);
+    assert_eq!(c.post("/api/me/sessions/revoke", revoke(Some(&other), 3), &phone).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &mac).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(c.get("/api/me", &phone).await.0, StatusCode::OK);
+
+    // Tutti gli altri insieme.
+    let (_, h, _) = send(&c.app, Method::POST, "/api/auth/login", Some(sign_in), &[]).await;
+    let again = cookie_of(&h);
+    assert_eq!(c.post("/api/me/sessions/revoke", revoke(None, 3), &phone).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &again).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(c.get("/api/me", &bruno).await.0, StatusCode::OK, "gli altri account non c'entrano");
+}
+
+#[tokio::test]
+async fn settings_follow_the_account() {
+    let c = Classe::nuova().await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"], json!({}));
+    assert_eq!(c.put("/api/me/settings", json!({"theme":"lavagna","mode":"scuro"}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.put("/api/me/settings", json!({"language":"en"}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"], json!({"theme":"lavagna","mode":"scuro","language":"en"}));
+    for bad in [json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"})] {
+        let (s, _) = c.put("/api/me/settings", bad.clone(), &anna).await;
+        assert!(s.is_client_error(), "{bad}");
+    }
+    assert_eq!(c.put("/api/me/settings", json!({"mode":"chiaro"}), &c.admin).await.0, StatusCode::OK);
+}
