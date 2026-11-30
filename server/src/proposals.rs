@@ -176,7 +176,7 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
             let mut stmt = c.prepare(
                 "SELECT i.id, i.kind, i.event_id, i.created_at, i.read_at IS NOT NULL, i.diff, a.display_name
                    FROM inbox i LEFT JOIN users a ON a.id = i.actor_id
-                  WHERE i.user_id = ?1 ORDER BY i.created_at DESC, i.rowid DESC LIMIT 200",
+                  WHERE i.user_id = ?1 AND i.kind <> 'announcement' ORDER BY i.created_at DESC, i.rowid DESC LIMIT 200",
             )?;
             type Row = (String, String, Option<String>, i64, bool, Option<String>, Option<String>);
             let rows: Vec<Row> = stmt
@@ -196,7 +196,9 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
                 items.push(json!({ "id": id, "kind": kind, "event_id": event_id, "at": at, "read": read, "actor": actor, "payload": payload }));
             }
             let to_approve = pending(c, &user)?.iter().filter(|p| p["can_decide"] == true).count();
-            Ok(json!({ "items": items, "unread": unread, "to_approve": to_approve }))
+            let announcements = crate::announcements::list(c, &user)?;
+            unread += announcements.iter().filter(|a| a["read"] == false).count();
+            Ok(json!({ "items": items, "unread": unread, "to_approve": to_approve, "announcements": announcements }))
         })
         .await?;
     Ok(Json(res))

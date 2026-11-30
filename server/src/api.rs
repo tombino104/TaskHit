@@ -38,6 +38,7 @@ pub fn routes() -> Router<AppState> {
         .route("/languages", get(list_languages))
         .route("/languages/{id}", get(get_language))
         .merge(events::routes())
+        .merge(crate::announcements::routes())
         .merge(proposals::routes())
         .merge(people::routes())
         .merge(crate::password::routes())

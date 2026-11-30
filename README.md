@@ -27,6 +27,7 @@
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Ruoli**: l'admin gestisce solo il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
+- **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Moderazione**: sospensione (anche a tempo), espulsione e richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.

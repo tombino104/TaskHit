@@ -1,3 +1,4 @@
+pub mod announcements;
 pub mod api;
 pub mod auth;
 pub mod backup;

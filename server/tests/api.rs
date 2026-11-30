@@ -1570,3 +1570,79 @@ async fn reminders_ring_once_for_public_and_private_events() {
     assert_eq!((sent.len(), sent[0].message.body.as_str()), (1, "You have a private event coming up."));
     assert!(c.pending_pushes(tomorrow(1, 9)).await.is_empty());
 }
+
+#[tokio::test]
+async fn representatives_announce_to_their_group_and_mention_classmates() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (anna_id, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let (_, nerd) = c.iscrivi("nino", "nerd", 4).await;
+    let new = |text: &str| json!({"group_id": c.group, "text": text, "important": false, "mentions": [anna_id]});
+
+    for (who, cookie) in [("alunno", &anna), ("nerd", &nerd), ("admin", &c.admin)] {
+        assert_eq!(c.post("/api/announcements", new("ciao"), cookie).await.0, StatusCode::FORBIDDEN, "{who}");
+    }
+    assert_eq!(c.post("/api/announcements", new("   "), &rap).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(c.post("/api/announcements", new(&"x".repeat(2001)), &rap).await.0, StatusCode::BAD_REQUEST);
+    let mut stranger = new("ciao");
+    stranger["mentions"] = json!(["0123456789abcdef0123456789abcdef"]);
+    assert_eq!(c.post("/api/announcements", stranger, &rap).await.0, StatusCode::BAD_REQUEST);
+
+    let (s, made) = c.post("/api/announcements", new("Domani interrogato @anna Prova"), &rap).await;
+    assert_eq!(s, StatusCode::OK, "{made}");
+    let (_, inbox) = c.get("/api/inbox", &anna).await;
+    assert_eq!((inbox["unread"].clone(), inbox["items"].as_array().unwrap().len()), (json!(1), 0), "{inbox}");
+    let a = &inbox["announcements"][0];
+    assert_eq!(a["text"], "Domani interrogato @anna Prova");
+    assert_eq!(a["mentions"][0]["id"], json!(anna_id));
+    assert_eq!((a["read"].clone(), a["can_delete"].clone()), (json!(false), json!(false)));
+    let (_, own) = c.get("/api/inbox", &rap).await;
+    assert_eq!((own["unread"].clone(), own["announcements"][0]["read"].clone()), (json!(0), json!(true)));
+    assert_eq!(c.get("/api/inbox", &c.admin).await.1["announcements"], json!([]));
+    // Chi entra dopo lo trova gia' letto.
+    let (_, ugo) = c.iscrivi("ugo", "alunno", 5).await;
+    assert_eq!(c.get("/api/inbox", &ugo).await.1["announcements"][0]["read"], json!(true));
+
+    c.post("/api/inbox/read", json!({}), &anna).await;
+    assert_eq!(c.get("/api/inbox", &anna).await.1["announcements"][0]["read"], json!(true));
+
+    let uri = format!("/api/announcements/{}/delete", made["id"].as_str().unwrap());
+    assert_eq!(c.post(&uri, json!({}), &anna).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&uri, json!({}), &rap).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["announcements"], json!([]));
+    assert_eq!(c.post(&uri, json!({}), &rap).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn important_announcements_ring_at_night_and_mentions_survive_the_switch() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (anna_id, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let device = json!({"endpoint":"https://web.push.apple.com/prova","p256dh":DEVICE_KEY,"auth":B64.encode([1u8; 16]),"lang":"it"});
+    c.put("/api/push/subscription", device, &anna).await;
+    let say = |text: &str, important: bool, mentions: Vec<&String>| json!({"group_id": c.group, "text": text, "important": important, "mentions": mentions});
+
+    c.post("/api/announcements", say("Portate il libro", false, vec![]), &rap).await;
+    assert!(c.pending_pushes(tomorrow(1, 23)).await.is_empty(), "di notte aspetta");
+    let sent = c.pending_pushes(tomorrow(2, 8)).await;
+    assert_eq!((sent.len(), sent[0].message.title.as_str()), (1, "Nuovo annuncio"));
+    assert_eq!(sent[0].message.body, "giulia Prova: Portate il libro");
+    assert_eq!(sent[0].message.url, "/#/inbox/annunci");
+
+    c.post("/api/announcements", say("Domani si entra alle 10", true, vec![]), &rap).await;
+    let sent = c.pending_pushes(tomorrow(1, 23)).await;
+    assert_eq!((sent.len(), sent[0].message.title.as_str()), (1, "Annuncio importante"));
+
+    // Annunci spenti: restano le menzioni e quelli importanti.
+    let off = json!({"added":true,"changed":true,"reminders":true,"proposals":true,"announcements":false,"quiet":false});
+    assert_eq!(c.put("/api/push/prefs", off, &anna).await.0, StatusCode::OK);
+    // Un'app non ancora aggiornata salva le preferenze senza la voce nuova, che resta com'era.
+    c.put("/api/push/prefs", json!({"added":true,"changed":true,"reminders":true,"proposals":true,"quiet":false}), &anna).await;
+    assert_eq!(c.get("/api/push", &anna).await.1["prefs"]["announcements"], json!(false));
+    c.post("/api/announcements", say("Gita confermata", false, vec![]), &rap).await;
+    assert!(c.pending_pushes(tomorrow(1, 12)).await.is_empty());
+    c.post("/api/announcements", say("Tocca a @anna Prova", false, vec![&anna_id]), &rap).await;
+    let sent = c.pending_pushes(tomorrow(1, 12)).await;
+    assert_eq!((sent.len(), sent[0].message.title.as_str()), (1, "Ti hanno menzionato"));
+    assert_eq!(sent[0].message.body, "giulia Prova: Tocca a @anna Prova");
+}

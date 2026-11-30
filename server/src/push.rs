@@ -6,6 +6,7 @@
 //! Degli eventi privati il server conosce solo l'ora del promemoria, mai il contenuto.
 
 use crate::{
+    announcements,
     auth::{self, AuthUser},
     common::{self, now},
     error::ApiError,
@@ -256,15 +257,16 @@ struct Prefs {
     changed: bool,
     reminders: bool,
     proposals: bool,
+    announcements: bool,
     quiet: bool,
 }
 
 fn prefs(c: &Connection, user: &str) -> Result<Prefs, ApiError> {
-    Ok(c.query_row("SELECT added, changed, reminders, proposals, quiet FROM push_prefs WHERE user_id = ?1", params![user], |r| {
-        Ok(Prefs { added: r.get(0)?, changed: r.get(1)?, reminders: r.get(2)?, proposals: r.get(3)?, quiet: r.get(4)? })
+    Ok(c.query_row("SELECT added, changed, reminders, proposals, announcements, quiet FROM push_prefs WHERE user_id = ?1", params![user], |r| {
+        Ok(Prefs { added: r.get(0)?, changed: r.get(1)?, reminders: r.get(2)?, proposals: r.get(3)?, announcements: r.get(4)?, quiet: r.get(5)? })
     })
     .optional()?
-    .unwrap_or(Prefs { added: true, changed: true, reminders: true, proposals: true, quiet: true }))
+    .unwrap_or(Prefs { added: true, changed: true, reminders: true, proposals: true, announcements: true, quiet: true }))
 }
 
 /// I dispositivi di un utente che puo' ancora entrare.
@@ -315,9 +317,56 @@ struct News {
     event_id: Option<String>,
     payload: Value,
     actor: Option<String>,
+    /// Solo per gli annunci.
+    announcement: Option<Announcement>,
+}
+
+struct Announcement {
+    /// Il testo con i nomi al posto delle menzioni.
+    text: String,
+    group_id: String,
+    important: bool,
+    /// Chi riceve la notifica e' tra le persone menzionate.
+    mentioned: bool,
+}
+
+fn announcement_for(c: &Connection, id: &str, user: &str) -> Result<Option<Announcement>, ApiError> {
+    let found: Option<(String, String, bool)> = c
+        .query_row("SELECT body, group_id, important FROM announcements WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()?;
+    let Some((body, group_id, important)) = found else { return Ok(None) };
+    let mentions = announcements::mentions_of(c, id)?;
+    let mentioned = mentions.iter().any(|(who, _)| who == user);
+    Ok(Some(Announcement { text: announcements::readable(&body, &mentions), group_id, important, mentioned }))
+}
+
+/// Una riga sola, accorciata: le notifiche mostrano poco testo.
+fn excerpt(text: &str) -> String {
+    const MAX: usize = 180;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MAX { line } else { format!("{}…", line.chars().take(MAX).collect::<String>().trim_end()) }
+}
+
+fn announcement_message(n: &News, a: &Announcement, lang: &str) -> Message {
+    let title = match (a.important, a.mentioned, english(lang)) {
+        (true, _, false) => "Annuncio importante",
+        (true, _, true) => "Important announcement",
+        (false, true, false) => "Ti hanno menzionato",
+        (false, true, true) => "You were mentioned",
+        (false, false, false) => "Nuovo annuncio",
+        (false, false, true) => "New announcement",
+    };
+    let body = match &n.actor {
+        Some(author) => format!("{author}: {}", excerpt(&a.text)),
+        None => excerpt(&a.text),
+    };
+    Message { title: title.into(), body, url: "/#/inbox/annunci".into(), tag: n.id.clone() }
 }
 
 fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message, ApiError> {
+    if let Some(a) = &n.announcement {
+        return Ok(announcement_message(n, a, lang));
+    }
     let en = english(lang);
     let event = &n.payload["event"];
     let line = event_line(c, event["title"].as_str().unwrap_or(""), event["tag_id"].as_str(), event["starts_at"].as_i64().unwrap_or(0), tz, lang)?;
@@ -363,6 +412,7 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
                 event_id: r.get(3)?,
                 payload: payload.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null),
                 actor: r.get(5)?,
+                announcement: None,
             };
             Ok((r.get::<_, String>(0)?, news, r.get::<_, bool>(6)?))
         })?
@@ -371,20 +421,29 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
     let mark = |id: &str| c.execute("UPDATE inbox SET pushed_at = ?2 WHERE id = ?1", params![id, at]);
 
     let mut per_user: BTreeMap<String, Vec<News>> = BTreeMap::new();
-    for (user, news, read) in rows {
+    for (user, mut news, read) in rows {
         let want = prefs(c, &user)?;
+        if news.kind == "announcement" {
+            news.announcement = announcement_for(c, news.payload["announcement_id"].as_str().unwrap_or(""), &user)?;
+        }
+        // Gli annunci importanti arrivano sempre e subito; una menzione arriva anche con gli annunci spenti.
+        let urgent = news.announcement.as_ref().is_some_and(|a| a.important);
         let wanted = match news.kind.as_str() {
             "added" => want.added,
             "modified" | "deleted" => want.changed,
+            "announcement" => news.announcement.as_ref().is_some_and(|a| a.important || a.mentioned || want.announcements),
             _ => want.proposals,
         };
         // Chi nel frattempo e' uscito dal gruppo non ne riceve le notizie.
+        let group = match &news.announcement {
+            Some(a) => a.group_id.as_str(),
+            None => news.payload["event"]["group_id"].as_str().unwrap_or(""),
+        };
         let member = news.kind == "decision"
-            || c.prepare("SELECT 1 FROM group_members WHERE user_id = ?1 AND group_id = ?2")?
-                .exists(params![user, news.payload["event"]["group_id"].as_str().unwrap_or("")])?;
+            || c.prepare("SELECT 1 FROM group_members WHERE user_id = ?1 AND group_id = ?2")?.exists(params![user, group])?;
         if read || !wanted || !member {
             mark(&news.id)?;
-        } else if !(want.quiet && quiet_now) {
+        } else if urgent || !(want.quiet && quiet_now) {
             per_user.entry(user).or_default().push(news);
         }
     }
@@ -392,7 +451,12 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
         for n in &list {
             mark(&n.id)?;
         }
+        // Quelli importanti non finiscono mai in un riepilogo.
+        let (urgent, list): (Vec<News>, Vec<News>) = list.into_iter().partition(|n| n.announcement.as_ref().is_some_and(|a| a.important));
         for target in targets(c, &user, at)? {
+            for n in &urgent {
+                out.push(Delivery { message: news_message(c, n, tz, &target.lang)?, target: target.clone() });
+            }
             if list.len() > MAX_SEPARATE {
                 let (title, body) = if english(&target.lang) {
                     ("Calendar updates", format!("{} new items in your inbox.", list.len()))
@@ -528,7 +592,7 @@ async fn status(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value
                 .optional()?;
             Ok(json!({
                 "key": B64.encode(public_bytes(&key)), "endpoint": here,
-                "prefs": { "added": p.added, "changed": p.changed, "reminders": p.reminders, "proposals": p.proposals, "quiet": p.quiet },
+                "prefs": { "added": p.added, "changed": p.changed, "reminders": p.reminders, "proposals": p.proposals, "announcements": p.announcements, "quiet": p.quiet },
             }))
         })
         .await?;
@@ -601,6 +665,9 @@ struct PrefsReq {
     changed: bool,
     reminders: bool,
     proposals: bool,
+    /// Assente dalle versioni dell'app precedenti agli annunci: resta com'era.
+    #[serde(default)]
+    announcements: Option<bool>,
     quiet: bool,
 }
 
@@ -609,9 +676,9 @@ async fn save_prefs(State(st): State<AppState>, user: AuthUser, Json(p): Json<Pr
     st.db
         .run(move |c| {
             c.execute(
-                "INSERT INTO push_prefs (user_id, added, changed, reminders, proposals, quiet) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT(user_id) DO UPDATE SET added = ?2, changed = ?3, reminders = ?4, proposals = ?5, quiet = ?6",
-                params![user.id, p.added, p.changed, p.reminders, p.proposals, p.quiet],
+                "INSERT INTO push_prefs (user_id, added, changed, reminders, proposals, quiet, announcements) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ifnull(?7, 1))
+                 ON CONFLICT(user_id) DO UPDATE SET added = ?2, changed = ?3, reminders = ?4, proposals = ?5, quiet = ?6, announcements = ifnull(?7, announcements)",
+                params![user.id, p.added, p.changed, p.reminders, p.proposals, p.quiet, p.announcements],
             )?;
             Ok(())
         })

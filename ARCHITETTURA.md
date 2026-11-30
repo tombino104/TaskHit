@@ -108,6 +108,7 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 - **Web Push** senza servizi propri di terzi: il server cifra ogni messaggio per il dispositivo (RFC 8291, verificato sull'esempio della RFC) e si firma con una chiave VAPID generata al primo uso e tenuta nel database, quindi nei backup. Google, Apple o Mozilla consegnano senza leggere; sanno però quando e a quale dispositivo.
 - Il server chiama **solo** i servizi di notifica dei browser (elenco in `server/src/push.rs`): l'indirizzo lo manda il client e non deve poter puntare altrove. Serve che il server esca su Internet.
 - Le novità partono dall'Inbox (ogni 10 secondi), non per chi le ha scritte; quelle già lette non partono. «Non disturbare» (22–07, fuso dell'istanza) le trattiene fino al mattino; più di tre insieme diventano un riepilogo.
+- Annunci: li pubblica un rappresentante in un suo gruppo stabile (non nei gruppi di lavoro), al massimo 20 all'ora, e sono in chiaro sul server. Quelli **importanti** partono anche con «Non disturbare», anche se la persona ha spento gli annunci, e non finiscono nei riepiloghi; una menzione arriva anche con gli annunci spenti. Le menzioni sono salvate come identificativi: seguono i cambi di nome e l'eliminazione dell'account.
 - Promemoria: «la sera prima» alle 19, gli altri all'ora dell'evento ma tra le 7 e le 21. Quelli pubblici li calcola il server (se l'evento riguarda una persona, avvisano solo lei); quelli privati il dispositivo, che manda solo gli orari.
 - L'iscrizione cade con la sessione (uscita, cambio password, sospensione, scadenza dopo 30 giorni); al nuovo accesso l'app la rifà da sola.
 
@@ -117,7 +118,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 |---|---|
 | `GET /api/events`, `POST /api/events`, `PUT /api/events/{id}`, `POST …/delete`, `GET …/history` | eventi; per un nerd le scritture pubbliche diventano proposte |
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
-| `GET /api/inbox`, `POST /api/inbox/read` | notifiche |
+| `GET /api/inbox`, `POST /api/inbox/read` | notifiche e annunci |
+| `POST /api/announcements`, `POST …/{id}/delete` | annunci (rappresentanti) |
 | `GET /api/push`, `PUT …/subscription`, `POST …/subscription/delete`, `PUT …/prefs`, `POST …/test`, `PUT /api/events/{id}/reminders` | notifiche push e promemoria degli eventi privati |
 | `POST /api/me/keys`, `/api/me/password`, `/api/me/recovery`, `/api/auth/recover/start`, `/api/auth/recover`, `/api/auth/reset`, `/api/users/{id}/reset-code` | cambio e recupero della password |
 | `GET /api/meta`, `POST /api/tags`, `POST /api/labels` (`PATCH`/`DELETE …/{id}`), `PUT /api/settings`, `PUT /api/plugins/{id}` | materie, etichette, gruppi, impostazioni |

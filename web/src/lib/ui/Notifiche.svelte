@@ -12,9 +12,10 @@
   const VOCI: [keyof PreferenzePush, string, string][] = [
     ['added', t('Nuovi eventi pubblici'), t('Quando qualcuno aggiunge un evento per la classe')],
     ['changed', t('Modifiche ed eliminazioni'), t('Date, orari o eventi annullati')],
+    ['announcements', t('Annunci'), t('Quelli importanti e quelli che ti menzionano arrivano sempre')],
     ['reminders', t('Promemoria'), t('Gli avvisi che imposti su ogni evento')],
     ['proposals', t('Proposte'), t('Richieste da approvare ed esito delle tue')],
-    ['quiet', t('Non disturbare'), t('Dalle 22:00 alle 07:00 le novità aspettano il mattino')],
+    ['quiet', t('Non disturbare'), t('Dalle 22:00 alle 07:00 le novità aspettano il mattino, tranne gli annunci importanti')],
   ];
 
   async function esegui(op: () => Promise<unknown>, fatto = '') {

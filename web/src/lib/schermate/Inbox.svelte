@@ -1,5 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
+  import Annunci from '../ui/Annunci.svelte';
+  import { rotta } from '../router.svelte';
   import { app, avvisa, leggiTutto, messaggio } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { colore, nomeSoggetto, metaNotifica, righeModifiche } from '../events';
@@ -40,6 +42,11 @@
     return out;
   });
 
+  /** #/inbox/annunci apre la bacheca. */
+  const annunci = $derived(rotta.arg === 'annunci');
+  const annunciNuovi = $derived((app.inbox.announcements ?? []).filter((a) => !a.read).length);
+  const novita = $derived(app.inbox.unread - annunciNuovi);
+
   async function segna() {
     try { await leggiTutto(); } catch (e) { avvisa(messaggio(e)); }
   }
@@ -52,12 +59,16 @@
   </header>
 
   <nav aria-label={t('Sezioni inbox')} class="schede">
-    <a href="#/inbox" aria-current="page">{t('Notifiche')} {#if app.inbox.unread}<span class="mono quante">{app.inbox.unread === 1 ? t('1 nuova') : t('{n} nuove', { n: app.inbox.unread })}</span>{/if}</a>
+    <a href="#/inbox" aria-current={annunci ? undefined : 'page'}>{t('Notifiche')} {#if novita > 0}<span class="pallino">{novita}</span>{/if}</a>
+    <a href="#/inbox/annunci" aria-current={annunci ? 'page' : undefined}>{t('Annunci')} {#if annunciNuovi}<span class="pallino">{annunciNuovi}</span>{/if}</a>
     {#if proposte}
       <a href="#/approvazioni">{decide ? t('Da approvare') : t('Le mie proposte')} {#if app.inbox.to_approve}<span class="pallino">{app.inbox.to_approve}</span>{/if}</a>
     {/if}
   </nav>
 
+  {#if annunci}
+    <Annunci />
+  {:else}
   <div role="radiogroup" aria-label={t('Filtra per tipo di modifica')} class="filtri">
     {#each FILTRI as [id, nome] (id)}
       <button type="button" role="radio" class="scelta" aria-checked={filtro === id} onclick={() => (filtro = id)}>{nome}</button>
@@ -95,13 +106,13 @@
       <p class="vuoto">{filtro === 'tutto' ? t('Nessuna notifica. Le modifiche agli eventi pubblici compaiono qui.') : t('Nessuna notifica di questo tipo. Le modifiche agli eventi pubblici compaiono qui.')}</p>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
   .inbox { gap: 14px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   h1 { font-size: 64px; line-height: .9; }
-  .quante { font-weight: 400; font-size: 12px; color: var(--inchiostro-2); }
   .filtri { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
   .filtri .scelta { flex: none; min-height: 34px; font-size: 13px; }
   section { display: flex; flex-direction: column; }

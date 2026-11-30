@@ -142,7 +142,13 @@ export interface Notifica {
   actor: string | null;
   payload: { event: Fotografia; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected' };
 }
-export interface Inbox { items: Notifica[]; unread: number; to_approve: number }
+export interface Annuncio {
+  id: string; group_id: string; text: string; important: boolean; at: number; author: string; read: boolean;
+  mentions: Membro[]; can_delete: boolean;
+}
+export interface NuovoAnnuncio { group_id: string; text: string; important: boolean; mentions: string[] }
+/** `announcements` manca nelle copie salvate sul dispositivo prima della 0.15. */
+export interface Inbox { items: Notifica[]; unread: number; to_approve: number; announcements?: Annuncio[] }
 export interface Proposta {
   id: string; kind: TipoProposta; event_id: string | null; note: string | null; created_at: number;
   proposer: { id: string; name: string; role: Ruolo }; data: DatiPubblici; current: DatiPubblici | null; can_decide: boolean; stale: boolean;
@@ -163,7 +169,7 @@ export interface StatoBackup {
   copy: { active: boolean; latest_copied: boolean }; items: Backup[]; dir: string;
 }
 
-export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; quiet: boolean }
+export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; prefs: PreferenzePush }
 
 type Ok = { ok: boolean };
@@ -231,6 +237,8 @@ export const api = {
   promemoria: (eventId: string, times: number[]) => call<Ok>('PUT', `/api/events/${id(eventId)}/reminders`, { times }),
 
   inbox: () => call<Inbox>('GET', '/api/inbox'),
+  pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
+  eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),
   proposte: () => call<{ proposals: Proposta[] }>('GET', '/api/proposals'),
   decidi: (proposalId: string, approve: boolean) => call<Ok>('POST', `/api/proposals/${id(proposalId)}/decide`, { approve }, true),

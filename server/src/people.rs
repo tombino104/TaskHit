@@ -434,6 +434,10 @@ async fn delete_group(State(st): State<AppState>, user: AuthUser, Path(id): Path
                 params![id],
             )?;
             tx.execute(&format!("DELETE FROM proposals WHERE id IN ({proposals})"), params![id])?;
+            tx.execute(
+                &format!("DELETE FROM inbox WHERE kind = 'announcement' AND json_extract(diff, '$.announcement_id') IN (SELECT id FROM announcements WHERE group_id IN ({WITH_CHILDREN}))"),
+                params![id],
+            )?;
             // Chi aspettava di entrare passa alla classe, se c'e'; altrimenti resta all'admin.
             tx.execute(
                 &format!("UPDATE users SET pending_group_id = ?2 WHERE pending_group_id IN ({WITH_CHILDREN})"),
