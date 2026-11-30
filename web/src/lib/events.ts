@@ -14,13 +14,26 @@ export type Visibilita = 'tutti' | 'pubblici' | 'privati';
 /** Liste vuote = nessun filtro. */
 export interface Filtri { tipi: string[]; materie: string[]; visibilita: Visibilita }
 export const SENZA_FILTRI: Filtri = { tipi: [], materie: [], visibilita: 'tutti' };
-export const filtriAttivi = (f: Filtri): number => f.tipi.length + f.materie.length + (f.visibilita === 'tutti' ? 0 : 1);
+export const filtriAttivi = (f: Filtri): number => f.tipi.length + f.materie.filter((m) => m !== SENZA_MATERIA).length + (f.visibilita === 'tutti' ? 0 : 1);
+
+/** Voce di `Filtri.materie` per gli eventi che non hanno una materia (rientri, vacanze). */
+export const SENZA_MATERIA = '';
 
 export function filtra(eventi: Evento[], f: Filtri): Evento[] {
   return eventi.filter((e) =>
     (!f.tipi.length || (e.label_id !== null && f.tipi.includes(e.label_id))) &&
-    (!f.materie.length || (e.tag_id !== null && f.materie.includes(e.tag_id))) &&
+    (!f.materie.length || f.materie.includes(e.tag_id ?? SENZA_MATERIA)) &&
     (f.visibilita === 'tutti' || (f.visibilita === 'privati') === e.privato));
+}
+
+/**
+ * La spunta di una materia nella colonna laterale: nasconde solo i suoi eventi, quelli senza materia
+ * restano. Lista vuota = tutte visibili; togliendo l'ultima materia tornano visibili tutte.
+ */
+export function spuntaMateria(scelte: string[], id: string, tutte: string[]): string[] {
+  const nuove = commuta(scelte.length ? scelte : [SENZA_MATERIA, ...tutte], id);
+  const vere = nuove.filter((m) => m !== SENZA_MATERIA).length;
+  return !vere || (vere === tutte.length && nuove.includes(SENZA_MATERIA)) ? [] : nuove;
 }
 
 /** Aggiunge o toglie un valore da una lista. */

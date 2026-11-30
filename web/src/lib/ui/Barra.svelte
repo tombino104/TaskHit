@@ -4,7 +4,7 @@
   import Avatar from './Avatar.svelte';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
-  import { NOMI_RUOLO } from '../events';
+  import { NOMI_RUOLO, spuntaMateria } from '../events';
   import { decideProposte, gruppiDiLavoro, vedeProposte } from '../lavori';
 
   const admin = $derived(app.utente?.role === 'admin');
@@ -31,12 +31,7 @@
 
   const tutte = $derived(app.meta?.tags.map((t) => t.id) ?? []);
   const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);
-  /** Lista vuota = tutte visibili. Se si toglie l'ultima, tornano visibili tutte. */
-  function commutaMateria(id: string) {
-    const scelte = app.filtri.materie.length ? app.filtri.materie : tutte;
-    const nuove = scelte.includes(id) ? scelte.filter((x) => x !== id) : [...scelte, id];
-    app.filtri.materie = nuove.length === tutte.length ? [] : nuove;
-  }
+  const commutaMateria = (id: string) => (app.filtri.materie = spuntaMateria(app.filtri.materie, id, tutte));
   const gruppo = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
 </script>
 

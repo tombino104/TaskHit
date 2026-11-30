@@ -7,7 +7,7 @@ import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
 import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
-import { SENZA_FILTRI, orariAvvisi, type Evento, type Filtri } from './events';
+import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
@@ -178,7 +178,8 @@ export async function sincronizza(): Promise<void> {
     if (app.utente && app.utente.id !== utente.id) blocca();
     app.utente = utente; app.meta = meta; app.inbox = inbox; grezzi = ev.events;
     // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
-    app.filtri.materie = app.filtri.materie.filter((id) => meta.tags.some((m) => m.id === id));
+    const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || meta.tags.some((m) => m.id === id));
+    app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
     app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     app.ultimaSync = Date.now(); app.online = true;
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);

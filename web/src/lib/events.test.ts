@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { aFascia, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { aFascia, filtriAttivi, spuntaMateria, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
@@ -54,6 +54,15 @@ describe('eventi', () => {
     expect(filtra(lista, { ...SENZA_FILTRI, tipi: ['int'] }).map((e) => e.id)).toEqual(['a']);
     expect(filtra(lista, { ...SENZA_FILTRI, materie: ['mat'] }).map((e) => e.id)).toEqual(['b', 'a']);
     expect(filtra(lista, { ...SENZA_FILTRI, visibilita: 'pubblici' }).map((e) => e.id)).toEqual(['b', 'c']);
+  });
+  it('togliendo una materia dalla colonna restano gli eventi senza materia', () => {
+    const tutte = ['mat', 'ita'];
+    const senzaMat = spuntaMateria([], 'mat', tutte);
+    expect(filtra(lista, { ...SENZA_FILTRI, materie: senzaMat }).map((e) => e.id)).toEqual(['c']);
+    expect(filtra(lista, { ...SENZA_FILTRI, materie: spuntaMateria([], 'ita', tutte) }).map((e) => e.id)).toEqual(['b', 'a', 'c']);
+    expect(filtriAttivi({ ...SENZA_FILTRI, materie: senzaMat })).toBe(1);
+    expect(spuntaMateria(senzaMat, 'mat', tutte)).toEqual([]);
+    expect(spuntaMateria(senzaMat, 'ita', tutte)).toEqual([]);
   });
   it('raggruppa per giorno', () => {
     expect([...perGiorno(lista)].map(([k, l]) => [k, l.length])).toEqual([['2026-11-24', 1], ['2026-11-26', 2]]);

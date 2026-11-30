@@ -2,10 +2,15 @@
   import { t } from '../i18n';
   import Foglio from '../ui/Foglio.svelte';
   import { app } from '../store.svelte';
-  import { commuta, SENZA_FILTRI, type Filtri, type Visibilita } from '../events';
+  import { commuta, SENZA_FILTRI, SENZA_MATERIA, type Filtri, type Visibilita } from '../events';
 
   let { onclose, conta }: { onclose: () => void; conta: (f: Filtri) => number } = $props();
   const n = $derived(conta(app.filtri));
+  /** Qui si sceglie cosa vedere: senza più materie spuntate il filtro non c'è. */
+  function scegliMateria(id: string) {
+    const nuove = commuta(app.filtri.materie, id);
+    app.filtri.materie = nuove.some((m) => m !== SENZA_MATERIA) ? nuove : [];
+  }
   const VISIBILITA: [Visibilita, string][] = [['tutti', t('Tutti')], ['pubblici', t('Pubblici')], ['privati', t('Privati')]];
 </script>
 
@@ -28,7 +33,7 @@
     <div class="materie">
       {#each app.meta?.tags ?? [] as m (m.id)}
         <label>
-          <input type="checkbox" checked={app.filtri.materie.includes(m.id)} onchange={() => (app.filtri.materie = commuta(app.filtri.materie, m.id))} />
+          <input type="checkbox" checked={app.filtri.materie.includes(m.id)} onchange={() => scegliMateria(m.id)} />
           <i class="quadratino grande" style:background={m.color}></i>
           <span>{m.name}</span>
         </label>
