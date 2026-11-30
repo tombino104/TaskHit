@@ -120,3 +120,8 @@ Da *Profilo → Backup* l'amministratore sceglie quando farli (di partenza: ogni
 ## Licenza
 
 [PolyForm Noncommercial 1.0.0](LICENSE): il codice è visibile (*source-available*), l'uso non commerciale è libero, l'uso commerciale e la rivendita sono vietati. Non è una licenza open source.
+
+
+## Contributi 
+- @tombino104 e @toto-exe 
+- Claude
