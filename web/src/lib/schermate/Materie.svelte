@@ -40,7 +40,7 @@
 </script>
 
 <div class="schermata con-menu materie">
-  <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
+  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni')}</a>
   <h1 class="titolo sottolineato">{t('Materie e tipi')}</h1>
 
   <section aria-label={t('Materie')}>

@@ -19,6 +19,7 @@
   import Profilo from './lib/schermate/Profilo.svelte';
   import Aspetto from './lib/schermate/Aspetto.svelte';
   import Plugin from './lib/schermate/Plugin.svelte';
+  import Impostazioni from './lib/schermate/Impostazioni.svelte';
   import Persone from './lib/schermate/Persone.svelte';
   import Backup from './lib/schermate/Backup.svelte';
   import Cerca from './lib/schermate/Cerca.svelte';
@@ -98,13 +99,13 @@
   });
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
-  const COMUNI = ['profilo', 'aspetto', 'plugin', 'dispositivi'];
+  const COMUNI = ['profilo', 'impostazioni', 'aspetto', 'plugin', 'dispositivi'];
   const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
     || (['persone', 'materie'].includes(rotta.nome) && app.utente?.role === 'rappresentante'));
-  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo'] : ['oggi', 'calendario', 'inbox', 'profilo', 'cerca', 'lavori', 'classe', 'materie']).includes(rotta.nome)
+  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie']).includes(rotta.nome)
     && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
 </script>
@@ -136,6 +137,7 @@
       {:else if rotta.nome === 'profilo'}<Profilo />
       {:else if rotta.nome === 'aspetto'}<Aspetto />
       {:else if rotta.nome === 'plugin'}<Plugin />
+      {:else if rotta.nome === 'impostazioni'}<Impostazioni />
       {:else if rotta.nome === 'dispositivi'}<Dispositivi />
       {:else if rotta.nome === 'persone'}<Persone />
       {:else if rotta.nome === 'backup'}<Backup />

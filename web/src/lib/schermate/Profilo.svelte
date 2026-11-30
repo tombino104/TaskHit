@@ -10,13 +10,11 @@
   import { app, avvisa, cambiaPassword, esci, leggiProfilo, nuovaChiaveRecupero, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
   import { NOMI_RUOLO } from '../events';
   import { riduciFoto } from '../foto';
-  import { gruppiDiLavoro } from '../lavori';
   import { daChiave, mese, momento } from '../dates';
 
   const utente = $derived(app.utente!);
   const admin = $derived(utente.role === 'admin');
   const mieiGruppi = $derived(app.meta?.groups.filter((g) => g.mine) ?? []);
-  const lavoriAperti = $derived(gruppiDiLavoro(app.meta).filter((g) => !g.work!.closed).length);
   const classe = $derived(mieiGruppi.find((g) => g.kind === 'classe')?.name);
 
   let profilo = $state<Profilo | null>({});
@@ -28,7 +26,6 @@
     profilo === null ? t('Bloccato') : profilo.compleanno ? `${daChiave(profilo.compleanno).getDate()} ${mese(daChiave(profilo.compleanno))}` : t('Non indicato'),
   );
   const nomeTema = $derived(app.preferenze.modo === 'sistema' ? t('Sistema') : app.preferenze.modo === 'chiaro' ? t('Chiaro') : t('Scuro'));
-  const pluginAttivi = $derived(app.meta?.plugins.grafico.user && app.meta.plugins.grafico.instance ? 1 : 0);
 
   let foglio = $state<'' | 'modifica' | 'privacy' | 'password' | 'recupero'>('');
   let sblocco = $state(false);
@@ -132,20 +129,11 @@
       <a {href}><span class="serif">{titolo}</span><span class="valore">{valore}<Icona nome="destra" size={16} /></span></a>
     {/snippet}
     {@render riga('#/aspetto', t('Aspetto e tema'), nomeTema)}
-    {#if !admin}{@render riga('#/aspetto', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
     {#if !admin && classe}{@render riga('#/classe', t('La mia classe'), t('{n} persone', { n: mieiGruppi.find((g) => g.kind === 'classe')!.members.length }))}{/if}
-    {#if !admin && (utente.role === 'rappresentante' || gruppiDiLavoro(app.meta).length)}
-      {@render riga('#/lavori', t('Gruppi di lavoro'), lavoriAperti ? lavoriAperti === 1 ? t('1 aperto') : t('{n} aperti', { n: lavoriAperti }) : t('Nessuno aperto'))}
-    {/if}
+    {#if !admin}{@render riga('#/aspetto', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
     {@render riga('#/dispositivi', t('Dispositivi collegati'), utente.sessions === 1 ? t('1 dispositivo') : t('{n} dispositivi', { n: utente.sessions }))}
-    {@render riga('#/plugin', t('Plugin'), pluginAttivi ? t('1 attivo') : t('Nessuno attivo'))}
-    {#if admin}
-      {@render riga('#/persone', t('Persone e gruppi'), app.meta?.pending ? t('{n} in attesa', { n: app.meta.pending }) : t('Admin'))}
-      {@render riga('#/backup', t('Backup'), t('Admin'))}
-    {:else if utente.role === 'rappresentante'}
-      {@render riga('#/persone', t('Gestione classe'), app.meta?.pending ? t('{n} in attesa', { n: app.meta.pending }) : t('Inviti e gruppi'))}
-      {@render riga('#/materie', t('Materie e tipi'), t('Modifica'))}
-    {/if}
+    <!-- Su schermo largo Impostazioni è già nella barra laterale. -->
+    <div class="solo-telefono">{@render riga('#/impostazioni', t('Impostazioni'), app.meta?.pending && utente.role === 'rappresentante' ? t('{n} in attesa', { n: app.meta.pending }) : '')}</div>
     <button type="button" class="voce-menu" onclick={() => (foglio = 'privacy')}>
       <span class="serif">{t('Privacy e sicurezza')}</span>
       <span class="valore"><Icona nome="destra" size={16} /></span>
@@ -231,6 +219,8 @@
   nav .serif { font-size: 24px; }
   .valore { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--attenuato); }
   .esci { color: var(--attenuato); }
+  .solo-telefono { display: flex; flex-direction: column; }
+  @media (min-width: 900px) { .solo-telefono { display: none; } }
   .piede { font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .04em; color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
   form { display: flex; flex-direction: column; gap: 18px; }
 </style>

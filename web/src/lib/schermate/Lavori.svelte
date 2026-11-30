@@ -56,7 +56,7 @@
 </script>
 
 <div class="schermata con-menu lavori">
-  <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
+  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni')}</a>
   <header>
     <h1 class="titolo">{t('Gruppi di lavoro')}</h1>
     {#if rappresentante}<button type="button" class="pulsante pieno grande" onclick={() => vai('lavori/nuovo')}><Icona nome="piu" size={16} spessore={1.8} />{t('Componi i gruppi')}</button>{/if}

@@ -139,7 +139,7 @@
 </script>
 
 <div class="schermata con-menu persone">
-  <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
+  <a href={admin ? '#/profilo' : '#/impostazioni'} class="torna"><Icona nome="sinistra" size={20} />{admin ? t('Profilo') : t('Impostazioni')}</a>
   <span class="dato occhio">{admin ? t('Pannello admin') : t('Rappresentante')}</span>
   <header>
     <h1>{admin ? t('Persone') : t('Classe')}</h1>

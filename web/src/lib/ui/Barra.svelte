@@ -5,29 +5,28 @@
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
   import { NOMI_RUOLO, spuntaMateria } from '../events';
-  import { decideProposte, gruppiDiLavoro, vedeProposte } from '../lavori';
+  import { gruppiDiLavoro } from '../lavori';
 
   const admin = $derived(app.utente?.role === 'admin');
-  const sezioni = $derived((admin
+  type Sezione = { id: string; nome: string; pallino?: number; anche?: string[]; stacca?: boolean };
+  /** Le proposte stanno dentro Inbox, e la gestione dentro Impostazioni. Il profilo è in fondo. */
+  const sezioni = $derived<Sezione[]>(admin
     ? [
         { id: 'persone', nome: t('Persone'), pallino: app.meta?.pending },
         { id: 'backup', nome: t('Backup') },
-        { id: 'plugin', nome: t('Plugin') },
-        { id: 'profilo', nome: t('Profilo') },
-        { id: 'aspetto', nome: t('Impostazioni') },
+        { id: 'impostazioni', nome: t('Impostazioni'), anche: ['plugin'], stacca: true },
       ]
     : [
         { id: 'oggi', nome: t('Oggi') },
         { id: 'calendario', nome: t('Calendario') },
-        { id: 'inbox', nome: t('Inbox'), pallino: app.inbox.unread },
-        ...(app.utente && vedeProposte(app.utente, app.meta) ? [{ id: 'approvazioni', nome: decideProposte(app.utente, app.meta) ? t('Da approvare') : t('Le mie proposte'), pallino: app.inbox.to_approve }] : []),
-        ...(app.meta?.groups.some((g) => g.mine && g.kind === 'classe') ? [{ id: 'classe', nome: t('La mia classe') }] : []),
-        ...(app.utente?.role === 'rappresentante' || gruppiDiLavoro(app.meta).length ? [{ id: 'lavori', nome: t('Gruppi di lavoro') }] : []),
-        ...(app.utente?.role === 'rappresentante' ? [{ id: 'persone', nome: t('Gestione classe'), pallino: app.meta?.pending }] : []),
-        { id: 'profilo', nome: t('Profilo') },
-        { id: 'aspetto', nome: t('Impostazioni') },
-      ]
-  ) as { id: string; nome: string; pallino?: number }[]);
+        { id: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve), anche: ['approvazioni'] },
+        ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', nome: t('Gruppi di lavoro') }] : []),
+        { id: 'impostazioni', nome: t('Impostazioni'), anche: ['persone', 'materie', 'plugin'], stacca: true,
+          pallino: app.utente?.role === 'rappresentante' ? app.meta?.pending : 0 },
+      ]);
+  const qui = (s: Sezione) => rotta.nome === s.id || !!s.anche?.includes(rotta.nome);
+  /** Le pagine che si aprono dal profilo. */
+  const nelProfilo = $derived(['profilo', 'aspetto', 'dispositivi', 'classe'].includes(rotta.nome));
 
   const tutte = $derived(app.meta?.tags.map((t) => t.id) ?? []);
   const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);
@@ -40,7 +39,7 @@
 
   <nav aria-label={t('Sezioni')}>
     {#each sezioni as s (s.id)}
-      <a href="#/{s.id}" aria-current={rotta.nome === s.id ? 'page' : undefined}>
+      <a href="#/{s.id}" class:stacca={s.stacca} aria-current={qui(s) ? 'page' : undefined}>
         {s.nome}
         {#if s.pallino}<span class="pallino"><span class="nascosto">{t('Da vedere:')} </span>{s.pallino}</span>{/if}
       </a>
@@ -60,7 +59,7 @@
   {/if}
 
   {#if app.utente}
-    <a href="#/profilo" class="utente">
+    <a href="#/profilo" class="utente" aria-label="{t('Profilo')}: {app.utente.display_name}" aria-current={nelProfilo ? 'page' : undefined}>
       <Avatar nome={app.utente.display_name} persona={app.utente.id} />
       <span class="voce">
         <span class="nome">{app.utente.display_name}</span>
@@ -79,10 +78,14 @@
   nav { display: flex; flex-direction: column; }
   nav a { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--inchiostro-2); border-bottom: 1px solid var(--filetto); }
   nav a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; border-bottom-color: var(--inchiostro); }
+  /* Una riga più marcata separa le impostazioni dalle pagine di tutti i giorni. */
+  nav a.stacca { margin-top: 14px; border-top: 1px solid var(--inchiostro); padding-top: 6px; min-height: 46px; }
   legend { padding: 0 0 8px; }
   label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
   label input { width: 16px; height: 16px; }
   .utente { margin-top: auto; display: flex; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--filetto); }
+  .utente[aria-current='page'] { border-top-color: var(--inchiostro); }
+  .utente[aria-current='page'] .nome { font-weight: 600; }
   .nome { font-size: 14px; font-weight: 500; }
   .utente .tenue { font-size: 12px; }
 </style>

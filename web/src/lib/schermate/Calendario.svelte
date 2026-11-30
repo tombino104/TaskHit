@@ -4,13 +4,14 @@
   import RigaEvento from '../ui/RigaEvento.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import Fasce from '../ui/Fasce.svelte';
+  import Settimana from '../ui/Settimana.svelte';
   import Grafico from '../ui/Grafico.svelte';
   import Filtri from './Filtri.svelte';
   import { app } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
   import { rotta } from '../router.svelte';
-  import { aCasa, aFascia, colore, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, interoGiorno, perGiorno, riassunto, materiaDi } from '../events';
+  import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno } from '../events';
   import { scorrimento } from '../scorrimento';
   import {
     chiave, chiaveValida, daChiave, dataLunga, giornoBreve, grigliaMese, maiuscola, mese, numeroSettimana,
@@ -42,17 +43,21 @@
     const nascosti = app.eventi.filter((e) => aCasa(app.meta, e) && !visibili.includes(e));
     return [...visibili.filter((e) => aFascia(app.meta, e)), ...nascosti];
   });
-  /** Quelli di un giorno che non sono già una linea. */
-  const singoli = (k: string) => (giorni.get(k) ?? []).filter((e) => !aFascia(app.meta, e));
   const settimaneMese = $derived.by(() => {
     const g = grigliaMese(scelto);
     return Array.from({ length: 6 }, (_, i) => {
       const date = g.slice(i * 7, i * 7 + 7);
-      return { date, linee: fasce(lunghi, date.map(chiave)) };
+      const chiavi = date.map(chiave);
+      // Gli eventi lunghi e quelli di un giorno stanno nelle stesse righe, ognuno una volta sola.
+      const tutti = new Map([...lunghi, ...chiavi.flatMap((k) => giorni.get(k) ?? [])].map((e) => [e.id, e]));
+      return { date, linee: fasce([...tutti.values()], chiavi) };
     });
   });
-  const lineeSettimana = $derived(fasce(lunghi, sett.map(chiave)));
-  const coperto = (i: number) => lineeSettimana.some((f) => f.da <= i && i <= f.a);
+  /** L'ora di adesso nell'elenco di oggi: prima del primo evento non ancora iniziato. */
+  const primaDi = $derived.by(() => {
+    const l = giorni.get(oggi) ?? [];
+    return l.find((e) => e.starts_at * 1000 > orologio.adesso.getTime())?.id ?? null;
+  });
   const intervallo = $derived.by(() => {
     const [a, b] = [sett[0]!, sett[6]!];
     return a.getMonth() === b.getMonth() ? { numeri: `${a.getDate()} — ${b.getDate()}`, mese: mese(a) }
@@ -74,7 +79,12 @@
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
 </script>
 
+{#snippet lineaOra()}
+  <div class="linea-adesso"><time class="mono">{ora(orologio.adesso.getTime() / 1000)}</time></div>
+{/snippet}
+
 <div class="schermata con-menu calendario" class:ampia={vista === 'settimana'} use:scorrimento={scorri}>
+  <div class="testata">
   <div class="cima">
   <header class:sett={vista === 'settimana'}>
     <div class="intestazione">
@@ -105,6 +115,7 @@
     <a href="#/nuovo/{chiave(scelto)}" class="pulsante pieno nuovo"><Icona nome="piu" size={16} spessore={1.8} />{t('Nuovo evento')}</a>
   </div>
   </div>
+  </div>
 
   <Sblocco />
 
@@ -123,7 +134,6 @@
                       aria-label="{dataLunga(d)}{casa.has(k) ? `, ${t('senza verifiche')}` : ''}{l.length ? `, ${l.length === 1 ? t('1 evento') : t('{n} eventi', { n: l.length })}` : ''}"
                       onclick={() => (stato.giorno = k)}>
                 <span class="numero">{d.getDate()}</span>
-                <span class="barre">{#each singoli(k).slice(0, 3) as e (e.id)}<i style:background={colore(app.meta, e.tag_id)}></i>{/each}</span>
               </button>
             {/each}
             {#if righe}<div class="linee"><Fasce linee={s.linee} massimo={LINEE_NEL_MESE} /></div>{/if}
@@ -146,29 +156,7 @@
       {/each}
     </section>
   {:else if largo.attivo}
-    <div class="scorrimento">
-      {#if lineeSettimana.length}<div class="fascia-settimana"><Fasce linee={lineeSettimana} collegate /></div>{/if}
-      <div class="colonne">
-        {#each sett as d, i (chiave(d))}
-          {@const k = chiave(d)}
-          {@const l = singoli(k)}
-          <section aria-label={dataLunga(d)} class:presente={k === oggi} class:festivo={i >= 5}>
-            <h2><span class="dato">{giornoBreve(d)}</span><span class="grande">{d.getDate()}</span></h2>
-            <div class="schede-evento">
-              {#each l as e (e.id)}
-                <a href="#/evento/{e.id}" class="tinta-materia" style:--materia={materiaDi(app.meta, e.tag_id)?.color}>
-                  <span class="mono riga"><span>{interoGiorno(e) ? t('Tutto il giorno') : ora(e.starts_at)}</span><span>{e.privato ? t('PRIVATO') : t('PUBBLICO')}</span></span>
-                  <span class="dato">{riassunto(app.meta, e)}</span>
-                  <span class="nome">{e.title}</span>
-                </a>
-              {:else}
-                {#if !coperto(i)}<span class="libero">{t('Libero')}</span>{/if}
-              {/each}
-            </div>
-          </section>
-        {/each}
-      </div>
-    </div>
+    <Settimana date={sett} {giorni} {lunghi} />
 
     {#if graficoAttivo}
       <section class="carico" aria-label={t('Plugin: carico della settimana')}>
@@ -180,17 +168,18 @@
       </section>
     {/if}
   {:else}
-    {#if lineeSettimana.length}
-      <div class="fascia-stretta">
-        <div class="sigle" aria-hidden="true">{#each sett as d (chiave(d))}<span>{giornoBreve(d).toUpperCase()} {d.getDate()}</span>{/each}</div>
-        <Fasce linee={lineeSettimana} collegate />
-      </div>
-    {/if}
-    {#each sett as d, i (chiave(d))}
-      {@const l = singoli(chiave(d))}
-      <section class="giornata">
-        <h2 class="dato occhiello"><span>{dataLunga(d)}</span><span>{(giorni.get(chiave(d)) ?? []).length}</span></h2>
-        {#each l as e (e.id)}<RigaEvento evento={e} compatta />{:else}{#if !coperto(i)}<p class="vuoto stretto">{t('Libero')}</p>{/if}{/each}
+    {#each sett as d (chiave(d))}
+      {@const k = chiave(d)}
+      {@const l = giorni.get(k) ?? []}
+      <section class="giornata" class:presente={k === oggi}>
+        <h2 class="dato occhiello"><span>{#if k === oggi}<i class="punto" aria-hidden="true"></i>{/if}{dataLunga(d)}</span><span>{l.length}</span></h2>
+        {#each l as e (e.id)}
+          {#if k === oggi && e.id === primaDi}{@render lineaOra()}{/if}
+          <RigaEvento evento={e} compatta />
+        {:else}
+          <p class="vuoto stretto">{t('Libero')}</p>
+        {/each}
+        {#if k === oggi && primaDi === null}{@render lineaOra()}{/if}
       </section>
     {/each}
   {/if}
@@ -204,13 +193,19 @@
   .calendario { --margine: 20px; gap: 14px; touch-action: pan-y; }
   .cima { display: flex; flex-direction: column; gap: 14px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 0 4px; }
-  header.sett { flex-wrap: wrap; }
+  /* In settimana il titolo cambia lunghezza: le frecce stanno sopra, a destra, e non si spostano. */
+  header.sett { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'occhio frecce' 'titolo titolo'; align-items: center; row-gap: 4px; }
+  header.sett .intestazione { display: contents; }
+  header.sett .occhio { grid-area: occhio; width: auto; }
+  header.sett h1 { grid-area: titolo; }
+  header.sett .frecce { grid-area: frecce; }
+  .testata { container-type: inline-size; }
   .intestazione { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
   h1 { font-size: clamp(46px, 15vw, 60px); line-height: .9; letter-spacing: -.01em; }
   .occhio { width: 100%; }
   h1.settimanale { font-size: clamp(38px, 11vw, 64px); line-height: .95; }
   h1 em { color: var(--inchiostro-2); }
-  .anno { font-size: 13px; color: var(--inchiostro-2); }
+  .anno { width: 100%; font-size: 13px; color: var(--inchiostro-2); }
   .frecce { display: flex; align-items: center; }
   .adesso { height: 34px; padding: 0 10px; border: 1px solid var(--filetto); font-size: 13px; }
   .barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
@@ -221,21 +216,21 @@
   .mese { display: flex; flex-direction: column; }
   .sigle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-family: var(--font-dati); font-size: 10px; letter-spacing: .06em; color: var(--attenuato); border-bottom: 1px solid var(--inchiostro); padding-bottom: 6px; text-align: center; }
   .griglia { display: flex; flex-direction: column; }
-  /* Le linee stanno sopra le caselle, tra il numero del giorno e le barrette: il tocco passa sotto. */
+  /* Le linee stanno sopra le caselle, sotto il numero del giorno: il tocco passa sotto. */
   .riga-mese { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .linee { position: absolute; left: 0; right: 0; top: 32px; pointer-events: none; }
+  .linee { position: absolute; left: 0; right: 0; top: 33px; pointer-events: none; }
   .griglia button { min-height: 52px; border-bottom: 1px solid var(--filetto); padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .griglia .barre { margin-top: calc(var(--linee, 0) * 16px); }
-  .fascia-settimana { min-width: 920px; padding: 0 0 8px; }
-  .fascia-stretta { display: flex; flex-direction: column; gap: 6px; padding: 0 4px; }
   .griglia button[aria-pressed='true'] { background: var(--superficie); outline: 1px solid var(--inchiostro); outline-offset: -1px; }
   .griglia button:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
   .numero { font-size: 14px; line-height: 1; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   button[aria-pressed='true'] .numero, .griglia .presente .numero { font-weight: 600; }
   .griglia .presente .numero { background: var(--inchiostro); color: var(--sfondo); }
   .fuori .numero { color: var(--attenuato); }
-  .barre { display: flex; flex-direction: column; gap: 2px; width: 70%; }
-  .barre i { display: block; height: 3px; }
+  .giornata .occhiello > span:first-child { display: flex; align-items: center; gap: 6px; }
+  .giornata.presente .occhiello { color: var(--inchiostro); }
+  .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--accento); }
+  .linea-adesso { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; color: var(--accento); }
+  .linea-adesso::after { content: ''; flex: 1; height: 2px; background: var(--accento); }
   .giornata { display: flex; flex-direction: column; padding: 4px 4px 0; }
   .titolo-giorno { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--inchiostro); }
   .titolo-giorno h2 { font-style: italic; font-size: 28px; line-height: 1.1; }
@@ -243,36 +238,29 @@
   .vuoto.stretto { padding: 8px 0; }
 
   @media (min-width: 900px) {
-    .calendario { max-width: 720px; }
+    .calendario { max-width: 800px; }
     .calendario.ampia { max-width: none; --margine: 36px; gap: 22px; }
     header, .barra, .giornata { padding-left: 0; padding-right: 0; }
-    .cima { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 16px; }
     .frecce { gap: 10px; }
     .frecce .tondo { width: 40px; height: 40px; border: 1px solid var(--filetto); }
     .adesso { height: 40px; padding: 0 14px; font-size: 13.5px; }
-    /* Titolo a sinistra, comandi in fila a destra. */
-    header { display: contents; }
-    .intestazione { margin-right: auto; }
-    .barra { flex-wrap: wrap; justify-content: flex-start; }
+    /* I comandi stanno sempre a destra, e il loro posto non dipende da quanto è lungo il titolo. */
+    .cima { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'titolo' 'frecce' 'barra'; gap: 12px 24px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 16px; }
+    header, header.sett { display: contents; }
+    .intestazione, header.sett .intestazione { display: flex; grid-area: titolo; }
+    header.sett .occhio { width: 100%; }
+    .frecce { grid-area: frecce; justify-self: end; }
+    .barra { grid-area: barra; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
+    @container (min-width: 700px) {
+      .cima { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'titolo frecce' 'titolo barra'; align-items: end; }
+    }
+    @container (min-width: 1200px) {
+      .cima { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'titolo frecce barra'; }
+    }
     .viste > * { min-height: 38px; padding: 0 14px; font-size: 13.5px; }
     .nuovo { display: inline-flex; min-height: 40px; margin-left: 6px; font-size: 14px; }
   }
 
-  .scorrimento { overflow-x: auto; }
-  .colonne { min-width: 920px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-left: 1px solid var(--filetto); }
-  .colonne section { border-right: 1px solid var(--filetto); border-top: 3px solid transparent; min-height: 470px; display: flex; flex-direction: column; }
-  .colonne section.presente { border-top-color: var(--inchiostro); background: var(--superficie); }
-  .colonne h2 { padding: 12px 14px 10px; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--filetto); }
-  .colonne h2 .dato { font-size: 11px; color: var(--attenuato); }
-  .presente h2 .dato { color: var(--inchiostro); }
-  .grande { font-size: 40px; line-height: 1; }
-  .festivo .grande { color: var(--attenuato); }
-  .schede-evento { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
-  .schede-evento a { display: flex; flex-direction: column; gap: 5px; padding: 10px 10px 12px; border: 1px solid var(--filetto); border-top: 3px solid var(--materia, var(--attenuato)); }
-  .riga { display: flex; justify-content: space-between; gap: 4px; font-size: 11px; color: var(--inchiostro-2); }
-  .schede-evento .dato { font-size: 10px; letter-spacing: .06em; }
-  .nome { font-family: var(--font-titoli); font-size: 22px; line-height: 1.05; overflow-wrap: anywhere; }
-  .libero { padding: 6px 4px; font-size: 13px; color: var(--attenuato); }
   .carico { display: flex; flex-direction: column; gap: 10px; }
   .legenda { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .chiavi { display: flex; gap: 16px; font-size: 12.5px; color: var(--inchiostro-2); }
