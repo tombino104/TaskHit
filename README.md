@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Il calendario condiviso della classe, privato e Open Source.</strong><br>
-  Verifiche e interrogazioni per tutti, impegni privati cifrati sul dispositivo.
+  Verifiche e interrogazioni visibili a tutti, mentre gli impegni privati sono cifrati sul dispositivo.
 </p>
 
 <p align="center">
@@ -17,23 +17,23 @@
 
 ![Quattro schermate sul telefono: Oggi, Calendario, Evento e Approvazioni](docs/img/telefono.png)
 
-*Le schermate usano dati di prova con nomi inventati.*
+*Le schermate usano dati demo.*
 
 ## Cosa fa
 
-- **Calendario** per giorno, settimana e mese, con materie colorate, tipi di evento, filtri e ricerca. Si scorre con le frecce, con il dito o con il trackpad; «Oggi» riporta alla data di oggi.
+- **Calendario** per giorno, settimana e mese, con materie di vari colori, tipi di evento, filtri e ricerca. Si scorre con le frecce, con il dito o con il trackpad; «Oggi» riporta alla data di oggi.
 - **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
-- **Ruoli**: l'admin gestisce solo il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
+- **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
 - **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.
-- **Moderazione**: sospensione (anche a tempo), espulsione e richiesta di cambiare nome, con motivo.
+- **Moderazione**: sospensione (anche a tempo), espulsione o richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.
 - **Materie, tipi e gruppi** si rinominano e si eliminano. Togliendo una materia o un tipo gli eventi restano; togliendo una classe o un gruppo si cancellano anche i suoi eventi pubblici, dopo conferma.
-- **Eliminazione account**: solo l'admin. Si cancellano i dati personali; gli eventi pubblicati per la classe restano.
+- **Eliminazione account**: solo l'admin. Si cancellano i dati personali; gli eventi pubblicati per la classe rimangono.
 - **Classi, gruppi e inviti** con conferma dell'amministratore o di un rappresentante.
 - **Gruppi di lavoro** temporanei (al massimo 90 giorni), composti dai rappresentanti trascinando i nomi: ognuno ha un capogruppo e i suoi eventi li vedono solo i membri.
 - **Temi** in un singolo file JSON, chiari e scuri.
