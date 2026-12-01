@@ -6,6 +6,7 @@
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import CampoData from '../ui/CampoData.svelte';
+  import CampoOrario from '../ui/CampoOrario.svelte';
   import { api } from '../api';
   import { app, avvisa, messaggio, salvaEvento, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
@@ -317,7 +318,7 @@
           {#if esce === 'poi'}
             <div class="quando date">
               <CampoData etichetta={t('Il giorno')} tipo="date" bind:valore={giornoUscita} testo={giornoUscita ? dataBreve(daChiave(giornoUscita)) : t('Scegli')} />
-              <CampoData etichetta={t('Alle')} tipo="time" bind:valore={oraUscita} testo={oraUscita || '—'} mono />
+              <CampoOrario etichetta={t('Alle')} bind:valore={oraUscita} />
             </div>
             {#if tardi}<p class="spiegazione" role="status"><Icona nome="info" size={16} /><span>{t('Uscirà quando l’evento è già iniziato.')}</span></p>{/if}
           {/if}

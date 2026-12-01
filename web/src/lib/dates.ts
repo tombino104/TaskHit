@@ -86,3 +86,9 @@ export function aSecondi(giorno: string, hhmm: string): number {
   d.setHours(h!, m!, 0, 0);
   return Math.floor(d.getTime() / 1000);
 }
+
+/** I minuti tra cui programmare, di dieci in dieci; quello già impostato resta anche se sta nel mezzo. */
+export function minutiScelta(attuale: string): string[] {
+  const passi = ['00', '10', '20', '30', '40', '50'];
+  return passi.includes(attuale) ? passi : [...passi, attuale].sort();
+}
