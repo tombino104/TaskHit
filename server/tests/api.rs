@@ -1699,3 +1699,128 @@ async fn settings_follow_the_account() {
     }
     assert_eq!(c.put("/api/me/settings", json!({"mode":"chiaro"}), &c.admin).await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn representatives_schedule_publication_and_nobody_else_sees_it_before() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, altro) = c.iscrivi("marco", "rappresentante", 3).await;
+    let (_, nerd) = c.iscrivi("nino", "nerd", 4).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 5).await;
+    let device = json!({"endpoint":"https://web.push.apple.com/prova","p256dh":DEVICE_KEY,"auth":B64.encode([1u8; 16]),"lang":"it"});
+    c.put("/api/push/subscription", device, &anna).await;
+
+    let later = tomorrow(1, 8);
+    let start = tomorrow(3, 10);
+    let mut e = c.evento("Verifica a sorpresa");
+    e["data"]["starts_at"] = json!(start);
+    e["data"]["ends_at"] = json!(start + 3600);
+    e["publish_at"] = json!(later);
+    assert_eq!(c.post("/api/events", e.clone(), &nerd).await.0, StatusCode::FORBIDDEN, "solo i rappresentanti");
+
+    let (s, b) = c.post("/api/events", e.clone(), &rap).await;
+    assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("scheduled")), "{b}");
+    let id = b["id"].as_str().unwrap().to_owned();
+    let uri = format!("/api/events/{id}");
+
+    for who in [&nerd, &anna] {
+        assert!(c.eventi(who).await.is_empty(), "nascosto");
+        assert_eq!(c.get(&format!("{uri}/history"), who).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(c.post(&format!("{uri}/delete"), json!({"rev":1}), who).await.0, StatusCode::NOT_FOUND);
+        assert!(c.get("/api/inbox", who).await.1["items"].as_array().unwrap().is_empty(), "nessuna notifica");
+    }
+    assert_eq!(c.eventi(&altro).await[0]["publish_at"], json!(later), "gli altri rappresentanti lo vedono");
+    assert!(c.get("/api/inbox", &altro).await.1["items"].as_array().unwrap().is_empty());
+
+    // Correzioni in silenzio, anche all'ora di pubblicazione.
+    let mut data = c.eventi(&rap).await[0]["data"].clone();
+    data["title"] = json!("Verifica");
+    let (s, b) = c.put(&uri, json!({"rev":1,"data":data}), &altro).await;
+    assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("scheduled")), "{b}");
+    assert_eq!(c.eventi(&rap).await[0]["publish_at"], json!(later), "senza dirlo resta quella");
+    let (s, b) = c.put(&uri, json!({"rev":2,"data":data,"publish_at": later + 3600}), &rap).await;
+    assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("scheduled")), "{b}");
+    assert!(c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().is_empty());
+
+    let at = later + 3600;
+    assert_eq!(c.state.db.run(move |db| taskhit_server::events::publish_scheduled(db, at - 1)).await.unwrap(), 0, "troppo presto");
+    assert_eq!(c.state.db.run(move |db| taskhit_server::events::publish_scheduled(db, at)).await.unwrap(), 1);
+    assert_eq!(c.state.db.run(move |db| taskhit_server::events::publish_scheduled(db, at)).await.unwrap(), 0, "una volta sola");
+
+    let seen = c.eventi(&anna).await;
+    assert_eq!((seen[0]["data"]["title"].clone(), seen[0]["publish_at"].clone()), (json!("Verifica"), Value::Null));
+    let (_, inbox) = c.get("/api/inbox", &anna).await;
+    assert_eq!((inbox["unread"].clone(), inbox["items"][0]["kind"].clone()), (json!(1), json!("added")));
+    let (_, history) = c.get(&format!("{uri}/history"), &anna).await;
+    assert_eq!(history["history"].as_array().unwrap().len(), 1);
+    assert_eq!(c.pending_pushes(tomorrow(1, 12)).await.len(), 1);
+
+    // Pubblicato, non si nasconde piu'.
+    let rev = seen[0]["rev"].as_i64().unwrap();
+    assert_eq!(c.put(&uri, json!({"rev":rev,"data":data,"publish_at": tomorrow(2, 8)}), &rap).await.0, StatusCode::BAD_REQUEST);
+
+    // «Pubblica ora» e un'ora gia' passata.
+    e["data"]["title"] = json!("Subito");
+    let (_, b) = c.post("/api/events", e.clone(), &rap).await;
+    let uri = format!("/api/events/{}", b["id"].as_str().unwrap());
+    let (s, b) = c.put(&uri, json!({"rev":1,"data":e["data"],"publish_at":0}), &rap).await;
+    assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("published")), "{b}");
+    assert_eq!(c.eventi(&anna).await.len(), 2);
+    e["publish_at"] = json!(1);
+    assert_eq!(c.post("/api/events", e.clone(), &rap).await.1["status"], "published");
+
+    // Eliminato prima di uscire: non ne resta traccia per la classe.
+    let before = c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().len();
+    e["publish_at"] = json!(later);
+    let (_, b) = c.post("/api/events", e, &rap).await;
+    let uri = format!("/api/events/{}/delete", b["id"].as_str().unwrap());
+    assert_eq!(c.post(&uri, json!({"rev":1}), &rap).await.0, StatusCode::OK);
+    assert_eq!(c.state.db.run(move |db| taskhit_server::events::publish_scheduled(db, later)).await.unwrap(), 0);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().len(), before);
+
+    // Un privato non si programma.
+    let private = json!({"visibility":"private","id":"0123456789abcdef0123456789abcdef","payload":B64.encode([3u8; 40]),"publish_at":later});
+    assert_eq!(c.post("/api/events", private, &anna).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_creation_sent_twice_happens_once() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, nerd) = c.iscrivi("nino", "nerd", 3).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+
+    let mut e = c.evento("Gita");
+    e["id"] = json!("11111111111111111111111111111111");
+    for _ in 0..2 {
+        let (s, b) = c.post("/api/events", e.clone(), &rap).await;
+        assert_eq!((s, b["status"].clone(), b["id"].clone()), (StatusCode::OK, json!("published"), e["id"].clone()), "{b}");
+    }
+    assert_eq!(c.eventi(&rap).await.len(), 1);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().len(), 1, "una notifica sola");
+    assert_eq!(c.post("/api/events", e.clone(), &nerd).await.0, StatusCode::CONFLICT, "l'id e' di un altro");
+    // Eliminato nel frattempo: il rinvio non lo fa rinascere.
+    c.post("/api/events/11111111111111111111111111111111/delete", json!({"rev":1}), &rap).await;
+    assert_eq!(c.post("/api/events", e.clone(), &rap).await.0, StatusCode::OK);
+    assert!(c.eventi(&rap).await.is_empty());
+
+    e["id"] = json!("22222222222222222222222222222222");
+    for _ in 0..2 {
+        let (s, b) = c.post("/api/events", e.clone(), &nerd).await;
+        assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("proposed")), "{b}");
+    }
+    assert_eq!(c.get("/api/inbox", &rap).await.1["to_approve"], 1);
+    assert_eq!(c.post("/api/events", e.clone(), &rap).await.0, StatusCode::CONFLICT);
+    e["id"] = json!("non valido");
+    assert_eq!(c.post("/api/events", e, &rap).await.0, StatusCode::BAD_REQUEST);
+
+    let private = json!({"visibility":"private","id":"33333333333333333333333333333333","payload":B64.encode([3u8; 40])});
+    for _ in 0..2 {
+        assert_eq!(c.post("/api/events", private.clone(), &anna).await.0, StatusCode::OK);
+    }
+    assert_eq!(c.eventi(&anna).await.len(), 1);
+    let mut other = private.clone();
+    other["payload"] = json!(B64.encode([4u8; 40]));
+    assert_eq!(c.post("/api/events", other, &anna).await.0, StatusCode::CONFLICT);
+    assert_eq!(c.post("/api/events", private, &nerd).await.0, StatusCode::CONFLICT);
+}

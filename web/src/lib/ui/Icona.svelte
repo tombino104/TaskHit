@@ -28,6 +28,7 @@
     telefono: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
     tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
     computer: '<rect x="5" y="5" width="14" height="10" rx="1"/><path d="M2.5 19h19"/>',
+    orologio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   };
   export type NomeIcona = keyof typeof ICONE;
 </script>

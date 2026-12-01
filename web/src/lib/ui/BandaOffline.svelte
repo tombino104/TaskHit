@@ -18,7 +18,9 @@
     <div class="voce">
       <strong>{app.rete ? t('Server non raggiungibile') : t('Sei offline')}</strong>
       <span>{app.rete ? t('Il server di TaskHit al momento non risponde.') : t('Manca la connessione a internet.')}
-        {app.utente ? t('Vedi gli eventi salvati su questo dispositivo, ma non puoi modificare nulla.') : t('Per accedere serve il collegamento: riprova tra poco.')}</span>
+        {!app.utente ? t('Per accedere serve il collegamento: riprova tra poco.')
+          : app.utente.role === 'admin' ? t('Vedi i dati salvati su questo dispositivo, ma non puoi modificare nulla.')
+          : t('Puoi creare nuovi eventi: partiranno quando torna il collegamento. Quelli già inviati si possono solo vedere.')}</span>
       {#if app.utente && app.ultimaSync}<span class="quando">{t('Dati aggiornati: {quando}', { quando: momento(app.ultimaSync / 1000) })}</span>{/if}
     </div>
     <button type="button" disabled={occupato} aria-busy={occupato} onclick={riprova}>{t('Riprova')}</button>

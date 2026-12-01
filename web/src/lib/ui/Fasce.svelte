@@ -12,7 +12,7 @@
 
 <div class="fasce" aria-hidden="true">
   {#each visibili as f (f.evento.id)}
-    <span class="fascia" class:inizia={f.inizia} class:finisce={f.finisce}
+    <span class="fascia" class:inizia={f.inizia} class:finisce={f.finisce} class:programmato={!!f.evento.publish_at} class:in-attesa={!!f.evento.attesa}
       style="grid-column: {f.da + 1} / {f.a + 2}; grid-row: {f.riga + 1}"
       style:--giorni={f.a - f.da + 1}
       style:background={aCasa(app.meta, f.evento) ? 'var(--accento)' : colore(app.meta, f.evento.tag_id)}></span>
@@ -24,4 +24,7 @@
   /* Il margine in percentuale si riferisce alla larghezza della linea: diviso per i giorni vale sempre il 15% di una casella. */
   .fascia.inizia { margin-left: calc(15% / var(--giorni)); }
   .fascia.finisce { margin-right: calc(15% / var(--giorni)); }
+  /* Una linea spezzata per ciò che la classe non vede ancora: punti se deve partire, tratti se è programmato. */
+  .fascia.in-attesa { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
+  .fascia.programmato { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px); mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px); }
 </style>

@@ -17,14 +17,16 @@ export const ascoltaRete = (f: (raggiunto: boolean) => void): void => { rete = f
 const intermediario = (stato: number) => stato === 502 || stato === 504 || (stato >= 520 && stato <= 530);
 /** Una lettura che non arriva entro questo tempo vale come server assente: si passa alla copia salvata. */
 const ATTESA = 10_000;
+/** Lo stesso per la creazione di un evento, che si può ripetere senza doppioni: poi resta in attesa sul dispositivo. */
+const ATTESA_INVIO = 15_000;
 
 function irraggiungibile(): never {
   rete(false);
   throw new ApiError(0, t('Server non raggiungibile.'));
 }
 
-/** `keepalive` fa partire la richiesta anche se la pagina si sta chiudendo. */
-async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+/** `keepalive` fa partire la richiesta anche se la pagina si sta chiudendo; `attesa` la lascia perdere dopo un po'. */
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false, attesa = method === 'GET' ? ATTESA : 0): Promise<T> {
   let res: Response;
   let testo: string;
   try {
@@ -32,7 +34,7 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
       method,
       credentials: 'same-origin',
       keepalive,
-      signal: method === 'GET' ? AbortSignal.timeout?.(ATTESA) : undefined,
+      signal: attesa ? AbortSignal.timeout?.(attesa) : undefined,
       headers: body === undefined ? undefined : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
@@ -130,10 +132,12 @@ export interface EventoServer {
   id: string; visibility: 'public' | 'private'; owner_id: string; rev: number; created_at: number; updated_at: number;
   created_by: { id: string; name: string; role: Ruolo }; updated_by: { name: string; role: Ruolo };
   approved_by: string | null; proposed: boolean; payload: string | null; data: DatiPubblici | null;
+  /** Quando sarà pubblicato un evento programmato. Manca nelle copie salvate prima della 0.18. */
+  publish_at?: number | null;
 }
 export type Modifiche = Partial<Record<keyof DatiPubblici, [unknown, unknown]>>;
 export interface VoceStoria { at: number; kind: 'added' | 'modified' | 'deleted'; changes: Modifiche | null; actor: string | null; approver: string | null }
-export type EsitoScrittura = 'published' | 'proposed' | 'saved';
+export type EsitoScrittura = 'published' | 'proposed' | 'saved' | 'scheduled';
 
 export type Fotografia = Pick<DatiPubblici, 'title' | 'tag_id' | 'label_id' | 'sub_kind' | 'group_id' | 'starts_at'>
   /** Assente nelle notifiche salvate prima della 0.8. */
@@ -235,11 +239,12 @@ export const api = {
   ripristinaAlPrimoAvvio: (file: Blob) => call<Ok>('POST', '/api/setup/restore', file),
 
   eventi: () => call<{ events: EventoServer[] }>('GET', '/api/events'),
-  creaPubblico: (data: DatiPubblici, note?: string) =>
-    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'public', data, note }),
+  creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number) =>
+    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'public', id: eventId, data, note, publish_at }, false, ATTESA_INVIO),
   creaPrivato: (eventId: string, payload: string) =>
-    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'private', id: eventId, payload }),
-  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string }) =>
+    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'private', id: eventId, payload }, false, ATTESA_INVIO),
+  /** `publish_at` vale solo per un evento programmato: una nuova ora, oppure 0 per pubblicarlo subito. */
+  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string; publish_at?: number }) =>
     call<{ status: EsitoScrittura }>('PUT', `/api/events/${id(eventId)}`, b),
   elimina: (eventId: string, rev: number, note?: string) =>
     call<{ status: EsitoScrittura }>('POST', `/api/events/${id(eventId)}/delete`, { rev, note }),

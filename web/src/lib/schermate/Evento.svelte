@@ -5,10 +5,10 @@
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import { api, type VoceStoria } from '../api';
-  import { app, avvisa, eliminaEvento, messaggio } from '../store.svelte';
+  import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio } from '../store.svelte';
   import { indietro, rotta, vai } from '../router.svelte';
   import {
-    etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, testoAvvisi, testoSu, tipoDi,
+    etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, statoEvento, testoAvvisi, testoSu, tipoDi,
   } from '../events';
   import { dirittoSu } from '../lavori';
   import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora } from '../dates';
@@ -23,7 +23,8 @@
   const giorni = $derived(evento ? periodo(evento) : '');
   const gruppo = $derived(gruppoDi(app.meta, evento?.group_id ?? null));
   const alunno = $derived(gruppo?.members.find((m) => m.id === evento?.subject_id)?.name);
-  const diritto = $derived(!evento || !app.utente ? 'no' : evento.privato ? 'diretto' : dirittoSu(app.utente, gruppo));
+  // Un evento non ancora partito è solo di questo dispositivo: si corregge e si elimina liberamente.
+  const diritto = $derived(!evento || !app.utente ? 'no' : evento.privato || evento.attesa ? 'diretto' : dirittoSu(app.utente, gruppo));
   /** Chi decide sulle proposte di questo evento. */
   const approva = $derived(gruppo?.work ? t('il capogruppo') : t('un rappresentante'));
   const modificato = $derived(!!evento && evento.rev > 1);
@@ -34,7 +35,7 @@
   let storia = $state<VoceStoria[]>([]);
   // Si ricarica quando cambia l'evento o la sua revisione.
   $effect(() => {
-    const id = evento?.id, privato = evento?.privato;
+    const id = evento?.attesa ? undefined : evento?.id, privato = evento?.privato;
     void evento?.rev;
     storia = [];
     if (!id || privato) return;
@@ -44,7 +45,7 @@
   });
   /** Per i privati il server non ha cronologia: bastano creazione e ultima modifica. */
   const cronologia = $derived.by(() => {
-    if (!evento) return [];
+    if (!evento || evento.attesa) return [];
     if (!evento.privato) return storia.map((v) => ({ at: v.at, testo: fraseStoria(app.meta, v) }));
     const voci = [{ at: evento.created_at, testo: t('Hai creato l\'evento.') }];
     if (modificato) voci.unshift({ at: evento.updated_at, testo: t('Hai modificato l\'evento.') });
@@ -55,6 +56,14 @@
   let nota = $state('');
   let errore = $state('');
   let occupato = $state(false);
+
+  /** Pubblica subito, oppure ritenta l'invio. */
+  async function esegui(azione: () => Promise<void>, fatto?: string) {
+    errore = ''; occupato = true;
+    try { await azione(); if (fatto) avvisa(fatto); }
+    catch (e) { avvisa(messaggio(e)); }
+    finally { occupato = false; }
+  }
 
   async function elimina() {
     if (!evento) return;
@@ -110,6 +119,24 @@
       </div>
 
       <h1>{evento.title}</h1>
+
+      {#if evento.attesa}
+        <div class="stato" class:rifiutato={evento.attesa.errore !== null} role="status">
+          <strong><Icona nome="carica" size={16} />{statoEvento(evento)}</strong>
+          <span>{evento.attesa.errore ?? t('È solo su questo dispositivo: partirà da solo appena il server risponde.')}</span>
+          {#if evento.attesa.errore !== null}
+            <button type="button" class="pulsante" disabled={occupato || !app.online} onclick={() => esegui(() => ritentaInvio(evento!))}>{t('Riprova')}</button>
+          {/if}
+        </div>
+      {:else if evento.publish_at}
+        <div class="stato programmato" role="status">
+          <strong><Icona nome="orologio" size={16} />{statoEvento(evento)}</strong>
+          <span>{t('Fino ad allora lo vedono solo i rappresentanti.')}</span>
+          {#if diritto === 'diretto'}
+            <button type="button" class="pulsante" disabled={occupato || !app.online} onclick={() => esegui(() => pubblicaOra(evento!), t('Evento pubblicato.'))}>{t('Pubblica ora')}</button>
+          {/if}
+        </div>
+      {/if}
 
       {#if evento.proposed}
         <p class="errore">{t('Hai proposto una modifica: aspetta che decida {chi}.', { chi: approva })}</p>
@@ -196,12 +223,14 @@
   {:else if foglio === 'elimina'}
     <Foglio titolo={diritto === 'proposta' ? t('Proponi di eliminare') : t('Eliminare?')} onclose={() => { foglio = ''; errore = ''; }}>
       <p class="lede">«{evento.title}», {dataLunga(inizio).toLowerCase()}.
-        {diritto === 'proposta' ? t('L’evento resta finché {chi} approva.', { chi: approva }) : evento.privato ? t('Il contenuto cifrato viene cancellato e non si può recuperare.') : t('Chi fa parte del gruppo riceve una notifica. Non si può annullare.')}</p>
+        {evento.attesa ? t('Non è ancora stato inviato: sparisce da questo dispositivo.')
+          : evento.publish_at ? t('Non è ancora pubblicato: nessuno riceve notifiche.')
+          : diritto === 'proposta' ? t('L’evento resta finché {chi} approva.', { chi: approva }) : evento.privato ? t('Il contenuto cifrato viene cancellato e non si può recuperare.') : t('Chi fa parte del gruppo riceve una notifica. Non si può annullare.')}</p>
       {#if diritto === 'proposta'}
         <label class="campo"><span class="dato">{t('Nota per chi approva · facoltativa')}</span><input bind:value={nota} maxlength="300" placeholder={maiuscola(t('perché va eliminato?'))} /></label>
       {/if}
       {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
-      <button type="button" class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato} onclick={elimina}>
+      <button type="button" class="pulsante pieno grande" disabled={occupato || (!app.online && !evento.attesa)} aria-busy={occupato} onclick={elimina}>
         {diritto === 'proposta' ? t('Invia per approvazione') : t('Elimina evento')}
       </button>
     </Foglio>
@@ -229,6 +258,11 @@
   .materia { display: inline-flex; align-items: center; gap: 6px; }
   .materia .quadratino { width: 9px; height: 9px; }
   h1 { font-size: clamp(40px, 13vw, 50px); line-height: .98; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  .stato { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; font-size: 13.5px; border: 1.5px dotted var(--attenuato); }
+  .stato.programmato { border: 1.5px dashed var(--inchiostro-2); }
+  .stato.rifiutato { border-color: var(--accento); }
+  .stato strong { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .stato .pulsante { margin-top: 4px; }
   .autore { display: flex; gap: 12px; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid var(--filetto); }
   .autore div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--inchiostro-2); }
   .autore strong { color: var(--inchiostro); font-weight: 600; }

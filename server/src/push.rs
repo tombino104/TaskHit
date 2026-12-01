@@ -503,7 +503,7 @@ fn reminder_message(body: String, event: &str, at: i64, lang: &str) -> Message {
 fn collect_public_reminders(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Result<(), ApiError> {
     let mut stmt = c.prepare(
         "SELECT id, group_id, title, tag_id, subject_id, starts_at, alerts, updated_at FROM events
-          WHERE visibility = 'public' AND deleted_at IS NULL AND alerts <> '' AND starts_at > ?1 AND starts_at < ?2",
+          WHERE visibility = 'public' AND deleted_at IS NULL AND publish_at IS NULL AND alerts <> '' AND starts_at > ?1 AND starts_at < ?2",
     )?;
     type Row = (String, String, String, Option<String>, Option<String>, i64, String, i64);
     let events = stmt

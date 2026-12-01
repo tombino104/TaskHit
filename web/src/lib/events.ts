@@ -1,13 +1,23 @@
 // Il modello degli eventi dell'interfaccia e le funzioni pure che lo trasformano.
 import { t } from './i18n';
 import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, VoceStoria } from './api';
-import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
+import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
 /** Un evento pronto da mostrare: per quelli privati i campi arrivano dalla decifratura. */
 export interface Evento extends Campi {
   id: string; privato: boolean; rev: number; owner_id: string; group_id: string | null; subject_id: string | null;
   created_at: number; updated_at: number; created_by: EventoServer['created_by']; updated_by: EventoServer['updated_by'];
   approved_by: string | null; proposed: boolean;
+  /** Quando sarà pubblicato: finché c'è, l'evento lo vedono solo i rappresentanti. */
+  publish_at?: number | null;
+  /** Creato sul dispositivo e non ancora arrivato al server; `errore` se il server l'ha rifiutato. */
+  attesa?: { errore: string | null };
+}
+
+/** Un evento che la classe non vede ancora, e perché; vuoto per tutti gli altri. */
+export function statoEvento(e: Pick<Evento, 'attesa' | 'publish_at'>): string {
+  if (e.attesa) return e.attesa.errore === null ? t('In attesa di invio') : t('Non inviato');
+  return e.publish_at ? t('Programmato · esce il {quando}', { quando: momento(e.publish_at) }) : '';
 }
 
 export type Visibilita = 'tutti' | 'pubblici' | 'privati';

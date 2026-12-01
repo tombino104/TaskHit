@@ -2,7 +2,7 @@
   import { t } from '../i18n';
   import Icona from './Icona.svelte';
   import { app } from '../store.svelte';
-  import { colore, etichettaGruppo, gruppoDi, materiaDi, nomeSoggetto, nomeTipo, riassunto, interoGiorno, periodo, type Evento } from '../events';
+  import { colore, etichettaGruppo, gruppoDi, materiaDi, nomeSoggetto, nomeTipo, riassunto, interoGiorno, periodo, statoEvento, type Evento } from '../events';
   import { ora } from '../dates';
 
   let { evento, compatta = false }: { evento: Evento; compatta?: boolean } = $props();
@@ -10,9 +10,10 @@
   const soggetto = $derived(nomeSoggetto(app.meta, evento));
   const intero = $derived(interoGiorno(evento));
   const giorni = $derived(periodo(evento));
+  const stato = $derived(statoEvento(evento));
 </script>
 
-<a href="#/evento/{evento.id}" class="tinta-materia" class:compatta style:--materia={materia?.color}>
+<a href="#/evento/{evento.id}" class="tinta-materia" class:compatta class:programmato={!!evento.publish_at} class:in-attesa={!!evento.attesa} style:--materia={materia?.color}>
   <span class="orari">
     {#if intero}
       <span class="intero">{t('Tutto il giorno')}</span>
@@ -32,6 +33,7 @@
       {/if}
     </span>
     <span class="nome">{evento.title}</span>
+    {#if stato}<span class="chi stato"><Icona nome={evento.attesa ? 'carica' : 'orologio'} size={14} />{stato}</span>{/if}
     {#if giorni}<span class="chi">{giorni}</span>{/if}
     {#if soggetto}
       <span class="chi per"><Icona nome="profilo" size={14} />{t('Per {nome}', { nome: soggetto })}</span>
@@ -58,7 +60,10 @@
   .nome { font-family: var(--font-titoli); font-size: 27px; line-height: 1.05; overflow-wrap: anywhere; }
   .compatta .nome { font-size: 23px; line-height: 1.1; }
   .chi { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--inchiostro-2); }
-  .per { color: var(--inchiostro); font-weight: 600; }
+  .per, .stato { color: var(--inchiostro); font-weight: 600; }
+  /* Non ancora visibile alla classe: contorno tratteggiato se programmato, punteggiato se deve ancora partire. */
+  a.in-attesa { border-left-style: dotted; outline: 1.5px dotted var(--attenuato); outline-offset: -1.5px; }
+  a.programmato { border-left-style: dashed; outline: 1.5px dashed var(--inchiostro-2); outline-offset: -1.5px; }
   .fine { color: var(--inchiostro-2); }
   .intero { font-family: var(--font-testo); font-size: 11.5px; line-height: 1.25; color: var(--inchiostro-2); }
 </style>

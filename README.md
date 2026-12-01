@@ -37,7 +37,8 @@
 - **Classi, gruppi e inviti** con conferma dell'amministratore o di un rappresentante.
 - **Gruppi di lavoro** temporanei (al massimo 90 giorni), composti dai rappresentanti trascinando i nomi: ognuno ha un capogruppo e i suoi eventi li vedono solo i membri.
 - **Temi** in un singolo file JSON, chiari e scuri.
-- **Consultazione offline** e installazione come app (PWA) su telefono e computer.
+- **Consultazione offline** e installazione come app (PWA) su telefono e computer. Anche a server spento si possono creare eventi: partono da soli quando torna.
+- **Pubblicazione programmata**: i rappresentanti preparano un evento della classe e scelgono quando farlo uscire.
 - **Grafico del carico** della settimana.
 
 **In arrivo:** plugin installabili, caricamento dei temi dall'app.

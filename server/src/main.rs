@@ -60,6 +60,12 @@ async fn main() -> anyhow::Result<()> {
         let mut tick = tokio::time::interval(Duration::from_secs(10));
         loop {
             tick.tick().await;
+            // Prima gli eventi programmati arrivati alla loro ora: le notifiche partono nello stesso giro.
+            match taskhit_server::events::publish_due(&push).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!("eventi programmati pubblicati: {n}"),
+                Err(e) => tracing::error!("pubblicazione degli eventi programmati non riuscita: {e:?}"),
+            }
             if let Err(e) = taskhit_server::push::run_due(&push).await {
                 tracing::error!("invio delle notifiche non riuscito: {e:?}");
             }

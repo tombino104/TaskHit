@@ -7,7 +7,7 @@
   import Icona from './Icona.svelte';
   import { app } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { aFascia, fasce, interoGiorno, materiaDi, periodo, riassunto, type Evento } from '../events';
+  import { aFascia, fasce, interoGiorno, materiaDi, periodo, riassunto, statoEvento, type Evento } from '../events';
   import { chiave, dataLunga, giornoBreve, ora, orario } from '../dates';
   import { blocchi, minutiDi, oreVisibili } from '../griglia';
 
@@ -52,11 +52,13 @@
         <div class="fascia-intera">
           {#each interi as f (f.evento.id)}
             <a href="#/evento/{f.evento.id}" class="scheda tinta-materia" class:inizia={f.inizia} class:finisce={f.finisce}
+               class:programmato={!!f.evento.publish_at} class:in-attesa={!!f.evento.attesa}
                style="grid-column: {f.da + 1} / {f.a + 2}; grid-row: {f.riga + 1}"
                style:--materia={materiaDi(app.meta, f.evento.tag_id)?.color}
-               title={[f.evento.title, periodo(f.evento)].filter(Boolean).join(' · ')}>
+               title={[f.evento.title, periodo(f.evento), statoEvento(f.evento)].filter(Boolean).join(' · ')}>
               <span class="dato">{riassunto(app.meta, f.evento)}</span>
               <span class="nome">{f.evento.title}</span>
+              {#if statoEvento(f.evento)}<span class="nascosto">{statoEvento(f.evento)}</span>{/if}
             </a>
           {/each}
         </div>
@@ -78,8 +80,9 @@
                  style:left="calc({(b.colonna / b.colonne) * 100}% + 2px)" style:width="calc({100 / b.colonne}% - 4px)">
               {#each b.eventi as e (e.id)}
                 <a href="#/evento/{e.id}" class="scheda tinta-materia" class:impilata={b.eventi.length > 1}
+                   class:programmato={!!e.publish_at} class:in-attesa={!!e.attesa}
                    style:--materia={materiaDi(app.meta, e.tag_id)?.color}
-                   title="{orario(e.starts_at, e.ends_at)} · {e.title} · {riassunto(app.meta, e)} · {e.privato ? t('Privato · Solo tu') : t('Pubblico')}">
+                   title={[orario(e.starts_at, e.ends_at), e.title, riassunto(app.meta, e), e.privato ? t('Privato · Solo tu') : t('Pubblico'), statoEvento(e)].filter(Boolean).join(' · ')}>
                   {#if b.eventi.length === 1}
                     <span class="mono quando">{orario(e.starts_at, e.ends_at)}<Icona nome={e.privato ? 'lucchetto' : 'globo'} size={11} /></span>
                     <span class="nome">{e.title}</span>
@@ -87,6 +90,7 @@
                   {:else}
                     <span class="nome">{e.title}</span><Icona nome={e.privato ? 'lucchetto' : 'globo'} size={11} />
                   {/if}
+                  {#if statoEvento(e)}<span class="nascosto">{statoEvento(e)}</span>{/if}
                 </a>
               {/each}
             </div>
@@ -116,6 +120,10 @@
 
   .scheda { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; overflow: hidden; border: 1px solid var(--filetto); border-top: 3px solid var(--materia, var(--attenuato)); }
   .scheda .dato { font-size: 9.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Non ancora visibile alla classe: tratteggiato se programmato, punteggiato se deve ancora partire. */
+  .scheda.in-attesa { border-style: dotted; border-color: var(--attenuato); border-top-color: var(--materia, var(--attenuato)); }
+  .scheda.programmato { border-style: dashed; border-width: 1.5px; border-color: var(--inchiostro-2); border-top: 3px dashed var(--materia, var(--attenuato)); }
+  .scheda.impilata.programmato { border-top: 1.5px dashed var(--inchiostro-2); border-left: 3px dashed var(--materia, var(--attenuato)); }
   .nome { font-family: var(--font-titoli); font-size: 18px; line-height: 1.05; overflow-wrap: anywhere; }
   .interi .scheda { margin: 0 2px; }
   /* Un evento che continua nella settimana accanto arriva fino al bordo. */

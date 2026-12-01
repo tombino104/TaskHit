@@ -7,7 +7,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import ChiaveRecupero from '../ui/ChiaveRecupero.svelte';
   import { api } from '../api';
-  import { app, avvisa, cambiaPassword, esci, leggiProfilo, nuovaChiaveRecupero, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
+  import { app, avvisa, cambiaPassword, esci, leggiProfilo, nonInviati, nuovaChiaveRecupero, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
   import { NOMI_RUOLO } from '../events';
   import { riduciFoto } from '../foto';
   import { daChiave, mese, momento } from '../dates';
@@ -27,7 +27,7 @@
   );
   const nomeTema = $derived(app.preferenze.modo === 'sistema' ? t('Sistema') : app.preferenze.modo === 'chiaro' ? t('Chiaro') : t('Scuro'));
 
-  let foglio = $state<'' | 'modifica' | 'privacy' | 'password' | 'recupero'>('');
+  let foglio = $state<'' | 'modifica' | 'privacy' | 'password' | 'recupero' | 'esci'>('');
   let sblocco = $state(false);
   let nome = $state('');
   let cognome = $state('');
@@ -35,6 +35,12 @@
   let errore = $state('');
   let occupato = $state(false);
 
+  /** Uscendo gli eventi non ancora inviati si perdono: prima lo si dice. */
+  let daPerdere = $state(0);
+  function chiediUscita() {
+    daPerdere = nonInviati();
+    if (daPerdere) foglio = 'esci'; else void esci();
+  }
   function apriModifica() {
     nome = utente.first_name ?? ''; cognome = utente.last_name ?? ''; data = profilo?.compleanno ?? ''; errore = ''; foglio = 'modifica';
   }
@@ -138,7 +144,7 @@
       <span class="serif">{t('Privacy e sicurezza')}</span>
       <span class="valore"><Icona nome="destra" size={16} /></span>
     </button>
-    <button type="button" class="voce-menu esci" onclick={esci}><span class="serif">{t('Esci')}</span></button>
+    <button type="button" class="voce-menu esci" onclick={chiediUscita}><span class="serif">{t('Esci')}</span></button>
   </nav>
 
   <p class="piede">TaskHit {__VERSIONE__} · {location.host}<br />
@@ -196,6 +202,12 @@
       {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
       <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{occupato ? t('Derivo le chiavi…') : t('Crea la chiave')}</button>
     </form>
+  </Foglio>
+{:else if foglio === 'esci'}
+  <Foglio titolo={t('Esci')} onclose={() => (foglio = '')}>
+    <p class="lede">{daPerdere === 1 ? t('C’è 1 evento non ancora inviato: uscendo si perde.') : t('Ci sono {n} eventi non ancora inviati: uscendo si perdono.', { n: daPerdere })}</p>
+    <button type="button" class="pulsante pieno grande" onclick={esci}>{t('Esci comunque')}</button>
+    <button type="button" class="pulsante grande" onclick={() => (foglio = '')}>{t('Annulla')}</button>
   </Foglio>
 {/if}
 

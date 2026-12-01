@@ -2,6 +2,12 @@
 //!
 //! Pubblici: campi in chiaro, visibili ai membri del gruppo; i nerd li modificano solo tramite proposta.
 //! Privati: il server riceve e restituisce un blob cifrato (`payload`) e non ne conosce il contenuto.
+//!
+//! I rappresentanti possono programmare la pubblicazione: fino a quell'ora l'evento (`publish_at`) lo
+//! vedono solo i rappresentanti del gruppo, senza cronologia ne' notifiche. Poi nasce come gli altri.
+//!
+//! L'id puo' sceglierlo il dispositivo: chi crea senza rete rimanda finche' non ha risposta, e un
+//! doppione non deve nascere.
 
 use crate::{
     auth::{self, AuthUser},
@@ -109,6 +115,8 @@ pub struct Stored {
     pub owner_id: String,
     pub rev: i64,
     pub deleted: bool,
+    /// Quando sara' pubblicato; assente per quelli gia' visibili.
+    pub publish_at: Option<i64>,
     /// Presente solo per gli eventi pubblici.
     pub data: Option<Data>,
 }
@@ -138,9 +146,9 @@ const DATA_COLUMNS: &str =
     "e.group_id, e.title, e.description, e.tag_id, e.label_id, e.sub_kind, e.subject_id, e.starts_at, e.ends_at, e.alerts";
 
 pub fn load(c: &Connection, id: &str) -> Result<Option<Stored>, ApiError> {
-    let sql = format!("SELECT e.visibility, e.owner_id, e.rev, e.deleted_at IS NOT NULL, {DATA_COLUMNS} FROM events e WHERE e.id = ?1");
+    let sql = format!("SELECT e.visibility, e.owner_id, e.rev, e.deleted_at IS NOT NULL, e.publish_at, {DATA_COLUMNS} FROM events e WHERE e.id = ?1");
     Ok(c.query_row(&sql, params![id], |r| {
-        Ok(Stored { visibility: r.get(0)?, owner_id: r.get(1)?, rev: r.get(2)?, deleted: r.get(3)?, data: data_from_row(r, 4)? })
+        Ok(Stored { visibility: r.get(0)?, owner_id: r.get(1)?, rev: r.get(2)?, deleted: r.get(3)?, publish_at: r.get(4)?, data: data_from_row(r, 5)? })
     })
     .optional()?)
 }
@@ -198,13 +206,45 @@ fn record(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data,
     Ok(())
 }
 
-pub fn insert_public(c: &Connection, id: &str, d: &Data, who: &Actor<'_>) -> Result<(), ApiError> {
+fn insert_row(c: &Connection, id: &str, d: &Data, author: &str, publish_at: Option<i64>) -> Result<(), ApiError> {
     c.execute(
-        "INSERT INTO events (id, visibility, owner_id, group_id, title, description, tag_id, label_id, sub_kind, subject_id, starts_at, ends_at, alerts, created_by, created_at, updated_by, updated_at)
-         VALUES (?1, 'public', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?2, ?13, ?2, ?13)",
-        params![id, who.id, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), now()],
+        "INSERT INTO events (id, visibility, owner_id, group_id, title, description, tag_id, label_id, sub_kind, subject_id, starts_at, ends_at, alerts, created_by, created_at, updated_by, updated_at, publish_at)
+         VALUES (?1, 'public', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?2, ?13, ?2, ?13, ?14)",
+        params![id, author, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), now(), publish_at],
     )?;
+    Ok(())
+}
+
+pub fn insert_public(c: &Connection, id: &str, d: &Data, who: &Actor<'_>) -> Result<(), ApiError> {
+    insert_row(c, id, d, who.id, None)?;
     record(c, "added", id, who, d, None, None, 1)
+}
+
+/// Rende visibile un evento programmato: solo ora compare nella cronologia e nell'Inbox degli altri.
+fn release(c: &Connection, id: &str, rev: i64, d: &Data, who: &str) -> Result<(), ApiError> {
+    // `updated_at` e' adesso: un avviso la cui ora e' passata mentre l'evento era nascosto non suona.
+    c.execute("UPDATE events SET publish_at = NULL, updated_at = ?2, rev = ?3 WHERE id = ?1", params![id, now(), rev])?;
+    record(c, "added", id, &Actor { id: who, approver: None }, d, None, None, rev)
+}
+
+/// Pubblica gli eventi programmati arrivati alla loro ora. Restituisce quanti.
+pub fn publish_scheduled(c: &mut Connection, at: i64) -> Result<usize, ApiError> {
+    let tx = c.transaction()?;
+    let due: Vec<(String, String)> = tx
+        .prepare("SELECT id, updated_by FROM events WHERE publish_at <= ?1 AND deleted_at IS NULL ORDER BY publish_at, rowid")?
+        .query_map(params![at], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, who) in &due {
+        if let Some(Stored { rev, data: Some(d), .. }) = load(&tx, id)? {
+            release(&tx, id, rev + 1, &d, who)?;
+        }
+    }
+    tx.commit()?;
+    Ok(due.len())
+}
+
+pub async fn publish_due(st: &AppState) -> Result<usize, ApiError> {
+    st.db.run(|c| publish_scheduled(c, now())).await
 }
 
 /// Restituisce `false` se non cambia nulla (in quel caso non scrive niente).
@@ -236,12 +276,11 @@ pub fn delete_public(c: &Connection, id: &str, rev: i64, d: &Data, who: &Actor<'
 }
 
 /// Registra una proposta e avvisa chi puo' approvarla: i rappresentanti, o il capogruppo.
-fn propose(c: &Connection, u: &AuthUser, kind: &str, event_id: Option<&str>, base_rev: Option<i64>, d: &Data, note: Option<&str>) -> Result<String, ApiError> {
+fn propose(c: &Connection, u: &AuthUser, id: &str, kind: &str, event_id: Option<&str>, base_rev: Option<i64>, d: &Data, note: Option<&str>) -> Result<(), ApiError> {
     let open: i64 = c.query_row("SELECT COUNT(*) FROM proposals WHERE proposed_by = ?1 AND status = 'pending'", params![u.id], |r| r.get(0))?;
     if open >= MAX_PENDING_PROPOSALS {
         return Err(ApiError::Conflict("hai troppe proposte in attesa: aspetta che vengano decise"));
     }
-    let id = auth::random_hex(16);
     c.execute(
         "INSERT INTO proposals (id, kind, event_id, base_rev, proposed_by, data, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![id, kind, event_id, base_rev, u.id, json!(d).to_string(), note, now()],
@@ -256,7 +295,12 @@ fn propose(c: &Connection, u: &AuthUser, kind: &str, event_id: Option<&str>, bas
                            AND CASE WHEN g.expires_at IS NULL THEN u.role = 'rappresentante' ELSE g.leader_id = u.id END)",
         params![event_id, u.id, payload, now(), d.group_id],
     )?;
-    Ok(id)
+    Ok(())
+}
+
+/// Gli eventi non ancora pubblicati li vedono solo i rappresentanti del gruppo.
+fn sees_scheduled(u: &AuthUser) -> bool {
+    u.role == "rappresentante"
 }
 
 async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
@@ -272,18 +316,18 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                         (SELECT a.display_name FROM users a WHERE a.id =
                             (SELECT h.approver_id FROM event_history h WHERE h.event_id = e.id ORDER BY h.id DESC LIMIT 1)),
                         EXISTS (SELECT 1 FROM proposals p WHERE p.event_id = e.id AND p.status = 'pending' AND p.proposed_by = ?1),
-                        e.payload, {DATA_COLUMNS}
+                        e.payload, e.publish_at, {DATA_COLUMNS}
                    FROM events e
                    JOIN users cu ON cu.id = e.created_by
                    JOIN users uu ON uu.id = e.updated_by
                   WHERE e.deleted_at IS NULL AND (
                         (e.visibility = 'private' AND e.owner_id = ?1)
-                     OR (e.visibility = 'public' AND EXISTS
+                     OR (e.visibility = 'public' AND (e.publish_at IS NULL OR ?2) AND EXISTS
                             (SELECT 1 FROM group_members m WHERE m.group_id = e.group_id AND m.user_id = ?1)))
                   ORDER BY e.starts_at, e.created_at"
             );
             let mut stmt = c.prepare(&sql)?;
-            let rows = stmt.query_map(params![user.id], |r| {
+            let rows = stmt.query_map(params![user.id, sees_scheduled(&user)], |r| {
                 Ok(json!({
                     "id": r.get::<_, String>(0)?,
                     "visibility": r.get::<_, String>(1)?,
@@ -296,7 +340,8 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                     "approved_by": r.get::<_, Option<String>>(11)?,
                     "proposed": r.get::<_, bool>(12)?,
                     "payload": r.get::<_, Option<String>>(13)?,
-                    "data": data_from_row(r, 14)?,
+                    "publish_at": r.get::<_, Option<i64>>(14)?,
+                    "data": data_from_row(r, 15)?,
                 }))
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -308,8 +353,11 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
 #[derive(Deserialize)]
 struct CreateReq {
     visibility: String,
-    /// Solo eventi privati: l'id e' scelto dal client perche' fa parte del contesto di cifratura.
+    /// Scelto dal dispositivo. Obbligatorio per i privati (fa parte del contesto di cifratura); per i
+    /// pubblici, se c'e', diventa l'id dell'evento o della proposta e rende ripetibile la richiesta.
     id: Option<String>,
+    /// Solo eventi pubblici dei rappresentanti: quando renderlo visibile. Un'ora passata vale subito.
+    publish_at: Option<i64>,
     data: Option<Data>,
     payload: Option<String>,
     note: Option<String>,
@@ -334,8 +382,15 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                     }
                     let id = req.id.filter(|i| common::valid_id(i)).ok_or(ApiError::BadRequest("identificativo non valido"))?;
                     let payload = check_payload(req.payload)?;
+                    if req.publish_at.is_some() {
+                        return Err(ApiError::BadRequest("la pubblicazione si programma solo per gli eventi pubblici"));
+                    }
                     if common::exists(&tx, "SELECT 1 FROM events WHERE id = ?1", &id)? {
-                        return Err(ApiError::Conflict("esiste gia' un evento con questo identificativo"));
+                        // La stessa richiesta arrivata due volte: e' gia' salvato.
+                        let same = tx
+                            .prepare("SELECT 1 FROM events WHERE id = ?1 AND owner_id = ?2 AND visibility = 'private' AND payload = ?3")?
+                            .exists(params![id, user.id, payload])?;
+                        return if same { Ok(json!({ "status": "saved", "id": id })) } else { Err(ApiError::Conflict(TAKEN)) };
                     }
                     let n: i64 = tx.query_row("SELECT COUNT(*) FROM events WHERE owner_id = ?1 AND visibility = 'private' AND deleted_at IS NULL", params![user.id], |r| r.get(0))?;
                     if n >= MAX_PRIVATE_EVENTS {
@@ -353,6 +408,16 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                     if req.payload.is_some() {
                         return Err(ApiError::BadRequest("un evento pubblico non ha contenuto cifrato"));
                     }
+                    let id = match req.id {
+                        Some(id) if !common::valid_id(&id) => return Err(ApiError::BadRequest("identificativo non valido")),
+                        Some(id) => {
+                            if let Some(status) = already_sent(&tx, &user, &id)? {
+                                return Ok(json!({ "status": status, "id": id }));
+                            }
+                            id
+                        }
+                        None => auth::random_hex(16),
+                    };
                     let data = clean(&tx, req.data.ok_or(ApiError::BadRequest("mancano i dati dell'evento"))?)?;
                     if !common::can_access_group(&tx, &user, &data.group_id)? {
                         return Err(ApiError::Forbidden("non fai parte di questo gruppo"));
@@ -362,12 +427,14 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                         return Err(ApiError::Forbidden(refusal(&tx, &data.group_id)?));
                     }
                     let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
-                    if right == Publish::Direct {
-                        let id = auth::random_hex(16);
+                    if let Some(at) = scheduled_time(&tx, &user, &data.group_id, req.publish_at)? {
+                        insert_row(&tx, &id, &data, &user.id, Some(at))?;
+                        json!({ "status": "scheduled", "id": id })
+                    } else if right == Publish::Direct {
                         insert_public(&tx, &id, &data, &Actor { id: &user.id, approver: None })?;
                         json!({ "status": "published", "id": id })
                     } else {
-                        let id = propose(&tx, &user, "create", None, None, &data, note.as_deref())?;
+                        propose(&tx, &user, &id, "create", None, None, &data, note.as_deref())?;
                         json!({ "status": "proposed", "id": id })
                     }
                 }
@@ -387,13 +454,46 @@ struct UpdateReq {
     data: Option<Data>,
     payload: Option<String>,
     note: Option<String>,
+    /// Solo per un evento non ancora pubblicato: la nuova ora (passata, per esempio 0, vale subito).
+    /// Assente, resta quella di prima.
+    publish_at: Option<i64>,
+}
+
+/// Una creazione con questo id e' gia' arrivata da questa persona: con che esito.
+fn already_sent(c: &Connection, u: &AuthUser, id: &str) -> Result<Option<&'static str>, ApiError> {
+    let event: Option<(bool, Option<i64>)> = c
+        .query_row("SELECT created_by = ?2 AND visibility = 'public', publish_at FROM events WHERE id = ?1", params![id, u.id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    match event {
+        Some((false, _)) => return Err(ApiError::Conflict(TAKEN)),
+        Some((true, at)) => return Ok(Some(if at.is_some() { "scheduled" } else { "published" })),
+        None => {}
+    }
+    let proposer: Option<String> = c.query_row("SELECT proposed_by FROM proposals WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
+    match proposer {
+        Some(p) if p != u.id => Err(ApiError::Conflict(TAKEN)),
+        Some(_) => Ok(Some("proposed")),
+        None => Ok(None),
+    }
+}
+
+/// L'ora a cui pubblicare, se va davvero programmata: possono farlo i rappresentanti, non nei gruppi di lavoro.
+fn scheduled_time(c: &Connection, u: &AuthUser, group_id: &str, at: Option<i64>) -> Result<Option<i64>, ApiError> {
+    let Some(at) = at.filter(|&t| t > now()) else { return Ok(None) };
+    if !sees_scheduled(u) || work::is_work_group(c, group_id)? {
+        return Err(ApiError::Forbidden("solo i rappresentanti possono programmare la pubblicazione di un evento della classe"));
+    }
+    if at >= MAX_TIME {
+        return Err(ApiError::BadRequest("l'ora di pubblicazione non e' valida"));
+    }
+    Ok(Some(at))
 }
 
 /// L'evento, se l'utente puo' vederlo. Gli eventi altrui o di altri gruppi risultano inesistenti.
 fn visible(c: &Connection, user: &AuthUser, id: &str) -> Result<Stored, ApiError> {
     let ev = load(c, id)?.filter(|e| !e.deleted).ok_or(ApiError::NotFound)?;
     let ok = match &ev.data {
-        Some(d) => common::can_access_group(c, user, &d.group_id)?,
+        Some(d) => (ev.publish_at.is_none() || sees_scheduled(user)) && common::can_access_group(c, user, &d.group_id)?,
         None => ev.owner_id == user.id,
     };
     if ok { Ok(ev) } else { Err(ApiError::NotFound) }
@@ -410,6 +510,7 @@ fn refusal(c: &Connection, group_id: &str) -> Result<&'static str, ApiError> {
 
 const CLOSED: &str = "il gruppo di lavoro e' chiuso: si puo' solo consultare";
 const ROLE_REFUSAL: &str = "il tuo ruolo non permette di modificare gli eventi pubblici";
+const TAKEN: &str = "esiste gia' un evento con questo identificativo";
 const STALE: &str = "l'evento e' stato modificato nel frattempo: ricarica e riprova";
 
 async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<UpdateReq>) -> Result<Json<Value>, ApiError> {
@@ -424,6 +525,9 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     return Err(ApiError::BadRequest("la visibilita' di un evento non si puo' cambiare"));
                 }
                 let payload = check_payload(req.payload)?;
+                if req.publish_at.is_some() {
+                    return Err(ApiError::BadRequest("la pubblicazione si programma solo per gli eventi pubblici"));
+                }
                 if ev.rev != req.rev {
                     return Err(ApiError::Conflict(STALE));
                 }
@@ -457,14 +561,37 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     return Err(ApiError::Conflict(STALE));
                 }
                 let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
-                if right == Publish::Direct {
+                if ev.publish_at.is_some() {
+                    // Non ancora pubblicato: si corregge in silenzio.
+                    if right != Publish::Direct {
+                        return Err(ApiError::Forbidden(ROLE_REFUSAL));
+                    }
+                    let at = match req.publish_at {
+                        None => ev.publish_at,
+                        Some(t) => scheduled_time(&tx, &user, &data.group_id, Some(t))?,
+                    };
+                    tx.execute(
+                        "UPDATE events SET group_id = ?2, title = ?3, description = ?4, tag_id = ?5, label_id = ?6, sub_kind = ?7, subject_id = ?8,
+                                starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, publish_at = ?14, rev = rev + 1 WHERE id = ?1",
+                        params![id, data.group_id, data.title, data.description, data.tag_id, data.label_id, data.sub_kind, data.subject_id, data.starts_at, data.ends_at, data.alerts.join(","), user.id, now(), at],
+                    )?;
+                    match at {
+                        Some(_) => "scheduled",
+                        None => {
+                            release(&tx, &id, ev.rev + 2, &data, &user.id)?;
+                            "published"
+                        }
+                    }
+                } else if req.publish_at.is_some_and(|t| t > now()) {
+                    return Err(ApiError::BadRequest("un evento gia' pubblicato non si puo' riprogrammare"));
+                } else if right == Publish::Direct {
                     update_public(&tx, &id, ev.rev, old, &data, &Actor { id: &user.id, approver: None })?;
                     "published"
                 } else {
                     if *old == data {
                         return Err(ApiError::BadRequest("non hai cambiato nulla"));
                     }
-                    propose(&tx, &user, "update", Some(&id), Some(ev.rev), &data, note.as_deref())?;
+                    propose(&tx, &user, &auth::random_hex(16), "update", Some(&id), Some(ev.rev), &data, note.as_deref())?;
                     "proposed"
                 }
             };
@@ -508,13 +635,24 @@ async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     common::log_change(&tx, "event", &id, "delete", None, Some(&user.id), ev.rev + 1)?;
                     "saved"
                 }
+                // Mai pubblicato: sparisce senza cronologia ne' notifiche.
+                Some(_) if ev.publish_at.is_some() => {
+                    if right != Publish::Direct {
+                        return Err(ApiError::Forbidden(ROLE_REFUSAL));
+                    }
+                    tx.execute(
+                        "UPDATE events SET deleted_at = ?2, updated_by = ?3, updated_at = ?2, publish_at = NULL, rev = rev + 1 WHERE id = ?1",
+                        params![id, now(), user.id],
+                    )?;
+                    "saved"
+                }
                 Some(d) if right == Publish::Direct => {
                     delete_public(&tx, &id, ev.rev, d, &Actor { id: &user.id, approver: None })?;
                     "published"
                 }
                 Some(d) => {
                     let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
-                    propose(&tx, &user, "delete", Some(&id), Some(ev.rev), d, note.as_deref())?;
+                    propose(&tx, &user, &auth::random_hex(16), "delete", Some(&id), Some(ev.rev), d, note.as_deref())?;
                     "proposed"
                 }
             };

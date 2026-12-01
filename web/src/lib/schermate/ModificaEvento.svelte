@@ -26,7 +26,7 @@
     const io = app.utente!;
     const possibili = app.meta?.groups.filter((g) => g.mine && dirittoSu(io, g) !== 'no') ?? [];
     const attuale = app.meta?.groups.find((g) => g.id === origine?.group_id);
-    if (!esistente || !attuale) return possibili;
+    if (!esistente || esistente.attesa || !attuale) return possibili;
     return possibili.filter((g) => (attuale.work ? g.id === attuale.id : !g.work));
   });
   const predefinito = untrack(() => app.meta?.labels.find((t) => !t.hidden && (!alunno || t.personal)));
@@ -65,9 +65,18 @@
   let occupato = $state(false);
   let sblocco = $state(false);
 
+  // Pubblicazione programmata: di partenza è quella dell'evento, altrimenti domani mattina.
+  const uscita = esistente?.publish_at ?? null;
+  let esce = $state<'subito' | 'poi'>(uscita ? 'poi' : 'subito');
+  let giornoUscita = $state(uscita ? chiaveDi(uscita) : chiave(piuGiorni(new Date(), 1)));
+  let oraUscita = $state(uscita ? ora(uscita) : '08:00');
+  /** Si possono creare anche senza server gli eventi nuovi e quelli che non sono ancora partiti. */
+  const rimandabile = !esistente || !!esistente.attesa;
+
   const scelto = $derived(app.meta?.labels.find((t) => t.id === tipo));
   /** Senza orari: più giorni, oppure vacanze e stage. */
   const intero = $derived(durata === 'piu' || !!scelto?.days_off);
+  const tardi = $derived(!!giorno && !!giornoUscita && !!oraUscita && aSecondi(giornoUscita, oraUscita) > aSecondi(giorno, intero ? '00:00' : dalle || '00:00'));
   /** Cosa c'è già nel giorno scelto, per non mettere una verifica nel posto sbagliato. */
   const giaPreso = $derived(scelto?.days_off || !giorno ? null
     : impegniDel(app.eventi, app.meta, giorno, privato ? null : (gruppi.find((g) => g.id === gruppo) ?? null), esistente?.id));
@@ -79,12 +88,16 @@
   $effect(() => {
     if (privato && alunno && untrack(() => app.meta?.labels.find((t) => t.id === tipo))?.personal === false) untrack(() => scegliTipo(predefinito?.id ?? ''));
   });
+  /** Solo i rappresentanti, per gli eventi pubblici della classe non ancora pubblicati. */
+  const programmabile = $derived(!privato && rappresentante && !!destinazione && !destinazione.work && (rimandabile || !!esistente?.publish_at));
+  const programmato = $derived(programmabile && esce === 'poi');
   const testi = $derived(
-    privato ? { nota: alunno ? t('Come alunno puoi aggiungere interrogazioni ed eventi personali. Restano privati.') : t('Evento privato: lo vedi solo tu, anche offline.'), cta: t('Salva evento') }
+    programmato ? { nota: t('Fino ad allora lo vedono solo i rappresentanti. La notifica parte alla pubblicazione.'), cta: t('Programma pubblicazione') }
+    : privato ? { nota: alunno ? t('Come alunno puoi aggiungere interrogazioni ed eventi personali. Restano privati.') : t('Evento privato: lo vedi solo tu, anche offline.'), cta: t('Salva evento') }
     : proposta ? { nota: t(esistente ? 'La modifica sarà applicata quando {chi} approva.' : 'L’evento sarà pubblicato quando {chi} approva.', { chi: destinazione?.work ? t('il capogruppo') : t('un rappresentante') }), cta: t('Invia per approvazione') }
-    : { nota: t('L’evento sarà visibile subito al gruppo e comparirà nell’Inbox di tutti.'), cta: esistente ? t('Salva modifiche') : t('Pubblica evento') },
+    : { nota: t('L’evento sarà visibile subito al gruppo e comparirà nell’Inbox di tutti.'), cta: !esistente ? t('Pubblica evento') : programmabile && uscita ? t('Pubblica ora') : t('Salva modifiche') },
   );
-  const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
+  const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && !esistente.attesa && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
 
   function scegliDurata(d: 'uno' | 'piu') {
     durata = d;
@@ -107,14 +120,21 @@
     if (fine !== null && giorniDi({ starts_at: inizio, ends_at: fine }).length > MASSIMO_GIORNI) { errore = t('Un evento può durare al massimo {n} giorni.', { n: MASSIMO_GIORNI }); return; }
     if (privato && !app.sbloccato) { sblocco = true; return; }
     if (!privato && per === 'alunno' && !membri.some((m) => m.id === soggetto)) { errore = t('Scegli a quale alunno si riferisce.'); return; }
+    let publish_at: number | undefined;
+    if (programmato) {
+      if (!giornoUscita || !oraUscita) { errore = t('Scegli quando pubblicarlo.'); return; }
+      publish_at = aSecondi(giornoUscita, oraUscita);
+      if (publish_at !== uscita && publish_at * 1000 <= Date.now()) { errore = t('Scegli un momento futuro per la pubblicazione.'); return; }
+    } else if (programmabile && uscita) publish_at = 0;
     occupato = true;
     try {
       const esito = await salvaEvento(
         esistente,
         { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi) },
-        privato ? { privato: true } : { privato: false, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined },
+        privato ? { privato: true } : { privato: false, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined, publish_at },
       );
-      avvisa(esito === 'proposed' ? t('Proposta inviata.') : esito === 'published' ? t('Evento pubblicato.') : t('Evento salvato.'));
+      avvisa(esito === 'queued' ? t('Salvato sul dispositivo: partirà quando torna il server.') : esito === 'scheduled' ? t('Pubblicazione programmata.')
+        : esito === 'proposed' ? t('Proposta inviata.') : esito === 'published' ? t('Evento pubblicato.') : t('Evento salvato.'));
       if (modo === 'modifica') indietro('oggi'); else sostituisci(`calendario/${giorno}`);
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }
@@ -286,6 +306,23 @@
         <textarea rows="3" bind:value={descrizione} maxlength="4000" placeholder={t('Argomenti, pagine, cosa portare…')}></textarea>
       </label>
 
+      {#if programmabile}
+        <fieldset>
+          <legend class="dato">{t('Pubblicazione')}</legend>
+          <div role="radiogroup" aria-label={t('Pubblicazione')} class="segmenti durata">
+            <button type="button" role="radio" aria-checked={esce === 'subito'} onclick={() => (esce = 'subito')}>{t('Subito')}</button>
+            <button type="button" role="radio" aria-checked={esce === 'poi'} onclick={() => (esce = 'poi')}>{t('Programmata')}</button>
+          </div>
+          {#if esce === 'poi'}
+            <div class="quando date">
+              <CampoData etichetta={t('Il giorno')} tipo="date" bind:valore={giornoUscita} testo={giornoUscita ? dataBreve(daChiave(giornoUscita)) : t('Scegli')} />
+              <CampoData etichetta={t('Alle')} tipo="time" bind:valore={oraUscita} testo={oraUscita || '—'} mono />
+            </div>
+            {#if tardi}<p class="spiegazione" role="status"><Icona nome="info" size={16} /><span>{t('Uscirà quando l’evento è già iniziato.')}</span></p>{/if}
+          {/if}
+        </fieldset>
+      {/if}
+
       {#if proposta}
         <label class="campo"><span class="dato">{t('Nota per chi approva')} <span class="facoltativo">{t('· facoltativa')}</span></span><input bind:value={nota} maxlength="300" placeholder={t('Perché questa modifica?')} /></label>
       {/if}
@@ -293,8 +330,12 @@
       <footer>
         <div>
           {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
-          <p class="spiegazione"><Icona nome="info" size={16} /><span>{app.online ? testi.nota : t('Sei offline: per salvare serve la connessione.')}</span></p>
-          <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{occupato ? t('Salvo…') : testi.cta}</button>
+          <p class="spiegazione"><Icona nome="info" size={16} /><span>{app.online ? testi.nota
+            : rimandabile ? t('Il server non risponde: l’evento resta su questo dispositivo e parte da solo appena torna.')
+            : t('Sei offline: per salvare serve la connessione.')}</span></p>
+          <button class="pulsante pieno grande" disabled={occupato || (!app.online && !rimandabile)} aria-busy={occupato}>
+            {occupato ? t('Salvo…') : !app.online && rimandabile ? t('Salva e invia dopo') : testi.cta}
+          </button>
         </div>
       </footer>
     </form>

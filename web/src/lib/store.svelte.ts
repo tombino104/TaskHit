@@ -1,6 +1,7 @@
 // Stato dell'app e azioni che parlano col server.
 //
 // Offline: l'ultima risposta del server è tenuta nel dispositivo, con gli eventi privati ancora cifrati.
+// Gli eventi creati senza server aspettano in coda (coda.ts) e partono quando torna a rispondere.
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
@@ -12,6 +13,7 @@ import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notif
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
 import { questoDispositivo } from './dispositivi';
+import { accoda, codaDi, riprovabile, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
 import { rotta } from './router.svelte';
 
 const COPIA = 'th-copia';
@@ -28,7 +30,7 @@ export const app = $state({
   temi: [] as Theme[],
   preferenze: getPrefs(),
   filtri: { ...SENZA_FILTRI } as Filtri,
-  /** Il server risponde: senza, si guarda la copia salvata e non si modifica nulla. */
+  /** Il server risponde: senza, si guarda la copia salvata e si possono solo creare eventi nuovi. */
   online: navigator.onLine,
   /** Il dispositivo ha una rete: distingue «sei offline» da «il server non risponde». */
   rete: navigator.onLine,
@@ -159,7 +161,25 @@ async function componi(): Promise<void> {
       id: g.id, privato: g.visibility === 'private', rev: g.rev, owner_id: g.owner_id,
       group_id: g.data?.group_id ?? null, subject_id: g.data?.subject_id ?? null,
       created_at: g.created_at, updated_at: g.updated_at, created_by: g.created_by, updated_by: g.updated_by,
-      approved_by: g.approved_by, proposed: g.proposed,
+      approved_by: g.approved_by, proposed: g.proposed, publish_at: g.publish_at ?? null,
+    });
+  }
+  const utente = app.utente;
+  const arrivati = new Set(grezzi.map((g) => g.id));
+  for (const v of utente ? codaDi(utente.id).filter((v) => !arrivati.has(v.id)) : []) {
+    let campi: Campi | null = v.privato ? null : v.dati;
+    if (v.privato && dek) {
+      try { campi = await C.decryptJson<Campi>(dek, v.payload, `event:${v.id}`); } catch { /* blob illeggibile */ }
+    }
+    if (!campi) { bloccati++; continue; }
+    const io = { id: utente!.id, name: utente!.display_name, role: utente!.role };
+    pronti.push({
+      title: campi.title, description: campi.description, tag_id: campi.tag_id, label_id: campi.label_id,
+      sub_kind: campi.sub_kind, starts_at: campi.starts_at, ends_at: campi.ends_at, alerts: campi.alerts,
+      id: v.id, privato: v.privato, rev: 0, owner_id: io.id,
+      group_id: v.privato ? null : v.dati.group_id, subject_id: v.privato ? null : v.dati.subject_id,
+      created_at: v.creato, updated_at: v.creato, created_by: io, updated_by: io, approved_by: null, proposed: false,
+      publish_at: v.privato ? null : (v.publish_at ?? null), attesa: { errore: v.errore ?? null },
     });
   }
   if (inizio !== epoca) return;
@@ -185,6 +205,8 @@ export async function sincronizza(): Promise<void> {
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
     await componi();
+    // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
+    if (await inviaAttesa(utente.id)) return await sincronizza();
     void allineaNotifiche(utente.id, utente.role);
     void descriviQuesto(utente.id);
     if (scelteAllora === scelteFatte) allineaScelte(utente.settings ?? {});
@@ -313,11 +335,13 @@ async function dimentica(): Promise<void> {
 }
 
 export async function esci(): Promise<void> {
+  const chi = app.utente?.id;
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
   await esciDalleNotifiche();
   await dimentica();
   // Solo uscendo apposta: la lingua scelta nella pagina di accesso deve arrivare al server.
   scordaAttesa();
+  if (chi) svuotaCoda(chi);
 }
 
 // --- Password ---
@@ -394,36 +418,114 @@ export async function disconnetti(password: string, id?: string): Promise<void> 
 }
 
 // --- Scritture sugli eventi ---
-export async function salvaEvento(
-  esistente: Evento | null,
-  campi: Campi,
-  destinazione: { privato: true } | { privato: false; group_id: string; subject_id: string | null; nota?: string },
-) {
+export type Destinazione =
+  | { privato: true }
+  /** `publish_at`: l'ora in cui pubblicarlo; 0 pubblica subito uno programmato; assente lascia com'è. */
+  | { privato: false; group_id: string; subject_id: string | null; nota?: string; publish_at?: number };
+
+const nuovoId = () => [...C.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function cifra(id: string, campi: Campi): Promise<string> {
+  if (!dek) throw new Error(t('Sblocca gli eventi privati con la tua password.'));
+  return C.encryptJson(dek, campi, `event:${id}`);
+}
+
+/** Manda al server un evento creato qui. Ripeterlo non crea doppioni. */
+async function spedisci(v: InCoda) {
+  if (!v.privato) return api.creaPubblico(v.id, v.dati, v.nota, v.publish_at);
+  const esito = await api.creaPrivato(v.id, v.payload);
+  // Il server non può leggere l'evento: le ore degli avvisi gliele dice il dispositivo.
+  if (v.promemoria.length) await api.promemoria(v.id, v.promemoria).catch((e) => { if (riprovabile(e)) throw e; });
+  return esito;
+}
+
+let inInvio = false;
+/** Svuota la coda dell'utente e restituisce quanti eventi sono arrivati. */
+async function inviaAttesa(utente: string): Promise<number> {
+  if (inInvio || !codaDi(utente).some((v) => v.errore === undefined)) return 0;
+  inInvio = true;
+  const inizio = epoca;
+  try {
+    const n = await spedisciCoda(utente, spedisci, messaggio, () => inizio === epoca);
+    await componi();
+    if (n && inizio === epoca) avvisa(n === 1 ? t('L’evento in attesa è stato inviato.') : t('{n} eventi in attesa sono stati inviati.', { n }));
+    return n;
+  } finally { inInvio = false; }
+}
+
+/** Un evento nuovo, o ancora in attesa: parte subito se il server risponde, altrimenti resta sul dispositivo. */
+async function crea(id: string, campi: Campi, destinazione: Destinazione) {
+  const utente = app.utente!.id;
+  const comune = { id, utente, creato: Math.floor(Date.now() / 1000) };
+  const voce: InCoda = destinazione.privato
+    ? { ...comune, privato: true, payload: await cifra(id, campi), promemoria: orariAvvisi(campi.starts_at, campi.alerts) }
+    : {
+        ...comune, privato: false, nota: destinazione.nota, publish_at: destinazione.publish_at || undefined,
+        dati: { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id },
+      };
+  if (app.online) {
+    try {
+      const esito = await spedisci(voce);
+      togliDallaCoda(id);
+      await sincronizza();
+      return esito.status;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 0)) throw e;
+    }
+  }
+  if (!accoda(voce)) throw new Error(t('Il dispositivo non riesce a salvare l’evento: libera un po’ di spazio.'));
+  await componi();
+  return 'queued' as const;
+}
+
+export async function salvaEvento(esistente: Evento | null, campi: Campi, destinazione: Destinazione) {
+  if (!esistente) return crea(nuovoId(), campi, destinazione);
+  if (esistente.attesa) {
+    if (!codaDi(app.utente!.id).some((v) => v.id === esistente.id)) throw new Error(t('Nel frattempo l’evento è stato inviato: riaprilo per modificarlo.'));
+    return crea(esistente.id, campi, destinazione);
+  }
   let esito;
   if (destinazione.privato) {
-    if (!dek) throw new Error(t('Sblocca gli eventi privati con la tua password.'));
-    const id = esistente?.id ?? [...C.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const payload = await C.encryptJson(dek, campi, `event:${id}`);
-    esito = esistente ? await api.modifica(id, { rev: esistente.rev, payload }) : await api.creaPrivato(id, payload);
-    // Il server non può leggere l'evento: le ore degli avvisi gliele dice il dispositivo.
-    if (campi.alerts.length || esistente?.alerts.length) {
+    const id = esistente.id;
+    esito = await api.modifica(id, { rev: esistente.rev, payload: await cifra(id, campi) });
+    if (campi.alerts.length || esistente.alerts.length) {
       await api.promemoria(id, orariAvvisi(campi.starts_at, campi.alerts)).catch(() => { /* l'evento è salvato comunque */ });
     }
   } else {
     const data: DatiPubblici = { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id };
-    esito = esistente
-      ? await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota })
-      : await api.creaPubblico(data, destinazione.nota);
+    esito = await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota, publish_at: destinazione.publish_at });
   }
   await sincronizza();
   return esito.status;
 }
 
 export async function eliminaEvento(e: Evento, nota?: string) {
+  // Mai arrivato al server: sparisce solo da qui.
+  if (e.attesa) { togliDallaCoda(e.id); await componi(); return 'saved' as const; }
   const esito = await api.elimina(e.id, e.rev, nota);
   await sincronizza();
   return esito.status;
 }
+
+/** Pubblica subito un evento programmato. */
+export async function pubblicaOra(e: Evento): Promise<void> {
+  const data: DatiPubblici = {
+    title: e.title, description: e.description, tag_id: e.tag_id, label_id: e.label_id, sub_kind: e.sub_kind,
+    starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts), group_id: e.group_id!, subject_id: e.subject_id,
+  };
+  await api.modifica(e.id, { rev: e.rev, data, publish_at: 0 });
+  await sincronizza();
+}
+
+/** Ritenta l'invio di un evento che il server aveva rifiutato. */
+export async function ritentaInvio(e: Evento): Promise<void> {
+  segnaErrore(e.id, undefined);
+  await componi();
+  await sincronizza();
+}
+
+/** Quanti eventi creati qui aspettano ancora di partire. */
+export const nonInviati = (): number => (app.utente ? codaDi(app.utente.id).length : 0);
 
 // --- Backup ---
 /** Ripristina un backup. Serve la password; dopo, tutti i dispositivi devono accedere di nuovo. */
