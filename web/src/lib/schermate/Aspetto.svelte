@@ -56,8 +56,10 @@
         </button>
       {/each}
     </div>
-    <button type="button" class="pulsante tratteggiato" disabled><Icona nome="carica" size={18} />{t('Carica un tema (.json)')}</button>
-    <p class="nota">{t('Un tema è un solo file con font e colori, chiari e scuri. Il caricamento da qui è in arrivo: per ora l\'admin copia il file nella cartella dei temi del server, e chiunque può sceglierlo.')}</p>
+    {#if app.utente?.role === 'admin'}
+      <button type="button" class="pulsante tratteggiato" disabled><Icona nome="carica" size={18} />{t('Carica un tema (.json)')}</button>
+      <p class="nota">{t('Un tema è un solo file con font e colori, chiari e scuri. Il caricamento da qui è in arrivo: per ora l\'admin copia il file nella cartella dei temi del server, e chiunque può sceglierlo.')}</p>
+    {/if}
   </section>
 
   {#if app.utente?.role !== 'admin'}

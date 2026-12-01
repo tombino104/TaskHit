@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // I compagni di classe, con foto e ruolo. I rappresentanti da qui moderano alunni e nerd.
+  // I compagni di classe, con foto e ruolo. I rappresentanti da qui scelgono i nerd e moderano.
   import Avatar from '../ui/Avatar.svelte';
   import Icona from '../ui/Icona.svelte';
   import Moderazione from '../ui/Moderazione.svelte';
@@ -38,7 +38,7 @@
           <li>
             <Avatar nome={m.name} persona={m.id} size={48} tono={m.role === 'rappresentante' ? 'tenue' : 'neutro'} />
             <span class="voce chi"><span>{m.name}{m.id === app.utente?.id ? t(' (tu)') : ''}</span><span class="tenue">{NOMI_RUOLO[m.role]}{moderabile(m.id)?.renaming ? t(' · deve cambiare nome') : ''}</span></span>
-            {#if moderabile(m.id)}<button type="button" class="collegamento" aria-label={t('Modera {nome}', { nome: m.name })} onclick={() => (scelto = moderabile(m.id)!)}>{t('Modera')}</button>{/if}
+            {#if moderabile(m.id)}<button type="button" class="collegamento" aria-label={t('Gestisci {nome}', { nome: m.name })} onclick={() => (scelto = moderabile(m.id)!)}>{t('Gestisci')}</button>{/if}
           </li>
         {/each}
       </ul>
@@ -55,7 +55,7 @@
           <li>
             <Avatar nome={p.name} persona={p.id} foto={p.photo} size={48} tono="neutro" />
             <span class="voce chi"><span>{p.name}</span><span class="tenue">{statoBlocco(p.block!)}</span></span>
-            {#if p.can_moderate}<button type="button" class="collegamento" aria-label={t('Modera {nome}', { nome: p.name })} onclick={() => (scelto = p)}>{t('Modera')}</button>
+            {#if p.can_moderate}<button type="button" class="collegamento" aria-label={t('Gestisci {nome}', { nome: p.name })} onclick={() => (scelto = p)}>{t('Gestisci')}</button>
             {:else}<span class="nota">{t('Deciso dall’admin')}</span>{/if}
           </li>
         {/each}

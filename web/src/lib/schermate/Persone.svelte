@@ -152,6 +152,8 @@
     {/each}
   </div>
 
+  {#if !admin}<a class="collegamento" href="#/classe">{t('Compagni di classe e ruoli')}</a>{/if}
+
   {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
 
   {#if scheda === 'persone'}

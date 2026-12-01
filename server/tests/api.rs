@@ -236,7 +236,7 @@ async fn themes_are_seeded_validated_and_filtered() {
     let (s, _, list) = send(&app, Method::GET, "/api/themes", None, &[]).await;
     assert_eq!(s, StatusCode::OK);
     let ids: Vec<_> = list["themes"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect();
-    assert_eq!(ids, ["carta", "lavagna", "quaderno"]);
+    assert_eq!(ids, ["carta", "glicine", "lavagna", "quaderno"]);
     for t in list["themes"].as_array().unwrap() {
         assert!(t["chiaro"]["sfondo"].is_string() && t["scuro"]["sfondo"].is_string(), "{t}");
     }
@@ -281,8 +281,13 @@ fn old_default_themes_are_upgraded_without_losing_edits() {
 
     let list = themes::load_dir(&dir);
     let ids: Vec<_> = list.themes.iter().map(|t| t.id.as_str()).collect();
-    // «quaderno» era stato tolto dall'admin: non ricompare.
-    assert_eq!(ids, ["carta", "lavagna"]);
+    // «quaderno» era stato tolto dall'admin: non ricompare. «glicine» è nuovo e arriva.
+    assert_eq!(ids, ["carta", "glicine", "lavagna"]);
+
+    // Cancellato dall'admin, al riavvio resta cancellato.
+    std::fs::remove_file(dir.join("glicine.json")).unwrap();
+    themes::prepare_dir(&dir).unwrap();
+    assert!(!dir.join("glicine.json").exists());
     assert!(list.invalid.is_empty(), "{:?}", list.invalid);
     assert!(!dir.join("notte.json").exists());
     assert_eq!(std::fs::read_to_string(dir.join("lavagna.json.vecchio")).unwrap(), edited);
@@ -762,7 +767,18 @@ async fn representatives_manage_invites_and_groups_of_their_own_class_only() {
     let bruno = list["pending"][0]["id"].as_str().unwrap().to_owned();
     assert_eq!(c.post(&format!("/api/users/{bruno}/accept"), json!({}), &rap).await.0, StatusCode::OK);
     let (s, _, _) = send(&c.app, Method::PATCH, &format!("/api/users/{aid}"), Some(json!({"role":"nerd"})), &[("cookie", &rap)]).await;
-    assert_eq!(s, StatusCode::FORBIDDEN, "i ruoli li cambia l'admin");
+    assert_eq!(s, StatusCode::OK, "il rappresentante nomina i nerd della sua classe");
+    let ruolo = async |id: &str, body: serde_json::Value, who: &str| send(&c.app, Method::PATCH, &format!("/api/users/{id}"), Some(body), &[("cookie", who)]).await.0;
+    assert_eq!(c.get("/api/me", &anna).await.1["role"], "nerd");
+    assert_eq!(ruolo(&aid, json!({"role":"alunno"}), &anna).await, StatusCode::FORBIDDEN, "un nerd non cambia ruoli");
+    assert_eq!(ruolo(&aid, json!({"role":"alunno"}), &rap).await, StatusCode::OK);
+    for body in [json!({"role":"rappresentante"}), json!({"role":"admin"}), json!({}), json!({"disabled":true}), json!({"role":"nerd","group_ids":[]})] {
+        assert_eq!(ruolo(&aid, body.clone(), &rap).await, StatusCode::FORBIDDEN, "{body}");
+    }
+    assert_eq!(ruolo(&rid, json!({"role":"alunno"}), &rap).await, StatusCode::FORBIDDEN, "nemmeno il proprio");
+    let (cid, _) = c.iscrivi("carlo", "alunno", 6).await;
+    ruolo(&cid, json!({"group_ids":[altra]}), &c.admin).await;
+    assert_eq!(ruolo(&cid, json!({"role":"nerd"}), &rap).await, StatusCode::NOT_FOUND, "di un'altra classe");
 
     // Gruppi: solo dentro la propria classe.
     for body in [

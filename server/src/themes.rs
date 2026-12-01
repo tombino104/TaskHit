@@ -10,11 +10,15 @@ pub const COLOR_KEYS: [&str; 8] = ["sfondo", "superficie", "inchiostro", "inchio
 const FONT_KEYS: [&str; 3] = ["titoli", "testo", "dati"];
 const MAX_FILE_BYTES: u64 = 16 * 1024;
 
-const DEFAULTS: [(&str, &str); 3] = [
+const DEFAULTS: [(&str, &str); 4] = [
     ("carta", include_str!("../themes-default/carta.json")),
     ("quaderno", include_str!("../themes-default/quaderno.json")),
     ("lavagna", include_str!("../themes-default/lavagna.json")),
+    ("glicine", include_str!("../themes-default/glicine.json")),
 ];
+
+/// Predefiniti arrivati dopo la prima versione: si aggiungono una volta anche alle installazioni esistenti.
+const ADDED: [&str; 1] = ["glicine"];
 
 /// I predefiniti fino alla 0.6, quando ogni file era o chiaro o scuro: servono solo per aggiornarli.
 const PREVIOUS: [(&str, &str); 4] = [
@@ -131,8 +135,8 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Aggiorna i predefiniti rimasti nel formato precedente, poi copia quelli attuali
-/// se la cartella non contiene ancora nessun .json.
+/// Aggiorna i predefiniti rimasti nel formato precedente, copia quelli attuali
+/// se la cartella non contiene ancora nessun .json e aggiunge quelli nuovi.
 pub fn prepare_dir(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     upgrade_defaults(dir)?;
@@ -141,6 +145,23 @@ pub fn prepare_dir(dir: &Path) -> std::io::Result<()> {
         for (id, body) in DEFAULTS {
             fs::write(dir.join(format!("{id}.json")), body)?;
         }
+    }
+    add_new_defaults(dir)?;
+    Ok(())
+}
+
+/// Un segnaposto ricorda i temi gia' aggiunti: quello che l'admin cancella non ricompare.
+fn add_new_defaults(dir: &Path) -> std::io::Result<()> {
+    for (id, body) in DEFAULTS.iter().filter(|(id, _)| ADDED.contains(id)) {
+        let marker = dir.join(format!(".aggiunto-{id}"));
+        if marker.exists() {
+            continue;
+        }
+        let path = dir.join(format!("{id}.json"));
+        if !path.exists() {
+            fs::write(&path, body)?;
+        }
+        fs::write(marker, "")?;
     }
     Ok(())
 }

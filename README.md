@@ -30,13 +30,15 @@
 - **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.
+- **Nerd scelti in classe**: il rappresentante passa un compagno da alunno a Nerd e viceversa da **La mia classe**.
+- **Ricarica**: nell’app installata sul telefono si tira la pagina verso il basso; su computer c’è il pulsante accanto al nome, in alto a sinistra.
 - **Moderazione**: sospensione (anche a tempo), espulsione o richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.
 - **Materie, tipi e gruppi** si rinominano e si eliminano. Togliendo una materia o un tipo gli eventi restano; togliendo una classe o un gruppo si cancellano anche i suoi eventi pubblici, dopo conferma.
 - **Eliminazione account**: solo l'admin. Si cancellano i dati personali; gli eventi pubblicati per la classe rimangono.
 - **Classi, gruppi e inviti** con conferma dell'amministratore o di un rappresentante.
 - **Gruppi di lavoro** temporanei (al massimo 90 giorni), composti dai rappresentanti trascinando i nomi: ognuno ha un capogruppo e i suoi eventi li vedono solo i membri.
-- **Temi** in un singolo file JSON, chiari e scuri.
+- **Temi** in un singolo file JSON, chiari e scuri: quattro già pronti (Carta, Quaderno, Lavagna, Glicine).
 - **Consultazione offline** e installazione come app (PWA) su telefono e computer. Anche a server spento si possono creare eventi: partono da soli quando torna (su Android e con Chrome o Edge anche ad app chiusa; su iPhone, Safari e Firefox riaprendo l’app).
 - **Pubblicazione programmata**: i rappresentanti preparano un evento della classe e scelgono quando farlo uscire.
 - **Grafico del carico** della settimana.

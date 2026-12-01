@@ -30,6 +30,7 @@
   import BandaOffline from './lib/ui/BandaOffline.svelte';
   import ComponiLavori from './lib/schermate/ComponiLavori.svelte';
   import ServeHttps from './lib/schermate/ServeHttps.svelte';
+  import TiraPerRicaricare from './lib/ui/TiraPerRicaricare.svelte';
 
   /** Ogni quanto si ricontrolla il server mentre l'app è visibile. */
   const INTERVALLO = 60_000;
@@ -152,6 +153,8 @@
     {#if conMenu}<Menu />{/if}
   </div>
 {/if}
+
+<TiraPerRicaricare />
 
 <div class="avviso" role="status" aria-live="polite">{#if app.avviso}<p>{app.avviso}</p>{/if}</div>
 

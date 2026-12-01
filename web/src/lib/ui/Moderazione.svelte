@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Le azioni di moderazione su un account: usata dall'admin (Persone) e dai rappresentanti (La mia classe).
+  // Le azioni su un account: usata dall'admin (Persone) e dai rappresentanti (La mia classe), che qui scelgono anche tra alunno e nerd.
   import Foglio from './Foglio.svelte';
   import { api, type Azione, type Moderato } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
@@ -9,14 +9,18 @@
 
   let { persona, onclose, onfatto }: { persona: Moderato; onclose: () => void; onfatto?: () => unknown } = $props();
 
-  let azione = $state<Azione | ''>('');
+  let azione = $state<Azione | 'ruolo' | ''>('');
   let motivi = $state<string[]>([]);
   let testo = $state('');
   let giorni = $state<number | null>(7);
   let errore = $state('');
   let occupato = $state(false);
 
-  const AZIONI = $derived<[Azione, string][]>([
+  /** L'altro ruolo tra alunno e nerd; l'admin cambia i ruoli dalla scheda della persona. */
+  const altroRuolo = $derived(app.utente?.role !== 'rappresentante' || persona.block ? null
+    : persona.role === 'alunno' ? 'nerd' as const : persona.role === 'nerd' ? 'alunno' as const : null);
+  const AZIONI = $derived<[Azione | 'ruolo', string][]>([
+    ...(altroRuolo ? [['ruolo', altroRuolo === 'nerd' ? t('Rendi Nerd') : t('Rendi Alunno')] as ['ruolo', string]] : []),
     ...(persona.block ? [['riattiva', t('Riattiva l’account')] as [Azione, string]] : []),
     ...(persona.block?.kind === 'espulso' ? [] : [
       ['sospendi', t('Sospendi')] as [Azione, string],
@@ -26,20 +30,22 @@
     ]),
   ]);
   const conMotivo = $derived(azione === 'sospendi' || azione === 'espelli' || azione === 'nome');
-  const SPIEGA: Record<Azione, string> = {
+  const SPIEGA: Record<Azione | 'ruolo', string> = $derived({
+    ruolo: altroRuolo === 'nerd' ? t('Potrà proporre modifiche agli eventi della classe: le approvano i rappresentanti.') : t('Non potrà più proporre modifiche agli eventi della classe.'),
     sospendi: t('Esce subito e non può entrare. Al prossimo accesso legge il motivo.'),
     espelli: t('Esce dalla classe e l’account resta bloccato, con il motivo.'),
     nome: t('Potrà solo leggere finché non sceglie un nome diverso.'),
     foto: t('La foto viene cancellata. Potrà caricarne un’altra.'),
     riattiva: t('Potrà di nuovo entrare. Se era espulso, l’admin deve rimetterlo in classe.'),
-  };
+  });
 
   async function conferma() {
     if (!azione) return;
     if (conMotivo && !motivi.length && !testo.trim()) { errore = t('Scrivi il motivo oppure scegline uno.'); return; }
     errore = ''; occupato = true;
     try {
-      await api.sanziona(persona.id, {
+      if (azione === 'ruolo') await api.salvaPersona(persona.id, { role: altroRuolo! });
+      else await api.sanziona(persona.id, {
         action: azione,
         ...(conMotivo ? { tags: $state.snapshot(motivi), reason: testo.trim() || undefined } : {}),
         ...(azione === 'sospendi' && giorni ? { days: giorni } : {}),

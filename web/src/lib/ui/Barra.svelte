@@ -2,6 +2,8 @@
   import { t } from '../i18n';
   // Colonna laterale su schermi larghi: sezioni, materie visibili e utente.
   import Avatar from './Avatar.svelte';
+  import Icona from './Icona.svelte';
+  import { ricaricaApp } from '../ricarica';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
   import { NOMI_RUOLO, spuntaMateria } from '../events';
@@ -35,11 +37,15 @@
 </script>
 
 <aside>
-  <a href={admin ? '#/persone' : '#/oggi'} class="marchio">TaskHit</a>
+  <div class="testa">
+    <a href={admin ? '#/persone' : '#/oggi'} class="marchio">TaskHit</a>
+    <button type="button" class="tondo" aria-label={t('Ricarica l’app')} title={t('Ricarica l’app')} onclick={ricaricaApp}><Icona nome="aggiorna" size={20} /></button>
+  </div>
 
   <nav aria-label={t('Sezioni')}>
     {#each sezioni as s (s.id)}
-      <a href="#/{s.id}" class:stacca={s.stacca} aria-current={qui(s) ? 'page' : undefined}>
+      {#if s.stacca}<span class="divisore" aria-hidden="true"></span>{/if}
+      <a href="#/{s.id}" aria-current={qui(s) ? 'page' : undefined}>
         {s.nome}
         {#if s.pallino}<span class="pallino"><span class="nascosto">{t('Da vedere:')} </span>{s.pallino}</span>{/if}
       </a>
@@ -74,12 +80,16 @@
   @media (min-width: 900px) {
     aside { display: flex; flex-direction: column; gap: 28px; width: 270px; flex: none; height: 100dvh; position: sticky; top: 0; overflow-y: auto; padding: 28px 24px; border-right: 1px solid var(--filetto); }
   }
+  .testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .testa .tondo { margin-right: -10px; color: var(--attenuato); }
+  .testa .tondo:hover { color: var(--inchiostro); }
   .marchio { font-size: 34px; }
   nav { display: flex; flex-direction: column; }
   nav a { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--inchiostro-2); border-bottom: 1px solid var(--filetto); }
   nav a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; border-bottom-color: var(--inchiostro); }
-  /* Una riga più marcata separa le impostazioni dalle pagine di tutti i giorni. */
-  nav a.stacca { margin-top: 14px; border-top: 1px solid var(--inchiostro); padding-top: 6px; min-height: 46px; }
+  /* Una sola riga spessa separa le impostazioni dalle pagine di tutti i giorni. */
+  nav a:has(+ .divisore) { border-bottom: 0; }
+  .divisore { height: 4px; margin: 16px 0 8px; background: var(--inchiostro); }
   legend { padding: 0 0 8px; }
   label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
   label input { width: 16px; height: 16px; }

@@ -1,0 +1,24 @@
+{
+  "nome": "Glicine",
+  "chiaro": {
+    "sfondo": "#F5F1F8",
+    "superficie": "#FDFBFF",
+    "inchiostro": "#241830",
+    "inchiostro2": "#4A3C59",
+    "attenuato": "#6A5C7A",
+    "filetto": "#DDD3E5",
+    "accento": "#7A2E9E",
+    "suAccento": "#FFFFFF"
+  },
+  "scuro": {
+    "sfondo": "#17101E",
+    "superficie": "#221A2B",
+    "inchiostro": "#EFE8F5",
+    "inchiostro2": "#C3B6CF",
+    "attenuato": "#9D8FAB",
+    "filetto": "#372B44",
+    "accento": "#D49CF2",
+    "suAccento": "#17101E"
+  },
+  "font": { "titoli": "Instrument Serif", "testo": "Geist", "dati": "Geist Mono" }
+}

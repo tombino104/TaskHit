@@ -79,6 +79,19 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
     Ok(Json(res))
 }
 
+const ONLY_STUDENTS: &str = "puoi scegliere solo tra alunno e nerd, per le persone della tua classe";
+
+fn share_a_class(c: &Connection, a: &str, b: &str) -> Result<bool, ApiError> {
+    Ok(c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM groups g
+            JOIN group_members x ON x.group_id = g.id AND x.user_id = ?1
+            JOIN group_members y ON y.group_id = g.id AND y.user_id = ?2
+          WHERE g.kind = 'classe')",
+        params![a, b],
+        |r| r.get(0),
+    )?)
+}
+
 #[derive(Deserialize)]
 struct UpdateReq {
     role: Option<String>,
@@ -87,7 +100,14 @@ struct UpdateReq {
 }
 
 async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<UpdateReq>) -> Result<Json<Value>, ApiError> {
-    common::require_admin(&user)?;
+    // Il rappresentante puo' solo scambiare alunno e nerd; tutto il resto e' dell'admin.
+    let representative = user.role != "admin";
+    if representative {
+        common::require_representative(&user)?;
+        if req.disabled.is_some() || req.group_ids.is_some() || !matches!(req.role.as_deref(), Some("alunno" | "nerd")) {
+            return Err(ApiError::Forbidden(ONLY_STUDENTS));
+        }
+    }
     if req.role.as_deref().is_some_and(|r| !ROLES.contains(&r)) {
         return Err(ApiError::BadRequest("ruolo non valido"));
     }
@@ -100,6 +120,15 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
             let tx = c.transaction()?;
             if !common::exists(&tx, "SELECT 1 FROM users WHERE id = ?1 AND pending = 0 AND removed_at IS NULL", &id)? {
                 return Err(ApiError::NotFound);
+            }
+            if representative {
+                // Chi sta in un'altra classe risulta inesistente.
+                if !share_a_class(&tx, &user.id, &id)? {
+                    return Err(ApiError::NotFound);
+                }
+                if !common::exists(&tx, "SELECT 1 FROM users WHERE id = ?1 AND role IN ('alunno', 'nerd')", &id)? {
+                    return Err(ApiError::Forbidden(ONLY_STUDENTS));
+                }
             }
             if let Some(role) = &req.role {
                 tx.execute("UPDATE users SET role = ?2, updated_at = ?3 WHERE id = ?1", params![id, role, now()])?;
