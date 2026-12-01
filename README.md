@@ -32,7 +32,7 @@
 - **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.
 - **Nerd scelti in classe**: il rappresentante passa un compagno da alunno a Nerd e viceversa da **La mia classe**.
 - **Ricarica**: nell’app installata sul telefono si tira la pagina verso il basso; su computer c’è il pulsante accanto al nome, in alto a sinistra.
-- **Menù comprimibile**: su schermo largo il menù a sinistra si può stringere alle sole icone, con il pulsante accanto a quello di ricarica. La scelta resta su quel dispositivo.
+- **Menù comprimibile**: su schermo largo il menù a sinistra si può stringere alle sole icone, con il pulsante accanto a quello di ricarica. In cima c’è il logo, in fondo il profilo e in mezzo, centrate, le voci; anche l’elenco delle materie si può chiudere. Le scelte restano su quel dispositivo.
 - **Da un evento all’altro**: nella pagina di un evento si passa al precedente o al successivo con il dito o il trackpad; su schermo largo anche con le frecce ai lati o da tastiera.
 - **Moderazione**: sospensione (anche a tempo), espulsione o richiesta di cambiare nome, con motivo.
 - **Password**: si cambia dal profilo. Chi la dimentica usa la chiave di recupero e tiene tutto; chi ha perso anche quella chiede un codice all'admin, e i suoi dati privati si cancellano.

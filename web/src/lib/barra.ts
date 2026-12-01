@@ -1,10 +1,14 @@
-// Menù laterale compresso o no: è una comodità di questo dispositivo.
-const CHIAVE = 'taskhit.barra-compressa';
-
-export function barraCompressa(): boolean {
-  try { return localStorage.getItem(CHIAVE) === 'si'; } catch { return false; }
+// Menù laterale compresso o no, ed elenco delle materie aperto o chiuso: comodità di questo dispositivo.
+function ricorda(chiave: string) {
+  return {
+    leggi(): boolean {
+      try { return localStorage.getItem(chiave) === 'si'; } catch { return false; }
+    },
+    scrivi(si: boolean): void {
+      try { if (si) localStorage.setItem(chiave, 'si'); else localStorage.removeItem(chiave); } catch { /* storage non disponibile */ }
+    },
+  };
 }
 
-export function ricordaBarra(compressa: boolean): void {
-  try { if (compressa) localStorage.setItem(CHIAVE, 'si'); else localStorage.removeItem(CHIAVE); } catch { /* storage non disponibile */ }
-}
+export const barraCompressa = ricorda('taskhit.barra-compressa');
+export const materieChiuse = ricorda('taskhit.materie-chiuse');

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Colonna laterale su schermi larghi: sezioni, materie visibili e utente. Si può comprimere alle sole icone.
+  // Colonna laterale su schermi larghi: logo in cima, utente in fondo, sezioni e materie visibili al centro.
+  // Si può comprimere alle sole icone, e l'elenco delle materie si può chiudere.
   import Avatar from './Avatar.svelte';
   import Icona, { type NomeIcona } from './Icona.svelte';
-  import { barraCompressa, ricordaBarra } from '../barra';
+  import { barraCompressa, materieChiuse } from '../barra';
   import { ricaricaApp } from '../ricarica';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
@@ -35,51 +36,70 @@
   const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);
   const commutaMateria = (id: string) => (app.filtri.materie = spuntaMateria(app.filtri.materie, id, tutte));
   const gruppo = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
-  const conMaterie = $derived((rotta.nome === 'calendario' || rotta.nome === 'oggi') && !!app.meta);
+  /** In tutte le pagine, così le voci centrate non si spostano passando dall'una all'altra. */
+  const conMaterie = $derived(!admin && !!app.meta);
+  const quanteVisibili = $derived(tutte.filter(visibile).length);
 
-  let compressa = $state(barraCompressa());
+  let compressa = $state(barraCompressa.leggi());
   function commuta() {
     compressa = !compressa;
-    ricordaBarra(compressa);
+    barraCompressa.scrivi(compressa);
+  }
+  let chiuse = $state(materieChiuse.leggi());
+  function commutaElenco() {
+    chiuse = !chiuse;
+    materieChiuse.scrivi(chiuse);
   }
 </script>
 
 <aside class:compressa>
   <div class="testa">
-    {#if !compressa}<a href={admin ? '#/persone' : '#/oggi'} class="marchio">TaskHit</a>{/if}
+    <a href={admin ? '#/persone' : '#/oggi'} class="casa" aria-label="TaskHit" title={compressa ? 'TaskHit' : undefined}>
+      <span class="logo" aria-hidden="true">Th<i></i></span>
+      {#if !compressa}<span class="marchio">TaskHit</span>{/if}
+    </a>
     <div class="comandi">
       <button type="button" class="tondo ricarica" aria-label={t('Ricarica l’app')} title={t('Ricarica l’app')} onclick={ricaricaApp}><Icona nome="aggiorna" size={20} /></button>
       <button type="button" class="tondo comprimi" aria-label={compressa ? t('Espandi il menù') : t('Comprimi il menù')} title={compressa ? t('Espandi il menù') : t('Comprimi il menù')} onclick={commuta}><Icona nome={compressa ? 'espandi' : 'comprimi'} size={20} /></button>
     </div>
   </div>
 
-  <nav aria-label={t('Sezioni')}>
-    {#each sezioni as s (s.id)}
-      {#if s.stacca}<span class="divisore" aria-hidden="true"></span>{/if}
-      <a href="#/{s.id}" aria-current={qui(s) ? 'page' : undefined} title={compressa ? s.nome : undefined}>
-        <Icona nome={s.icona} size={20} spessore={qui(s) ? 1.8 : 1.5} />
-        <span class="etichetta" class:nascosto={compressa}>{s.nome}</span>
-        {#if s.pallino}<span class="pallino"><span class="nascosto">{t('Da vedere:')} </span>{s.pallino}</span>{/if}
-      </a>
-    {/each}
-  </nav>
-
-  {#if conMaterie && compressa && app.filtri.materie.length}
-    <!-- Con il menù stretto le materie non si vedono: si ricorda che alcune sono nascoste. -->
-    <button type="button" class="tondo filtrate" aria-label={t('Alcune materie sono nascoste: espandi il menù')} title={t('Alcune materie sono nascoste: espandi il menù')} onclick={commuta}><Icona nome="filtro" size={20} /></button>
-  {/if}
-
-  {#if conMaterie && !compressa && app.meta}
-    <fieldset>
-      <legend class="dato">{t('Materie')}</legend>
-      {#each app.meta.tags as t (t.id)}
-        <label>
-          <input type="checkbox" checked={visibile(t.id)} onchange={() => commutaMateria(t.id)} />
-          <i class="quadratino grande" style:background={t.color}></i>{t.name}
-        </label>
+  <div class="centro">
+    <nav aria-label={t('Sezioni')}>
+      {#each sezioni as s (s.id)}
+        {#if s.stacca}<span class="divisore" aria-hidden="true"></span>{/if}
+        <a href="#/{s.id}" aria-current={qui(s) ? 'page' : undefined} title={compressa ? s.nome : undefined}>
+          <Icona nome={s.icona} size={20} spessore={qui(s) ? 1.8 : 1.5} />
+          <span class="etichetta" class:nascosto={compressa}>{s.nome}</span>
+          {#if s.pallino}<span class="pallino"><span class="nascosto">{t('Da vedere:')} </span>{s.pallino}</span>{/if}
+        </a>
       {/each}
-    </fieldset>
-  {/if}
+    </nav>
+
+    {#if conMaterie && compressa && app.filtri.materie.length}
+      <!-- Con il menù stretto le materie non si vedono: si ricorda che alcune sono nascoste. -->
+      <button type="button" class="tondo filtrate" aria-label={t('Alcune materie sono nascoste: espandi il menù')} title={t('Alcune materie sono nascoste: espandi il menù')} onclick={commuta}><Icona nome="filtro" size={20} /></button>
+    {/if}
+
+    {#if conMaterie && !compressa && app.meta}
+      <div class="materie">
+        <button type="button" class="intesta dato" aria-expanded={!chiuse} aria-controls="elenco-materie" onclick={commutaElenco}>
+          <span>{t('Materie')}</span>
+          {#if app.filtri.materie.length}<span class="quante">{quanteVisibili}/{tutte.length}</span>{/if}
+          <span class="verso" aria-hidden="true"><Icona nome="giu" size={16} /></span>
+        </button>
+        <fieldset id="elenco-materie" hidden={chiuse}>
+          <legend class="nascosto">{t('Materie')}</legend>
+          {#each app.meta.tags as t (t.id)}
+            <label>
+              <input type="checkbox" checked={visibile(t.id)} onchange={() => commutaMateria(t.id)} />
+              <i class="quadratino grande" style:background={t.color}></i>{t.name}
+            </label>
+          {/each}
+        </fieldset>
+      </div>
+    {/if}
+  </div>
 
   {#if app.utente}
     <a href="#/profilo" class="utente" aria-label="{t('Profilo')}: {app.utente.display_name}" title={compressa ? app.utente.display_name : undefined} aria-current={nelProfilo ? 'page' : undefined}>
@@ -96,14 +116,21 @@
 
 <style>
   aside { display: none; }
+  /* Tre righe: le due esterne sono uguali, così ciò che sta in mezzo è centrato in altezza. */
   @media (min-width: 900px) {
-    aside { display: flex; flex-direction: column; gap: 28px; width: var(--barra); flex: none; height: 100dvh; position: sticky; top: 0; overflow-y: auto; padding: 28px 24px; border-right: 1px solid var(--filetto); }
+    aside { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; gap: 28px; width: var(--barra); flex: none; height: 100dvh; position: sticky; top: 0; overflow-y: auto; padding: 28px 24px; border-right: 1px solid var(--filetto); }
   }
-  .testa { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .comandi { display: flex; margin-right: -10px; }
+  /* La testa rispecchia il profilo in fondo: un cerchio, un nome e la barretta. */
+  .testa { align-self: start; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--filetto); }
+  .casa { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo { flex: none; display: inline-flex; align-items: baseline; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accento-tenue); color: var(--inchiostro); font: italic 20px/36px var(--font-titoli); }
+  .logo i { width: 4px; height: 4px; margin-left: 1px; border-radius: 50%; background: var(--accento); }
+  .marchio { font-size: 30px; }
+  .comandi { display: flex; margin: -4px -10px -4px 0; }
+  .comandi .tondo { width: 40px; }
   .testa .tondo, .filtrate { color: var(--attenuato); }
   .testa .tondo:hover, .filtrate:hover { color: var(--inchiostro); }
-  .marchio { font-size: 34px; }
+  .centro { display: flex; flex-direction: column; gap: 28px; }
   nav { display: flex; flex-direction: column; }
   nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--inchiostro-2); border-bottom: 1px solid var(--filetto); }
   nav a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; border-bottom-color: var(--inchiostro); }
@@ -111,17 +138,23 @@
   /* Una sola riga spessa separa le impostazioni dalle pagine di tutti i giorni. */
   nav a:has(+ .divisore) { border-bottom: 0; }
   .divisore { height: 4px; margin: 16px 0 8px; background: var(--inchiostro); }
-  legend { padding: 0 0 8px; }
+  .intesta { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; }
+  .intesta:hover { color: var(--inchiostro); }
+  .verso { display: inline-flex; margin-left: auto; }
+  .intesta[aria-expanded='false'] .verso { transform: rotate(-90deg); }
   label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
   label input { width: 16px; height: 16px; }
-  .utente { margin-top: auto; display: flex; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--filetto); }
+  .utente { align-self: end; display: flex; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--filetto); }
   .utente[aria-current='page'] { border-top-color: var(--inchiostro); }
   .utente[aria-current='page'] .nome { font-weight: 600; }
   .nome { font-size: 14px; font-weight: 500; }
   .utente .tenue { font-size: 12px; }
-  /* Compressa: poco più larga delle icone. Il comando per espandere resta in cima, dove stava. */
-  .compressa { padding-left: 14px; padding-right: 14px; align-items: stretch; }
-  .compressa .testa, .compressa .comandi { flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; margin: 0; }
+  /* Compressa: poco più larga delle icone. Logo, barretta e poi il comando per espandere. */
+  .compressa { padding-left: 14px; padding-right: 14px; }
+  .compressa .testa { flex-direction: column; justify-content: flex-start; gap: 8px; padding: 0; border: 0; }
+  .compressa .casa { align-self: stretch; justify-content: center; padding-bottom: 14px; border-bottom: 1px solid var(--filetto); }
+  .compressa .comandi { flex-direction: column; align-items: center; gap: 4px; margin: 0; }
+  .compressa .comandi .tondo { width: 44px; }
   .compressa .comprimi { order: -1; }
   .compressa nav a { position: relative; justify-content: center; min-height: 44px; }
   .compressa nav .pallino { position: absolute; top: 3px; right: -5px; }
