@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { aFascia, filtriAttivi, spuntaMateria, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { accanto, aFascia, filtriAttivi, spuntaMateria, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
@@ -171,6 +171,16 @@ describe('linee del calendario', () => {
       ['stage', 2, 6, 0, true, false],
       ['ponte', 4, 4, 1, true, true],
     ]);
+  });
+  it('trova l’evento subito prima e subito dopo, fra quelli visibili', () => {
+    const tutti = [evento('c', '2026-12-04'), evento('a', '2026-12-01'), evento('b', '2026-12-02', { tag_id: 'ita' }), evento('d', '2026-12-09')];
+    const ids = (r: ReturnType<typeof accanto>) => [r.prima?.id, r.dopo?.id];
+    expect(ids(accanto(tutti, SENZA_FILTRI, 'b'))).toEqual(['a', 'c']);
+    expect(ids(accanto(tutti, SENZA_FILTRI, 'a'))).toEqual([undefined, 'b']);
+    const solo = { ...SENZA_FILTRI, materie: ['mat'] };
+    expect(ids(accanto(tutti, solo, 'c'))).toEqual(['a', 'd']);
+    expect(ids(accanto(tutti, solo, 'b'))).toEqual(['a', 'c']); // quello aperto resta al suo posto
+    expect(ids(accanto(tutti, SENZA_FILTRI, 'nessuno'))).toEqual([undefined, undefined]);
   });
   it('una strisciata vale solo se orizzontale', () => {
     expect([versoStrisciata(-80, 10), versoStrisciata(80, -10), versoStrisciata(30, 0), versoStrisciata(80, 70)]).toEqual([1, -1, 0, 0]);

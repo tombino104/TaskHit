@@ -29,6 +29,11 @@
     tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>',
     computer: '<rect x="5" y="5" width="14" height="10" rx="1"/><path d="M2.5 19h19"/>',
     orologio: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    ingranaggio: '<circle cx="12" cy="12" r="3"/><path d="M10.300 3.500h3.400l.5 2.300 1.600.900 2.200-.700 1.700 2.900-1.700 1.600v1.900l1.700 1.600-1.700 2.900-2.200-.700-1.600.900-.5 2.300h-3.400l-.5-2.300-1.600-.900-2.200.700-1.700-2.900 1.700-1.600v-1.9L4.300 8.900 6 6l2.200.7 1.600-.9z"/>',
+    persone: '<circle cx="9" cy="9" r="3.2"/><path d="M3 19.500c1-3.2 3.300-4.5 6-4.5s5 1.3 6 4.5M15.500 6.200a3 3 0 0 1 0 5.600M17.500 15.400c1.8.6 3 2 3.500 4.1"/>',
+    archivio: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v10.500h14V9M10 13h4"/>',
+    comprimi: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.500v15M16 9.500L13.500 12l2.500 2.500"/>',
+    espandi: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.500v15M13.500 9.500L16 12l-2.500 2.500"/>',
   };
   export type NomeIcona = keyof typeof ICONE;
 </script>

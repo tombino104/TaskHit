@@ -36,6 +36,15 @@ export function filtra(eventi: Evento[], f: Filtri): Evento[] {
     (f.visibilita === 'tutti' || (f.visibilita === 'privati') === e.privato));
 }
 
+/** Gli eventi subito prima e subito dopo quello aperto, in ordine di data, fra quelli che i filtri mostrano. */
+export function accanto(eventi: Evento[], f: Filtri, id: string): { prima?: Evento; dopo?: Evento } {
+  const visibili = new Set(filtra(eventi, f));
+  const fila = eventi.filter((e) => e.id === id || visibili.has(e))
+    .sort((a, b) => a.starts_at - b.starts_at || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const i = fila.findIndex((e) => e.id === id);
+  return i < 0 ? {} : { prima: fila[i - 1], dopo: fila[i + 1] };
+}
+
 /**
  * La spunta di una materia nella colonna laterale: nasconde solo i suoi eventi, quelli senza materia
  * restano. Lista vuota = tutte visibili; togliendo l'ultima materia tornano visibili tutte.

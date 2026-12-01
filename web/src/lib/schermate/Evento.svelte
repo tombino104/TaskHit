@@ -7,9 +7,10 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import { api, type VoceStoria } from '../api';
   import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio } from '../store.svelte';
-  import { indietro, rotta, vai } from '../router.svelte';
+  import { indietro, rotta, scambia, vai } from '../router.svelte';
+  import { scorrimento } from '../scorrimento';
   import {
-    etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, statoEvento, testoAvvisi, testoSu, tipoDi,
+    accanto, etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, statoEvento, testoAvvisi, testoSu, tipoDi,
   } from '../events';
   import { dirittoSu } from '../lavori';
   import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora } from '../dates';
@@ -66,6 +67,24 @@
     finally { occupato = false; }
   }
 
+  // Si passa all'evento prima o dopo con le frecce (schermo largo), la tastiera, il dito o il trackpad.
+  const vicini = $derived(accanto(app.eventi, app.filtri, rotta.arg));
+  let pagina = $state<HTMLElement>();
+  function passa(verso: -1 | 1) {
+    const altro = verso > 0 ? vicini.dopo : vicini.prima;
+    if (!altro || foglio) return;
+    nota = ''; errore = '';
+    scambia(`evento/${altro.id}`);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      pagina?.animate([{ opacity: .25, translate: `${verso * 28}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' });
+    }
+  }
+  function tasto(e: KeyboardEvent) {
+    const verso = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!verso || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest?.('input, textarea, select, dialog')) return;
+    passa(verso);
+  }
+
   async function elimina() {
     if (!evento) return;
     errore = ''; occupato = true;
@@ -78,6 +97,8 @@
   }
 </script>
 
+<svelte:window onkeydown={tasto} />
+
 {#if !evento}
   <div class="schermata">
     <button type="button" class="torna" onclick={() => indietro()}><Icona nome="sinistra" size={20} />{t('Indietro')}</button>
@@ -88,7 +109,7 @@
 {:else}
   <!-- La zona dell'orologio resta del colore dell'evento, anche scorrendo. -->
   <div class="cima" style:background={tinta} aria-hidden="true"></div>
-  <article class="dettaglio">
+  <article class="dettaglio" bind:this={pagina} use:scorrimento={passa}>
     <header style:background={tinta} style:color={testoSu(tinta)}>
       <div class="interno">
         <div class="comandi">
@@ -199,6 +220,13 @@
     </div>
   </article>
 
+  {#if vicini.prima}
+    <button type="button" class="freccia prima" aria-label={t('Evento precedente')} title="{t('Evento precedente')}: {vicini.prima.title}" onclick={() => passa(-1)}><Icona nome="sinistra" size={30} spessore={1.4} /></button>
+  {/if}
+  {#if vicini.dopo}
+    <button type="button" class="freccia dopo" aria-label={t('Evento successivo')} title="{t('Evento successivo')}: {vicini.dopo.title}" onclick={() => passa(1)}><Icona nome="destra" size={30} spessore={1.4} /></button>
+  {/if}
+
   {#if diritto !== 'no'}
     <div role="toolbar" aria-label={t('Azioni evento')} class="strumenti">
       <a href="#/modifica/{evento.id}" class="modifica"><Icona nome="matita" size={18} spessore={1.6} />{diritto === 'proposta' ? t('Proponi modifica') : t('Modifica')}</a>
@@ -241,7 +269,8 @@
 {/if}
 
 <style>
-  .dettaglio { line-height: 1.5; padding-bottom: calc(120px + var(--basso)); }
+  .dettaglio { line-height: 1.5; min-height: 100dvh; padding-bottom: calc(120px + var(--basso)); touch-action: pan-y pinch-zoom; }
+  .freccia { display: none; }
   header { min-height: 318px; display: flex; }
   .cima { position: fixed; z-index: 9; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); }
   @media (min-width: 900px) { .cima { display: none; } }
@@ -288,5 +317,12 @@
   .modifica { padding: 0 18px; gap: 8px; font-size: 14px; font-weight: 500; }
   .strumenti button { width: 52px; }
   .strumenti span { width: 1px; height: 22px; background: rgba(127, 127, 127, .45); }
-  @media (min-width: 900px) { header .interno { padding-top: 28px; } .strumenti { left: calc(50% + 135px); } }
+  @media (min-width: 900px) { header .interno { padding-top: 28px; } .strumenti { left: calc(50% + var(--barra) / 2); } }
+  /* Le frecce stanno a metà dello spazio ai lati del testo; sul telefono (anche coricato) si usa il dito. */
+  @media (min-width: 900px) and (min-height: 500px) {
+    .interno, .corpo { max-width: min(620px, calc(100% - 144px)); }
+    .freccia { --spazio: max(72px, (100vw - var(--barra) - 620px) / 2); position: fixed; z-index: 8; top: 62%; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border: 1.5px solid var(--inchiostro); border-radius: 50%; background: var(--sfondo); color: var(--inchiostro); }
+    .freccia.prima { left: calc(var(--barra) + var(--spazio) / 2 - 28px); }
+    .freccia.dopo { right: calc(var(--spazio) / 2 - 28px); }
+  }
 </style>

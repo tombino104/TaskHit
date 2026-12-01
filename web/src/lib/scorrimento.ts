@@ -1,4 +1,4 @@
-// Scorrere il calendario con il dito o con il trackpad, oltre che con le frecce.
+// Scorrere il calendario, o gli eventi aperti, con il dito o con il trackpad oltre che con le frecce.
 
 /** Il verso di una strisciata: 1 avanti (verso sinistra), -1 indietro, 0 se non è orizzontale. */
 export const versoStrisciata = (dx: number, dy: number): -1 | 0 | 1 =>
