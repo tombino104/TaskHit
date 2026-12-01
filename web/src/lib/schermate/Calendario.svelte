@@ -10,7 +10,7 @@
   import { app } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
-  import { rotta } from '../router.svelte';
+  import { rotta, scambia } from '../router.svelte';
   import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno } from '../events';
   import { scorrimento } from '../scorrimento';
   import {
@@ -19,8 +19,13 @@
   } from '../dates';
   import { stato } from './vistaCalendario.svelte';
 
-  // Un giorno nell'indirizzo (#/calendario/2026-11-26) diventa quello selezionato.
-  $effect(() => { if (chiaveValida(rotta.arg)) stato.giorno = rotta.arg; });
+  // Un giorno nell'indirizzo (#/calendario/2026-11-26) diventa quello selezionato. Vale una volta sola:
+  // poi sparisce dall'indirizzo, così tornando da un evento si resta dove si era arrivati.
+  $effect(() => {
+    if (!chiaveValida(rotta.arg)) return;
+    stato.giorno = rotta.arg;
+    scambia('calendario');
+  });
 
   const vista = $derived(stato.vista ?? (largo.attivo ? 'settimana' : 'mese'));
   const oggi = $derived(chiave(orologio.adesso));
