@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.18.1"
+version: "0.21.1"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.18.1: su Android e sul computer con Chrome o Edge gli eventi creati senza collegamento partono anche se hai chiuso l’app. Su Apple e Firefox partono quando la riapri."
+releaseNotes: "Novità 0.21.1: menù comprimibile con il logo in alto e materie richiudibili, scorrimento tra gli eventi con frecce o dito, ruoli modificabili dal rappresentante, nuovo tema Glicine, minuti di dieci in dieci, tasto per ricaricare l’app. Il calendario resta sul periodo che guardavi quando torni da un evento."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
