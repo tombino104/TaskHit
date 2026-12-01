@@ -28,7 +28,7 @@
   const approva = $derived(gruppo?.work ? t('il capogruppo') : t('un rappresentante'));
   const modificato = $derived(!!evento && evento.rev > 1);
 
-  // Barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
+  // Sul telefono, barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
   $effect(() => { if (evento) return tingiCima(tinta); });
 
   let storia = $state<VoceStoria[]>([]);
@@ -212,6 +212,7 @@
   .dettaglio { line-height: 1.5; padding-bottom: calc(120px + var(--basso)); }
   header { min-height: 318px; display: flex; }
   .cima { position: fixed; z-index: 9; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); }
+  @media (min-width: 900px) { .cima { display: none; } }
   .interno { width: 100%; max-width: 620px; margin: 0 auto; padding: var(--alto) 16px 20px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
   .comandi { display: flex; justify-content: space-between; margin-left: -8px; }
   .cerchio { width: 44px; height: 44px; border: 1px solid currentColor; border-radius: 50%; display: flex; align-items: center; justify-content: center; }

@@ -3,9 +3,10 @@
   import Avatar from '../ui/Avatar.svelte';
   import Icona from '../ui/Icona.svelte';
   import RigaEvento from '../ui/RigaEvento.svelte';
+  import Fasce from '../ui/Fasce.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import { app } from '../store.svelte';
-  import { colore, filtra, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import { aCasa, fasce, filtra, fraseOggi, giorniACasa, perGiorno } from '../events';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, settimana, dataLunga, daChiave } from '../dates';
   import { orologio } from '../orologio.svelte';
@@ -16,6 +17,12 @@
   const giorni = $derived(perGiorno(visibili));
   const diOggi = $derived(giorni.get(oggi) ?? []);
   const casa = $derived(giorniACasa(app.eventi, app.meta));
+  const LINEE = 4;
+  /** Le stesse linee del mese: vacanze e stage si vedono anche quando i filtri li nascondono. */
+  const linee = $derived(fasce(
+    [...visibili, ...app.eventi.filter((e) => aCasa(app.meta, e) && !visibili.includes(e))], settimana(adesso).map(chiave),
+  ));
+  const righe = $derived(Math.min(LINEE, linee.reduce((n, f) => Math.max(n, f.riga + 1), 0)));
   const prossimi = $derived([...giorni.keys()].filter((k) => k > oggi).sort().slice(0, 2));
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const testata = $derived(
@@ -44,6 +51,7 @@
     <p class="frase">{fraseOggi(app.eventi, app.meta, adesso)}</p>
   </section>
 
+  <div class="striscia-settimana" style:--linee={righe}>
   <ul class="settimana" aria-label={t('Settimana')}>
     {#each settimana(adesso) as d, i (i)}
       {@const k = chiave(d)}
@@ -53,11 +61,12 @@
            aria-label="{dataLunga(d)}{del.length ? `, ${del.length === 1 ? t('1 evento') : t('{n} eventi', { n: del.length })}` : ''}">
           <span class="sigla">{giornoBreve(d).toUpperCase()}</span>
           <span class="numero">{d.getDate()}</span>
-          <span class="punti">{#each del.slice(0, 3) as e (e.id)}<i style:background={colore(app.meta, e.tag_id)}></i>{/each}</span>
         </a>
       </li>
     {/each}
   </ul>
+  {#if righe}<div class="linee"><Fasce {linee} massimo={LINEE} /></div>{/if}
+  </div>
 
   <Sblocco />
   <InvitoNotifiche />
@@ -92,11 +101,12 @@
   .data { font-family: var(--font-titoli); font-style: italic; font-size: 38px; line-height: 1; color: var(--inchiostro-2); }
   .frase { margin-top: 8px; color: var(--inchiostro-2); text-wrap: pretty; }
   .settimana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--filetto); border-bottom: 1px solid var(--filetto); padding: 10px 0; margin: 0; }
-  .settimana a { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; }
+  /* Le linee stanno sotto i numeri, dentro le caselle: il tocco passa sotto. */
+  .striscia-settimana { position: relative; }
+  .linee { position: absolute; left: 0; right: 0; top: 64px; pointer-events: none; }
+  .settimana a { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding-bottom: calc(var(--linee) * 5px + 4px); }
   .sigla { font-family: var(--font-dati); font-size: 10px; color: var(--attenuato); }
   .numero { font-size: 17px; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-  .punti { display: flex; gap: 3px; height: 6px; }
-  .punti i { width: 6px; height: 6px; }
   .festivo { color: var(--attenuato); }
   .settimana a.casa { background: color-mix(in srgb, var(--accento) 11%, transparent); }
   .presente .sigla { color: var(--inchiostro); font-weight: 500; }

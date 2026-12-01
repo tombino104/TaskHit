@@ -16,20 +16,25 @@ export const tipoDi = (pref: Preferenze, prefersDark: boolean): Tipo => (pref.mo
 
 let sfondoTema: string | undefined;
 let tintaCima: string | null = null;
+/** Solo sul telefono: sul computer la barra della finestra resta del tema. Uguale al limite di app.css. */
+const telefono = (): MediaQueryList | undefined => globalThis.matchMedia?.('(max-width: 899px)');
 
 /** Il colore che il telefono usa intorno all'app: quello del tema, o quello chiesto dalla pagina. */
 function coloraCima(): void {
-  const colore = tintaCima ?? sfondoTema;
+  const colore = (telefono()?.matches ? tintaCima : null) ?? sfondoTema;
   if (colore) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colore);
 }
 
-/** Tinge la parte alta dello schermo; la funzione restituita rimette il colore del tema. */
+/** Sul telefono tinge la parte alta dello schermo; la funzione restituita rimette il colore del tema. */
 export function tingiCima(colore: string): () => void {
   tintaCima = colore;
   document.documentElement.style.setProperty('--cima', colore);
   document.documentElement.classList.add('cima-tinta');
   coloraCima();
+  const schermo = telefono();
+  schermo?.addEventListener('change', coloraCima);
   return () => {
+    schermo?.removeEventListener('change', coloraCima);
     tintaCima = null;
     document.documentElement.classList.remove('cima-tinta');
     coloraCima();
