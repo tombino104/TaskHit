@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invioAdAppChiusa } from '../coda';
   import { t } from '../i18n';
   import Avatar from '../ui/Avatar.svelte';
   import Foglio from '../ui/Foglio.svelte';
@@ -123,7 +124,9 @@
       {#if evento.attesa}
         <div class="stato" class:rifiutato={evento.attesa.errore !== null} role="status">
           <strong><Icona nome="carica" size={16} />{statoEvento(evento)}</strong>
-          <span>{evento.attesa.errore ?? t('È solo su questo dispositivo: partirà da solo appena il server risponde.')}</span>
+          <span>{evento.attesa.errore ?? (invioAdAppChiusa()
+            ? t('È solo su questo dispositivo: partirà da solo appena il server risponde.')
+            : t('È solo su questo dispositivo: partirà quando riapri l’app e il server risponde.'))}</span>
           {#if evento.attesa.errore !== null}
             <button type="button" class="pulsante" disabled={occupato || !app.online} onclick={() => esegui(() => ritentaInvio(evento!))}>{t('Riprova')}</button>
           {/if}

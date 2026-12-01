@@ -23,7 +23,55 @@ function tutte(): InCoda[] {
 }
 /** Falso se il dispositivo non riesce a salvare. */
 function scrivi(voci: InCoda[]): boolean {
-  try { localStorage.setItem(CHIAVE, JSON.stringify(voci)); return true; } catch { return false; }
+  try { localStorage.setItem(CHIAVE, JSON.stringify(voci)); } catch { return false; }
+  void rispecchiaCoda();
+  return true;
+}
+
+// --- Invio ad app chiusa ---
+// Il service worker (public/sw-coda.js) non vede il localStorage: gli si tiene una copia in cache.
+const CACHE = 'th-coda';
+let copia: Promise<void> = Promise.resolve();
+
+/** Aggiorna la copia per il service worker e, se c'è qualcosa da mandare, gli chiede di pensarci. */
+export function rispecchiaCoda(): Promise<void> {
+  copia = copia.then(async () => {
+    if (!globalThis.caches) return;
+    const voci = tutte();
+    const c = await caches.open(CACHE);
+    await c.put('/th-coda', new Response(JSON.stringify(voci), { headers: { 'content-type': 'application/json' } }));
+    if (voci.some((v) => v.errore === undefined)) prenotaInvio();
+  }).catch(() => { /* senza cache gli eventi partono all'apertura dell'app */ });
+  return copia;
+}
+
+/** Il browser sa mandare gli eventi anche ad app chiusa (Android, Chrome, Edge; non iPhone). */
+export const invioAdAppChiusa = (): boolean => 'SyncManager' in globalThis;
+
+function prenotaInvio(): void {
+  if (!invioAdAppChiusa()) return;
+  // Non si aspetta: senza service worker `ready` non si risolve mai.
+  void globalThis.navigator?.serviceWorker?.ready
+    .then((r) => (r as ServiceWorkerRegistration & { sync: { register(tag: string): Promise<void> } }).sync.register('th-coda'))
+    .catch(() => { /* rifiutato dal browser */ });
+}
+// La richiesta si consuma anche se il server era assente ad app aperta: la si rinnova lasciando l'app.
+globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void rispecchiaCoda(); });
+
+/** Toglie dalla coda quello che il service worker ha già mandato e restituisce quanti erano. */
+export async function raccogliInviati(): Promise<number> {
+  if (!globalThis.caches) return 0;
+  try {
+    await copia;
+    const c = await caches.open(CACHE);
+    const ids: unknown = await (await c.match('/th-inviati'))?.json();
+    if (!Array.isArray(ids)) return 0;
+    await c.delete('/th-inviati');
+    const voci = tutte();
+    const restano = voci.filter((v) => !ids.includes(v.id));
+    if (restano.length < voci.length) scrivi(restano);
+    return voci.length - restano.length;
+  } catch { return 0; }
 }
 
 export const codaDi = (utente: string): InCoda[] => tutte().filter((v) => v.utente === utente);

@@ -13,7 +13,7 @@ import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notif
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
 import { questoDispositivo } from './dispositivi';
-import { accoda, codaDi, riprovabile, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
+import { accoda, codaDi, raccogliInviati, riprovabile, rispecchiaCoda, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
 import { rotta } from './router.svelte';
 
 const COPIA = 'th-copia';
@@ -204,7 +204,9 @@ export async function sincronizza(): Promise<void> {
     app.ultimaSync = Date.now(); app.online = true;
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
+    const spediti = await raccogliInviati();
     await componi();
+    if (spediti && inizio === epoca) avvisaInviati(spediti);
     // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
     if (await inviaAttesa(utente.id)) return await sincronizza();
     void allineaNotifiche(utente.id, utente.role);
@@ -219,6 +221,8 @@ export async function sincronizza(): Promise<void> {
 
 /** Avvio: sessione valida, oppure copia sul dispositivo se il server non c'è. */
 export async function riprendi(): Promise<boolean> {
+  // Anche gli eventi rimasti in attesa da prima di un aggiornamento passano al service worker.
+  void rispecchiaCoda();
   const copia = leggi<Copia>(COPIA);
   // Se si sa già che il server non risponde non si aspetta un'altra volta.
   if (app.online) {
@@ -439,6 +443,9 @@ async function spedisci(v: InCoda) {
   return esito;
 }
 
+const avvisaInviati = (n: number) =>
+  avvisa(n === 1 ? t('L’evento in attesa è stato inviato.') : t('{n} eventi in attesa sono stati inviati.', { n }));
+
 let inInvio = false;
 /** Svuota la coda dell'utente e restituisce quanti eventi sono arrivati. */
 async function inviaAttesa(utente: string): Promise<number> {
@@ -448,7 +455,7 @@ async function inviaAttesa(utente: string): Promise<number> {
   try {
     const n = await spedisciCoda(utente, spedisci, messaggio, () => inizio === epoca);
     await componi();
-    if (n && inizio === epoca) avvisa(n === 1 ? t('L’evento in attesa è stato inviato.') : t('{n} eventi in attesa sono stati inviati.', { n }));
+    if (n && inizio === epoca) avvisaInviati(n);
     return n;
   } finally { inInvio = false; }
 }

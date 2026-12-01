@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invioAdAppChiusa } from '../coda';
   import { t } from '../i18n';
   import { untrack } from 'svelte';
   import Foglio from '../ui/Foglio.svelte';
@@ -133,7 +134,7 @@
         { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi) },
         privato ? { privato: true } : { privato: false, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined, publish_at },
       );
-      avvisa(esito === 'queued' ? t('Salvato sul dispositivo: partirà quando torna il server.') : esito === 'scheduled' ? t('Pubblicazione programmata.')
+      avvisa(esito === 'queued' ? (invioAdAppChiusa() ? t('Salvato sul dispositivo: partirà quando torna il server.') : t('Salvato sul dispositivo: riapri l’app quando torna il server.')) : esito === 'scheduled' ? t('Pubblicazione programmata.')
         : esito === 'proposed' ? t('Proposta inviata.') : esito === 'published' ? t('Evento pubblicato.') : t('Evento salvato.'));
       if (modo === 'modifica') indietro('oggi'); else sostituisci(`calendario/${giorno}`);
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
