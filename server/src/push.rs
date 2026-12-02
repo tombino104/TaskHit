@@ -587,11 +587,12 @@ async fn status(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value
         .run(move |c| {
             let key = vapid_key(c)?;
             let p = prefs(c, &user.id)?;
+            let wanted: bool = c.query_row("SELECT wanted FROM push_prefs WHERE user_id = ?1", params![user.id], |r| r.get(0)).optional()?.unwrap_or(false);
             let here: Option<String> = c
                 .query_row("SELECT endpoint FROM push_subscriptions WHERE session_id = ?1", params![user.session_id], |r| r.get(0))
                 .optional()?;
             Ok(json!({
-                "key": B64.encode(public_bytes(&key)), "endpoint": here,
+                "key": B64.encode(public_bytes(&key)), "endpoint": here, "wanted": wanted,
                 "prefs": { "added": p.added, "changed": p.changed, "reminders": p.reminders, "proposals": p.proposals, "announcements": p.announcements, "quiet": p.quiet },
             }))
         })
@@ -641,6 +642,7 @@ async fn subscribe(State(st): State<AppState>, user: AuthUser, Json(req): Json<S
                    (SELECT id FROM push_subscriptions WHERE user_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ?2)",
                 params![user.id, MAX_SUBSCRIPTIONS],
             )?;
+            tx.execute("INSERT INTO push_prefs (user_id, wanted) VALUES (?1, 1) ON CONFLICT(user_id) DO UPDATE SET wanted = 1", params![user.id])?;
             tx.commit()?;
             Ok(())
         })
@@ -652,6 +654,8 @@ async fn unsubscribe(State(st): State<AppState>, user: AuthUser) -> Result<Json<
     st.db
         .run(move |c| {
             c.execute("DELETE FROM push_subscriptions WHERE session_id = ?1", params![user.session_id])?;
+            // E' la scelta di spegnerle: da qui in poi nessun dispositivo le riattiva da solo.
+            c.execute("UPDATE push_prefs SET wanted = 0 WHERE user_id = ?1", params![user.id])?;
             Ok(())
         })
         .await?;
@@ -698,6 +702,7 @@ async fn test(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
         .db
         .run(move |c| {
             let found = targets(c, &user.id, now())?;
+            let wanted: bool = c.query_row("SELECT wanted FROM push_prefs WHERE user_id = ?1", params![user.id], |r| r.get(0)).optional()?.unwrap_or(false);
             let here: Option<String> = c
                 .query_row("SELECT id FROM push_subscriptions WHERE session_id = ?1", params![session], |r| r.get(0))
                 .optional()?;

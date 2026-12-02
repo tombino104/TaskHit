@@ -1591,6 +1591,8 @@ async fn push_follows_the_inbox_preferences_and_quiet_hours() {
     assert_eq!(c.put("/api/push/subscription", device.clone(), &anna).await.0, StatusCode::OK);
     let (_, status) = c.get("/api/push", &anna).await;
     assert_eq!(status["endpoint"], "https://web.push.apple.com/prova");
+    assert_eq!(status["wanted"], true, "la scelta sta nell'account");
+    assert_eq!(c.get("/api/push", &rap).await.1["wanted"], false);
     assert_eq!(B64.decode(status["key"].as_str().unwrap()).unwrap().len(), 65);
     assert_eq!(c.get("/api/push", &rap).await.1["key"], status["key"], "la chiave del server e' una sola");
 
@@ -1619,7 +1621,7 @@ async fn push_follows_the_inbox_preferences_and_quiet_hours() {
     let sent = c.pending_pushes(tomorrow(1, 12)).await;
     assert_eq!((sent.len(), sent[0].message.url.as_str()), (1, "/#/inbox"));
 
-    // Uscendo, il dispositivo smette di ricevere.
+    // Uscendo, il dispositivo smette di ricevere, ma la scelta resta all'account.
     c.post("/api/auth/logout", json!({}), &anna).await;
     c.post("/api/events", c.evento("Serie"), &rap).await;
     assert!(c.pending_pushes(tomorrow(1, 12)).await.is_empty());

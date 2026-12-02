@@ -66,15 +66,19 @@ export async function allineaNotifiche(utente: string, ruolo: string): Promise<v
   if (allineato === utente && Date.now() - verificatoAl < OGNI) return;
   incorso = true;
   notifiche.permesso = Notification.permission;
-  const volute = leggi(SCELTA) === utente && notifiche.permesso === 'granted';
-  if (volute) notifiche.attive = true;
+  // La scelta sta nell'account; quella ricordata qui serve solo se il server non risponde.
+  const ricordata = leggi(SCELTA) === utente && notifiche.permesso === 'granted';
+  if (ricordata) notifiche.attive = true;
   try {
+    const stato = await api.statoPush();
+    const volute = stato.wanted && notifiche.permesso === 'granted';
+    scrivi(SCELTA, stato.wanted ? utente : null);
     if (volute) {
-      const stato = await api.statoPush();
+      notifiche.attive = true;
       const mia = await (await registrazione()).pushManager.getSubscription();
       if (!mia || stato.endpoint !== mia.endpoint || !uguali(mia.options.applicationServerKey, b64.dec(stato.key))) await iscrivi();
       else notifiche.preferenze = stato.prefs;
-    } else { notifiche.attive = false; notifiche.preferenze = (await api.statoPush()).prefs; }
+    } else { notifiche.attive = false; notifiche.preferenze = stato.prefs; }
     allineato = utente; verificatoAl = Date.now();
   } catch { allineato = ''; /* si riprova alla prossima sincronizzazione */ }
   finally { incorso = false; }

@@ -193,7 +193,7 @@ export interface Dispositivo {
 export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
-export interface StatoPush { key: string; endpoint: string | null; prefs: PreferenzePush }
+export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }
 
 type Ok = { ok: boolean };
 const id = encodeURIComponent;
