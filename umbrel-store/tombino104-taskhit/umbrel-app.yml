@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.22.4"
+version: "0.22.7"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.22.4: nuova pagina Orario con le materie a blocchi colorati, ore doppie unite e aula, sempre a portata dal menu laterale. Le materie si scelgono dall’elenco e i colori restano aggiornati. Minuti di cinque in cinque. All’avvio niente più schermata bianca: compaiono subito i colori del tuo tema."
+releaseNotes: "Novità 0.22.7: l'orario si apre dall'icona in alto a destra e la tua foto profilo passa nella barra in basso. Il tema può cambiare tra chiaro e scuro negli orari che scegli tu. Calendario più largo su computer e scorrimento col trackpad corretto. Se ci sono più rappresentanti, un'espulsione va approvata dagli altri, e si può annullare. Le notifiche restano accese dopo gli aggiornamenti."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
