@@ -15,6 +15,19 @@
   let occupato = $state(false);
   const materie = $derived(app.meta?.tags ?? []);
   const materia = (idm: string) => materie.find((m) => m.id === idm);
+  /** Le ore uguali una sotto l'altra, nello stesso giorno, diventano un blocco solo (come le ore doppie). */
+  const blocchi = $derived.by(() => {
+    const righe = orario?.rows ?? [];
+    const g = righe.map((r) => r.cells.map((c) => ({ c, span: 1, salta: false })));
+    for (let d = 0; d < GIORNI.length; d++) {
+      for (let r = 0; r < righe.length; r++) {
+        const cella = g[r]![d]!;
+        if (cella.salta || !cella.c || !materia(cella.c)) continue;
+        while (r + cella.span < righe.length && g[r + cella.span]![d]!.c === cella.c) { g[r + cella.span]![d]!.salta = true; cella.span++; }
+      }
+    }
+    return g;
+  });
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   // Lunedì = 0 … domenica = 6: oggi si evidenzia solo nei giorni di lezione.
   const oggi = (new Date().getDay() + 6) % 7;
@@ -83,10 +96,12 @@
             {#each orario.rows as r, i (i)}
               <tr>
                 <th scope="row" class="mono">{r.label}</th>
-                {#each r.cells as c, d (d)}
-                  <td class:oggi={d === oggi}>
-                    {#if materia(c)}<span class="materia" style:--colore={materia(c)!.color}>{materia(c)!.name}</span>{/if}
-                  </td>
+                {#each blocchi[i]! as b, d (d)}
+                  {#if !b.salta}
+                    <td rowspan={b.span} class:oggi={d === oggi} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
+                      {#if materia(b.c)}<span class="materia">{materia(b.c)!.name}</span>{/if}
+                    </td>
+                  {/if}
                 {/each}
               </tr>
             {/each}
@@ -120,5 +135,8 @@
   input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
   input.ora { text-align: left; }
   select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 12px; }
-  .materia { display: block; padding: 4px 2px; border-left: 4px solid var(--colore); background: color-mix(in srgb, var(--colore) 16%, transparent); }
+  tbody td { height: 58px; }
+  tbody th { vertical-align: top; padding-top: 6px; }
+  td.piena { padding: 4px 3px; border: 2px solid var(--sfondo); background: color-mix(in srgb, var(--colore) 42%, var(--superficie)); font-weight: 600; }
+  .materia { display: block; }
 </style>
