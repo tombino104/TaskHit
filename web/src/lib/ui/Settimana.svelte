@@ -124,7 +124,7 @@
   .scheda.in-attesa { border-style: dotted; border-color: var(--attenuato); border-top-color: var(--materia, var(--attenuato)); }
   .scheda.programmato { border-style: dashed; border-width: 1.5px; border-color: var(--inchiostro-2); border-top: 3px dashed var(--materia, var(--attenuato)); }
   .scheda.impilata.programmato { border-top: 1.5px dashed var(--inchiostro-2); border-left: 3px dashed var(--materia, var(--attenuato)); }
-  .nome { font-family: var(--font-titoli); font-size: 18px; line-height: 1.05; overflow-wrap: anywhere; }
+  .nome { font-family: var(--font-titoli); font-size: 18px; line-height: 1.05; overflow-wrap: break-word; hyphens: auto; }
   .interi .scheda { margin: 0 2px; }
   /* Un evento che continua nella settimana accanto arriva fino al bordo. */
   .interi .scheda:not(.inizia) { margin-left: 0; border-left: 0; }

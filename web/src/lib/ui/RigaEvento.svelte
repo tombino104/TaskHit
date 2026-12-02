@@ -57,7 +57,7 @@
   .corpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .compatta .corpo { gap: 3px; }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; letter-spacing: .06em; }
-  .nome { font-family: var(--font-titoli); font-size: 27px; line-height: 1.05; overflow-wrap: anywhere; }
+  .nome { font-family: var(--font-titoli); font-size: 27px; line-height: 1.05; overflow-wrap: break-word; hyphens: auto; }
   .compatta .nome { font-size: 23px; line-height: 1.1; }
   .chi { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--inchiostro-2); }
   .per, .stato { color: var(--inchiostro); font-weight: 600; }
