@@ -235,7 +235,7 @@
       {/if}
     {/each}
 
-    <h2 class="dato attesa">{t('In attesa di conferma')}</h2>
+    <h2 class="dato richieste">{t('In attesa di conferma')}</h2>
     <ul class="elenco">
       {#each attesa as p (p.id)}
         <li>
@@ -355,7 +355,7 @@
   .due { display: flex; gap: 10px; padding-top: 8px; }
   .due .pulsante { flex: 1; min-height: 42px; font-size: 14px; }
   .genera { margin-top: 6px; }
-  .attesa { padding-top: 6px; }
+  .richieste { padding-top: 6px; }
   .azioni { display: flex; gap: 6px; }
   .no { border: 1px solid var(--filetto); }
   .si { background: var(--inchiostro); color: var(--sfondo); }
