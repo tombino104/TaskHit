@@ -23,6 +23,7 @@
     : [
         { id: 'oggi', icona: 'oggi', nome: t('Oggi') },
         { id: 'calendario', icona: 'calendario', nome: t('Calendario') },
+        { id: 'orario', icona: 'orologio', nome: t('Orario') },
         { id: 'inbox', icona: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve), anche: ['approvazioni'] },
         ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', icona: 'persone' as const, nome: t('Gruppi di lavoro') }] : []),
         { id: 'impostazioni', icona: 'ingranaggio', nome: t('Impostazioni'), anche: ['persone', 'materie', 'plugin'], stacca: true,

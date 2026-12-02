@@ -13,6 +13,8 @@
   let errore = $state('');
   let bozza = $state<RigaOrario[] | null>(null);
   let occupato = $state(false);
+  const materie = $derived(app.meta?.tags ?? []);
+  const materia = (idm: string) => materie.find((m) => m.id === idm);
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   // Lunedì = 0 … domenica = 6: oggi si evidenzia solo nei giorni di lezione.
   const oggi = (new Date().getDay() + 6) % 7;
@@ -53,7 +55,12 @@
               <tr>
                 <th scope="row"><input class="ora" aria-label={t('Nome dell\'ora {n}', { n: i + 1 })} bind:value={r.label} maxlength="20" /></th>
                 {#each r.cells as _, d (d)}
-                  <td><input aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} bind:value={r.cells[d]} maxlength="60" /></td>
+                  <td>
+                    <select aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} bind:value={r.cells[d]} style:border-left-color={materia(r.cells[d]!)?.color}>
+                      <option value="">—</option>
+                      {#each materie as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+                    </select>
+                  </td>
                 {/each}
               </tr>
             {/each}
@@ -76,7 +83,11 @@
             {#each orario.rows as r, i (i)}
               <tr>
                 <th scope="row" class="mono">{r.label}</th>
-                {#each r.cells as c, d (d)}<td class:oggi={d === oggi}>{c}</td>{/each}
+                {#each r.cells as c, d (d)}
+                  <td class:oggi={d === oggi}>
+                    {#if materia(c)}<span class="materia" style:--colore={materia(c)!.color}>{materia(c)!.name}</span>{/if}
+                  </td>
+                {/each}
               </tr>
             {/each}
           </tbody>
@@ -108,4 +119,6 @@
   .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
   input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
   input.ora { text-align: left; }
+  select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 12px; }
+  .materia { display: block; padding: 4px 2px; border-left: 4px solid var(--colore); background: color-mix(in srgb, var(--colore) 16%, transparent); }
 </style>
