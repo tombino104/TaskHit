@@ -48,7 +48,7 @@
     ev.preventDefault(); errore = ''; occupato = true;
     try {
       // Se il profilo cifrato non è leggibile, si cambia solo il nome e il resto non viene toccato.
-      await salvaProfilo({ first_name: nome, last_name: cognome }, profilo === null || !app.sbloccato ? null : { ...profilo, compleanno: data || undefined });
+      await salvaProfilo(admin || !utente.first_name || utente.rename_request ? { first_name: nome, last_name: cognome } : {}, profilo === null || !app.sbloccato ? null : { ...profilo, compleanno: data || undefined });
       foglio = ''; avvisa(t('Profilo aggiornato.'));
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }
@@ -157,9 +157,14 @@
 {#if foglio === 'modifica'}
   <Foglio titolo={t('Modifica profilo')} onclose={() => (foglio = '')}>
     <form onsubmit={salva}>
-      <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={nome} required maxlength="40" autocomplete="given-name" /></label>
-      <label class="campo"><span class="dato">{t('Cognome')}</span><input bind:value={cognome} required maxlength="40" autocomplete="family-name" />
-        <span class="nota">{t('Se li cambi, entrerai con quelli nuovi.')}</span></label>
+      {#if admin || !utente.first_name || utente.rename_request}
+        <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={nome} required maxlength="40" autocomplete="given-name" /></label>
+        <label class="campo"><span class="dato">{t('Cognome')}</span><input bind:value={cognome} required maxlength="40" autocomplete="family-name" />
+          <span class="nota">{t('Se li cambi, entrerai con quelli nuovi.')}</span></label>
+      {:else}
+        <div class="campo"><span class="dato">{t('Nome e cognome')}</span><span>{utente.display_name}</span>
+          <span class="nota">{t('Per cambiarli chiedi a un rappresentante.')}</span></div>
+      {/if}
       {#if !admin}
         {#if app.sbloccato && profilo !== null}
           <label class="campo"><span class="dato">{t('Compleanno · cifrato')}</span><input type="date" bind:value={data} /></label>

@@ -53,16 +53,16 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
         .run(move |c| {
             let managed = common::managed_groups(c, &user)?;
             let mut stmt = c.prepare(
-                "SELECT id, username, display_name, role, disabled, pending, pending_group_id, created_at FROM users
+                "SELECT id, username, display_name, role, disabled, pending, pending_group_id, created_at, first_name, last_name FROM users
                   WHERE removed_at IS NULL
                   ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'rappresentante' THEN 1 WHEN 'nerd' THEN 2 ELSE 3 END, display_name COLLATE NOCASE",
             )?;
-            type Row = (String, String, String, String, bool, bool, Option<String>, i64);
+            type Row = (String, String, String, String, bool, bool, Option<String>, i64, Option<String>, Option<String>);
             let rows: Vec<Row> = stmt
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))?
                 .collect::<Result<_, _>>()?;
             let (mut users, mut waiting) = (vec![], vec![]);
-            for (id, username, display_name, role, disabled, pending, group, created_at) in rows {
+            for (id, username, display_name, role, disabled, pending, group, created_at, first_name, last_name) in rows {
                 if pending {
                     if managed.is_some() && !group.as_deref().is_some_and(|g| common::manages(&managed, g)) {
                         continue;
@@ -70,7 +70,7 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                     waiting.push(json!({ "id": id, "username": username, "display_name": display_name, "group_id": group, "created_at": created_at }));
                 } else if managed.is_none() {
                     let groups = group_ids(c, &id)?;
-                    users.push(json!({ "id": id, "username": username, "display_name": display_name, "role": role, "disabled": disabled, "group_ids": groups }));
+                    users.push(json!({ "id": id, "username": username, "display_name": display_name, "first_name": first_name, "last_name": last_name, "role": role, "disabled": disabled, "group_ids": groups }));
                 }
             }
             Ok(json!({ "users": users, "pending": waiting }))
@@ -97,6 +97,9 @@ struct UpdateReq {
     role: Option<String>,
     disabled: Option<bool>,
     group_ids: Option<Vec<String>>,
+    /// Correzione di nome e cognome: si fa solo da qui, non dal proprio profilo.
+    first_name: Option<String>,
+    last_name: Option<String>,
 }
 
 async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<UpdateReq>) -> Result<Json<Value>, ApiError> {
@@ -104,10 +107,20 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
     let representative = user.role != "admin";
     if representative {
         common::require_representative(&user)?;
-        if req.disabled.is_some() || req.group_ids.is_some() || !matches!(req.role.as_deref(), Some("alunno" | "nerd")) {
+        let named = req.first_name.is_some() || req.last_name.is_some();
+        if req.disabled.is_some() || req.group_ids.is_some() || (req.role.is_none() && !named) || req.role.as_deref().is_some_and(|r| !matches!(r, "alunno" | "nerd")) {
             return Err(ApiError::Forbidden(ONLY_STUDENTS));
         }
     }
+    let name = match (&req.first_name, &req.last_name) {
+        (None, None) => None,
+        (Some(first), Some(last)) => {
+            let (first, last) = (auth::clean_name(first)?, auth::clean_name(last)?);
+            let full = format!("{first} {last}");
+            Some((auth::name_key(&full), full, first, last))
+        }
+        _ => return Err(ApiError::BadRequest("servono sia il nome sia il cognome")),
+    };
     if req.role.as_deref().is_some_and(|r| !ROLES.contains(&r)) {
         return Err(ApiError::BadRequest("ruolo non valido"));
     }
@@ -129,6 +142,16 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 if !common::exists(&tx, "SELECT 1 FROM users WHERE id = ?1 AND role IN ('alunno', 'nerd')", &id)? {
                     return Err(ApiError::Forbidden(ONLY_STUDENTS));
                 }
+            }
+            if let Some((key, full, first, last)) = &name {
+                if tx.prepare("SELECT 1 FROM users WHERE username = ?1 AND id <> ?2")?.exists(params![key, id])? {
+                    return Err(ApiError::Conflict(crate::meta::NAME_TAKEN));
+                }
+                tx.execute(
+                    "UPDATE users SET username = ?2, display_name = ?3, first_name = ?4, last_name = ?5, rename_request = NULL, updated_at = ?6 WHERE id = ?1",
+                    params![id, key, full, first, last, now()],
+                )?;
+                common::audit(&tx, &user.id, "user_renamed", Some(&id))?;
             }
             if let Some(role) = &req.role {
                 tx.execute("UPDATE users SET role = ?2, updated_at = ?3 WHERE id = ?1", params![id, role, now()])?;

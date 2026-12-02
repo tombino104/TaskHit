@@ -960,12 +960,16 @@ async fn people_sign_in_with_name_and_surname() {
     assert_eq!(s, StatusCode::OK, "{b}");
     let cookie = cookie_of(&h);
 
-    // Cambiando nome si entra con quello nuovo; non si puo' prendere quello di un altro.
+    // Il proprio nome non si cambia da soli: lo corregge chi gestisce la classe, e si entra col nome nuovo.
     let headers = [("cookie", cookie.as_str())];
     let patch = |body: Value| send(&c.app, Method::PATCH, "/api/me", Some(body), &headers);
-    assert_eq!(patch(json!({"first_name":"admin","last_name":"Prova"})).await.0, StatusCode::CONFLICT);
-    assert_eq!(patch(json!({"first_name":"Nico"})).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(patch(json!({"first_name":"Nico","last_name":"Amico"})).await.0, StatusCode::OK);
+    assert_eq!(patch(json!({"first_name":"Nico","last_name":"Amico"})).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(patch(json!({"first_name":"Niccolò","last_name":"D'Amico"})).await.0, StatusCode::OK, "lo stesso nome non cambia nulla");
+    let uri = format!("/api/users/{id}");
+    let rename = async |body: Value| send(&c.app, Method::PATCH, &uri, Some(body), &[("cookie", &c.admin)]).await;
+    assert_eq!(rename(json!({"first_name":"admin","last_name":"Prova"})).await.0, StatusCode::CONFLICT);
+    assert_eq!(rename(json!({"first_name":"Nico"})).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(rename(json!({"first_name":"Nico","last_name":"Amico"})).await.0, StatusCode::OK);
     let (s, _, _) = send(&c.app, Method::POST, "/api/auth/login", Some(json!({"username":"nico amico","auth_key":key(3)})), &[]).await;
     assert_eq!(s, StatusCode::OK);
 }

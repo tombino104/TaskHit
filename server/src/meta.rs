@@ -390,6 +390,17 @@ async fn update_me(State(st): State<AppState>, user: AuthUser, Json(req): Json<M
         .run(move |c| {
             let tx = c.transaction()?;
             if let Some((key, full, first, last)) = &name {
+                // Il nome lo cambia chi gestisce la classe. Da soli solo se manca (account vecchi), se e' stato chiesto un cambio, o se si e' admin.
+                let (open, same): (bool, bool) = tx.query_row(
+                    "SELECT rename_request IS NOT NULL OR first_name IS NULL OR role = 'admin', first_name = ?2 AND last_name = ?3 FROM users WHERE id = ?1",
+                    params![user.id, first, last],
+                    |r| Ok((r.get(0)?, r.get::<_, Option<bool>>(1)?.unwrap_or(false))),
+                )?;
+                if same && !tx.query_row("SELECT rename_request IS NOT NULL FROM users WHERE id = ?1", params![user.id], |r| r.get::<_, bool>(0))? {
+                    // Stesso nome di prima: niente da cambiare.
+                } else if !open {
+                    return Err(ApiError::Forbidden("il nome lo cambia un rappresentante: chiedilo a lui"));
+                }
                 if tx.prepare("SELECT 1 FROM users WHERE username = ?1 AND id <> ?2")?.exists(params![key, user.id])? {
                     return Err(ApiError::Conflict(NAME_TAKEN));
                 }

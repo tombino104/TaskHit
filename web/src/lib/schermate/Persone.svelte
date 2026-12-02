@@ -66,7 +66,9 @@
   let scelta = $state<Persona | null>(null);
   let ruolo = $state<Ruolo>('alunno');
   let suoi = $state<string[]>([]);
-  function apri(p: Persona) { scelta = p; ruolo = p.role; suoi = [...p.group_ids]; }
+  let nome = $state('');
+  let cognome = $state('');
+  function apri(p: Persona) { scelta = p; ruolo = p.role; suoi = [...p.group_ids]; nome = p.first_name ?? ''; cognome = p.last_name ?? ''; }
   /** Un gruppo di una classe porta con sé la classe; togliendo la classe si tolgono i suoi gruppi. */
   function spunta(id: string) {
     let nuovi = commuta(suoi, id);
@@ -79,7 +81,7 @@
   const io = $derived(scelta?.id === app.utente?.id);
   async function salva() {
     const p = scelta!;
-    if (await esegui(() => api.salvaPersona(p.id, { role: io ? undefined : ruolo, group_ids: ruolo === 'admin' ? undefined : $state.snapshot(suoi) }), t('Salvato.'))) scelta = null;
+    if (await esegui(() => api.salvaPersona(p.id, { role: io ? undefined : ruolo, group_ids: ruolo === 'admin' ? undefined : $state.snapshot(suoi), ...(!io && (nome.trim() !== (p.first_name ?? '') || cognome.trim() !== (p.last_name ?? '')) ? { first_name: nome, last_name: cognome } : {}) }), t('Salvato.'))) scelta = null;
   }
   /** Un admin non compare nell'elenco della moderazione: si può comunque sospendere o riattivare. */
   function modera(p: Persona) {
@@ -253,6 +255,16 @@
 
 {#if scelta}
   <Foglio titolo={scelta.display_name} onclose={() => (scelta = null)}>
+    {#if !io && (admin || scelta.role === 'alunno' || scelta.role === 'nerd')}
+      <fieldset>
+        <legend class="dato">{t('Nome e cognome')}</legend>
+        <div class="nomi">
+          <input bind:value={nome} required maxlength="40" aria-label={t('Nome')} />
+          <input bind:value={cognome} required maxlength="40" aria-label={t('Cognome')} />
+        </div>
+        <p class="nota spiega">{t('Correggili solo se sono sbagliati: la persona entrerà con quelli nuovi.')}</p>
+      </fieldset>
+    {/if}
     <fieldset>
       <legend class="dato">{t('Ruolo')}</legend>
       <div class="scelte" role="radiogroup" aria-label={t('Ruolo')}>
@@ -331,6 +343,7 @@
 {/if}
 
 <style>
+  .nomi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .persone { gap: 16px; }
   .occhio { letter-spacing: .1em; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: -8px; }

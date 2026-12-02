@@ -167,7 +167,7 @@ export interface Proposta {
   proposer: { id: string; name: string; role: Ruolo }; data: DatiPubblici; current: DatiPubblici | null; can_decide: boolean; stale: boolean;
 }
 
-export interface Persona { id: string; username: string; display_name: string; role: Ruolo; disabled: boolean; group_ids: string[] }
+export interface Persona { id: string; username: string; display_name: string; first_name: string | null; last_name: string | null; role: Ruolo; disabled: boolean; group_ids: string[] }
 export interface InAttesa { id: string; username: string; display_name: string; group_id: string | null; created_at: number }
 export interface Invito { id: string; code: string; group_id: string; expires_at: number; uses: number }
 export interface StatoAdmin {
@@ -276,7 +276,7 @@ export const api = {
   decidi: (proposalId: string, approve: boolean) => call<Ok>('POST', `/api/proposals/${id(proposalId)}/decide`, { approve }, true),
 
   persone: () => call<{ users: Persona[]; pending: InAttesa[] }>('GET', '/api/users'),
-  salvaPersona: (userId: string, b: { role?: Ruolo; disabled?: boolean; group_ids?: string[] }) => call<Ok>('PATCH', `/api/users/${id(userId)}`, b),
+  salvaPersona: (userId: string, b: { role?: Ruolo; disabled?: boolean; group_ids?: string[]; first_name?: string; last_name?: string }) => call<Ok>('PATCH', `/api/users/${id(userId)}`, b),
   accetta: (userId: string) => call<Ok>('POST', `/api/users/${id(userId)}/accept`, {}),
   rifiuta: (userId: string) => call<Ok>('POST', `/api/users/${id(userId)}/reject`, {}),
   eliminaPersona: (userId: string) => call<Ok>('POST', `/api/users/${id(userId)}/delete`, {}),

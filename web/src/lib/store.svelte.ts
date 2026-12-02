@@ -553,7 +553,7 @@ export async function leggiProfilo(): Promise<Profilo | null> {
   if (!dek) return null;
   try { return await C.decryptJson<Profilo>(dek, u.profile_blob, `profile:${u.id}`); } catch { return null; }
 }
-export async function salvaProfilo(nome: { first_name: string; last_name: string }, profilo: Profilo | null): Promise<void> {
+export async function salvaProfilo(nome: { first_name?: string; last_name?: string }, profilo: Profilo | null): Promise<void> {
   const u = app.utente;
   if (!u) return;
   const blob = profilo && dek ? await C.encryptJson(dek, profilo, `profile:${u.id}`) : undefined;
