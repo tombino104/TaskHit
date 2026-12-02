@@ -184,7 +184,7 @@ fn deliver(key: &SecretKey, subject: &str, d: &Delivery) -> Outcome {
         .send(&body[..]);
     match sent.map(|r| r.status().as_u16()) {
         Ok(200..=299) => Outcome::Sent,
-        Ok(403 | 404 | 410) => Outcome::Gone,
+        Ok(404 | 410) => Outcome::Gone,
         Ok(status) => {
             tracing::warn!("il servizio di notifiche ha risposto {status}");
             Outcome::Failed

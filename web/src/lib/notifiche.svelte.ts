@@ -53,15 +53,31 @@ async function iscrivi(): Promise<void> {
 }
 
 let allineato = '';
-/** Dopo ogni sincronizzazione: se qui le notifiche erano attive, l'iscrizione si rifà da sola. */
+let verificatoAl = 0;
+let incorso = false;
+const OGNI = 5 * 60_000;
+/**
+ * Dopo ogni sincronizzazione (al massimo ogni cinque minuti): se su questo dispositivo le notifiche erano
+ * volute, l'interruttore resta acceso anche se la rete cade, e l'iscrizione si rifà da sola se il server
+ * l'ha persa o il browser ne ha un'altra.
+ */
 export async function allineaNotifiche(utente: string, ruolo: string): Promise<void> {
-  if (allineato === utente || ruolo === 'admin' || notifiche.supporto !== 'si') return;
-  allineato = utente;
+  if (ruolo === 'admin' || notifiche.supporto !== 'si' || incorso) return;
+  if (allineato === utente && Date.now() - verificatoAl < OGNI) return;
+  incorso = true;
   notifiche.permesso = Notification.permission;
+  const volute = leggi(SCELTA) === utente && notifiche.permesso === 'granted';
+  if (volute) notifiche.attive = true;
   try {
-    if (leggi(SCELTA) === utente && notifiche.permesso === 'granted') await iscrivi();
-    else { notifiche.attive = false; notifiche.preferenze = (await api.statoPush()).prefs; }
+    if (volute) {
+      const stato = await api.statoPush();
+      const mia = await (await registrazione()).pushManager.getSubscription();
+      if (!mia || stato.endpoint !== mia.endpoint || !uguali(mia.options.applicationServerKey, b64.dec(stato.key))) await iscrivi();
+      else notifiche.preferenze = stato.prefs;
+    } else { notifiche.attive = false; notifiche.preferenze = (await api.statoPush()).prefs; }
+    allineato = utente; verificatoAl = Date.now();
   } catch { allineato = ''; /* si riprova alla prossima sincronizzazione */ }
+  finally { incorso = false; }
 }
 
 /** Da chiamare direttamente dal tocco: iPhone rifiuta una richiesta di permesso arrivata dopo. */
