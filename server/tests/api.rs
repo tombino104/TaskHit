@@ -1680,7 +1680,7 @@ async fn the_timetable_is_read_by_the_class_and_written_by_representatives() {
     let c = Classe::nuova().await;
     let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
     let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
-    let row = |label: &str, first: &str| json!({"label": label, "cells": [first, "", "", "", "", ""]});
+    let row = |label: &str, first: &str| json!({"label": label, "time": "", "cells": [first, "", "", "", "", ""]});
 
     let (s, empty) = c.get("/api/timetable", &anna).await;
     assert_eq!((s, empty["rows"].clone(), empty["can_edit"].clone()), (StatusCode::OK, json!([]), json!(false)));
@@ -1692,6 +1692,9 @@ async fn the_timetable_is_read_by_the_class_and_written_by_representatives() {
     assert_eq!(c.put("/api/timetable", rows, &rap).await.0, StatusCode::OK);
     let (_, read) = c.get("/api/timetable", &anna).await;
     assert_eq!(read["rows"], json!([row("1a", "Italiano")]));
+    let with_time = json!({"rows": [{"label": "1a", "time": " 8:00 - 9:05 ", "cells": ["Italiano", "", "", "", "", ""]}]});
+    assert_eq!(c.put("/api/timetable", with_time, &rap).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/timetable", &anna).await.1["rows"][0]["time"], json!("8:00 - 9:05"));
     assert_eq!(c.get("/api/timetable", &rap).await.1["can_edit"], json!(true));
 }
 

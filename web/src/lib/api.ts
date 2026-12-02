@@ -119,7 +119,7 @@ export interface Lavoro {
   closed: boolean; representative: boolean; can_manage: boolean;
 }
 export interface NuoviGruppi { class_id: string; activity: string; days: number; groups: { name: string; member_ids: string[]; leader_id: string }[] }
-export interface RigaOrario { label: string; cells: string[] }
+export interface RigaOrario { label: string; time: string; cells: string[] }
 export interface Orario { rows: RigaOrario[]; updated_at: number | null; can_edit: boolean }
 export interface Impostazioni { instance_name: string; public_url: string; school_year: string; timezone: string }
 export interface Meta {

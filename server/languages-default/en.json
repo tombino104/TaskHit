@@ -1056,6 +1056,7 @@
  "Modifica orario": "Edit timetable",
  "Ora": "Period",
  "Nome dell'ora {n}": "Name of period {n}",
+ "Orario dell'ora {n}": "Time of period {n}",
  "{giorno}, ora {n}": "{giorno}, period {n}",
  "+ Aggiungi ora": "+ Add period",
  "Togli ultima ora": "Remove last period",

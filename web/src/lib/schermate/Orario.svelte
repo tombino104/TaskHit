@@ -40,9 +40,9 @@
   }
   $effect(() => { void carica(); });
 
-  const vuota = (n: number): RigaOrario => ({ label: `${n}a`, cells: Array(GIORNI.length).fill('') });
+  const vuota = (n: number): RigaOrario => ({ label: `${n}a`, time: '', cells: Array(GIORNI.length).fill('') });
   function modifica() {
-    const righe = orario!.rows.map((r) => ({ label: r.label, cells: [...r.cells] }));
+    const righe = orario!.rows.map((r) => ({ label: r.label, time: r.time ?? '', cells: [...r.cells] }));
     bozza = righe.length ? righe : Array.from({ length: 6 }, (_, i) => vuota(i + 1));
     errore = '';
   }
@@ -69,7 +69,8 @@
           <tbody>
             {#each bozza as r, i (i)}
               <tr>
-                <th scope="row"><input class="ora" aria-label={t('Nome dell\'ora {n}', { n: i + 1 })} bind:value={r.label} maxlength="20" /></th>
+                <th scope="row"><input class="ora" aria-label={t('Nome dell\'ora {n}', { n: i + 1 })} bind:value={r.label} maxlength="20" />
+                    <input class="ora quando" aria-label={t('Orario dell\'ora {n}', { n: i + 1 })} placeholder="8:00 - 9:05" bind:value={r.time} maxlength="20" /></th>
                 {#each r.cells as _, d (d)}
                   <td>
                     <select aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} value={leggi(r.cells[d]!).id}
@@ -101,7 +102,7 @@
           <tbody>
             {#each orario.rows as r, i (i)}
               <tr>
-                <th scope="row" class="mono">{r.label}</th>
+                <th scope="row" class="mono">{r.label}{#if r.time}<span class="quando">{r.time}</span>{/if}</th>
                 {#each blocchi[i]! as b, d (d)}
                   {#if !b.salta}
                     <td rowspan={b.span} class:oggi={d === oggi} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
@@ -132,16 +133,18 @@
   .barra { display: flex; flex-wrap: wrap; gap: 8px; }
   .tabella { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  form table { min-width: 600px; }
+  form table { min-width: 660px; }
   th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; vertical-align: middle; }
   @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
   /* Su schermo largo la tabella usa lo spazio: le materie non si spezzano. */
   @media (min-width: 900px) { .orario { max-width: 1040px; } th, td { font-size: 15px; } tbody td { height: 66px; } }
   thead th { border-bottom: 1px solid var(--inchiostro); }
-  tbody th { width: 44px; text-align: left; font-weight: 500; }
+  tbody th { width: 64px; text-align: left; font-weight: 500; }
   .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
   input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
   input.ora { text-align: left; }
+  input.quando { margin-top: 4px; font-size: 11px; }
+  th .quando { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 400; color: var(--attenuato); white-space: nowrap; }
   select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 12px; }
   tbody td { height: 58px; }
   tbody th { vertical-align: top; padding-top: 6px; }
