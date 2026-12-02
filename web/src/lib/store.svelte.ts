@@ -571,6 +571,16 @@ async function dopoIlNome(): Promise<void> {
   if (salvato && app.utente) scrivi(SBLOCCO, { ...salvato, username: app.utente.username });
 }
 
+/** Una notifica sola: letta o da rileggere. Il cambiamento si vede subito e torna indietro se il server rifiuta. */
+export async function segnaNotifica(id: string, letta: boolean): Promise<void> {
+  const n = app.inbox.items.find((x) => x.id === id);
+  if (!n || n.read === letta) return;
+  n.read = letta;
+  app.inbox.unread += letta ? -1 : 1;
+  try { await api.segnaNotifica(id, letta); } catch (e) { n.read = !letta; app.inbox.unread += letta ? 1 : -1; throw e; }
+  await sincronizza();
+}
+
 export async function leggiTutto(): Promise<void> {
   await api.leggiTutto();
   await sincronizza();

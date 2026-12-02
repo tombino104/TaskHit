@@ -537,6 +537,12 @@ async fn public_events_follow_roles_and_fill_the_inbox() {
     assert_eq!(inbox["items"][0]["payload"]["changes"]["title"], json!(["Limiti", "Limiti e continuita'"]));
     c.post("/api/inbox/read", json!({}), &alunno).await;
     assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 0);
+    let one = format!("/api/inbox/{}/read", inbox["items"][0]["id"].as_str().unwrap());
+    assert_eq!(c.post(&one, json!({"read": false}), &alunno).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 1);
+    assert_eq!(c.post(&one, json!({"read": false}), &rap).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(c.post(&one, json!({"read": true}), &alunno).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 0);
 
     let (s, _) = c.post(&format!("{uri}/delete"), json!({"rev":2}), &alunno).await;
     assert_eq!(s, StatusCode::FORBIDDEN);

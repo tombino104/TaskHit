@@ -2,7 +2,7 @@
   import { t } from '../i18n';
   import Annunci from '../ui/Annunci.svelte';
   import { rotta } from '../router.svelte';
-  import { app, avvisa, leggiTutto, messaggio } from '../store.svelte';
+  import { app, avvisa, leggiTutto, messaggio, segnaNotifica } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { colore, nomeSoggetto, metaNotifica, righeModifiche } from '../events';
   import { decideProposte, vedeProposte } from '../lavori';
@@ -47,6 +47,55 @@
   const annunciNuovi = $derived((app.inbox.announcements ?? []).filter((a) => !a.read).length);
   const novita = $derived(app.inbox.unread - annunciNuovi);
 
+  async function segnaUna(n: Notifica) {
+    try { await segnaNotifica(n.id, !n.read); } catch (e) { avvisa(messaggio(e)); }
+  }
+
+  /** Strisciata a destra o a sinistra: la notifica passa da letta a non letta e viceversa, come su WhatsApp. */
+  function striscia(nodo: HTMLElement, fai: () => void) {
+    let x0 = 0, y0 = 0, id = -1, orizzontale = false, mosso = false;
+    const fine = () => { id = -1; nodo.style.transition = ''; nodo.style.transform = ''; nodo.parentElement?.style.setProperty('--tiro', '0'); };
+    const giu = (e: PointerEvent) => { if (e.pointerType === 'mouse' || id !== -1) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; orizzontale = false; mosso = false; };
+    const muovi = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!orizzontale) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { id = -1; return; }
+        if (Math.abs(dx) < 10) return;
+        orizzontale = true; mosso = true;
+        nodo.setPointerCapture(id);
+      }
+      const t = Math.max(-140, Math.min(140, dx));
+      nodo.style.transition = 'none';
+      nodo.style.transform = `translateX(${t}px)`;
+      nodo.parentElement?.style.setProperty('--tiro', String(Math.min(1, Math.abs(t) / 80)));
+      nodo.parentElement?.setAttribute('data-verso', t > 0 ? 'destra' : 'sinistra');
+    };
+    const su = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x0;
+      const scatta = orizzontale && Math.abs(dx) >= 80;
+      fine();
+      if (scatta) fai();
+    };
+    const clic = (e: MouseEvent) => { if (mosso) { e.preventDefault(); e.stopPropagation(); mosso = false; } };
+    nodo.addEventListener('pointerdown', giu);
+    nodo.addEventListener('pointermove', muovi);
+    nodo.addEventListener('pointerup', su);
+    nodo.addEventListener('pointercancel', fine);
+    nodo.addEventListener('click', clic, true);
+    return {
+      update(nuova: () => void) { fai = nuova; },
+      destroy() {
+        nodo.removeEventListener('pointerdown', giu);
+        nodo.removeEventListener('pointermove', muovi);
+        nodo.removeEventListener('pointerup', su);
+        nodo.removeEventListener('pointercancel', fine);
+        nodo.removeEventListener('click', clic, true);
+      },
+    };
+  }
+
   async function segna() {
     try { await leggiTutto(); } catch (e) { avvisa(messaggio(e)); }
   }
@@ -82,7 +131,9 @@
         {#each g.voci as n (n.id)}
           {@const a = azione(n)}
           {@const riga = n.payload.changes ? righeModifiche(app.meta, n.payload.changes)[0] : undefined}
-          <a href={destinazione(n)} class="voce-inbox" class:eliminato={n.kind === 'deleted'}>
+          <div class="scorri" class:letta={n.read}>
+          <span class="sotto" aria-hidden="true">{n.read ? t('Non letta') : t('Letta')}</span>
+          <a href={destinazione(n)} class="voce-inbox" class:eliminato={n.kind === 'deleted'} use:striscia={() => segnaUna(n)}>
             <span class="dato testa">
               <span class={a.tono}>{a.testo}</span>
               <span class="tenue">{ora(n.at)}{#if !n.read}<i><span class="nascosto">{t('Non letta')}</span></i>{/if}</span>
@@ -100,6 +151,8 @@
             {/if}
             <span class="chi">{chi(n)}</span>
           </a>
+          <button type="button" class="collegamento segna-una" disabled={!app.online} onclick={() => segnaUna(n)}>{n.read ? t('Segna come non letta') : t('Segna come letta')}</button>
+          </div>
         {/each}
       </section>
     {:else}
@@ -117,7 +170,13 @@
   .filtri .scelta { flex: none; min-height: 34px; font-size: 13px; }
   section { display: flex; flex-direction: column; }
   h2 { margin-top: 8px; }
-  .voce-inbox { display: flex; flex-direction: column; gap: 4px; padding: 12px 0 14px; border-bottom: 1px solid var(--filetto); }
+  .scorri { position: relative; overflow: hidden; border-bottom: 1px solid var(--filetto); }
+  .sotto { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; background: var(--accento); color: var(--su-accento); font-size: 13px; font-weight: 600; opacity: var(--tiro, 0); }
+  .scorri:global([data-verso='destra']) .sotto { justify-content: flex-start; }
+  .scorri:global([data-verso='sinistra']) .sotto { justify-content: flex-end; }
+  .scorri .voce-inbox { position: relative; background: var(--sfondo); touch-action: pan-y; transition: transform .2s ease; }
+  .segna-una { position: relative; background: var(--sfondo); width: 100%; text-align: left; padding: 0 0 12px; font-size: 12.5px; }
+  .voce-inbox { display: flex; flex-direction: column; gap: 4px; padding: 12px 0 8px; }
   .testa { display: flex; align-items: center; justify-content: space-between; letter-spacing: .07em; }
   .testa .accento { color: var(--accento); }
   .testa .pieno { color: var(--inchiostro); }

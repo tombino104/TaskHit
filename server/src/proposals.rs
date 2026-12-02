@@ -24,6 +24,7 @@ pub fn routes() -> Router<AppState> {
         .route("/proposals/{id}/decide", post(decide))
         .route("/inbox", get(inbox))
         .route("/inbox/read", post(mark_read))
+        .route("/inbox/{id}/read", post(mark_one))
 }
 
 /// Gruppi di cui l'utente fa parte (l'admin non ne ha).
@@ -202,6 +203,26 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
         })
         .await?;
     Ok(Json(res))
+}
+
+#[derive(Deserialize)]
+struct ReadBody {
+    read: bool,
+}
+
+/// Una notifica sola, letta o da rileggere.
+async fn mark_one(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(body): Json<ReadBody>) -> Result<Json<Value>, ApiError> {
+    let changed = st
+        .db
+        .run(move |c| {
+            let at = body.read.then(now);
+            Ok(c.execute("UPDATE inbox SET read_at = ?3 WHERE id = ?1 AND user_id = ?2", params![id, user.id, at])?)
+        })
+        .await?;
+    if changed == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn mark_read(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {

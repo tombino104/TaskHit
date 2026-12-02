@@ -271,6 +271,7 @@ export const api = {
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
   eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),
+  segnaNotifica: (id: string, read: boolean) => call<Ok>('POST', `/api/inbox/${id}/read`, { read }),
   proposte: () => call<{ proposals: Proposta[] }>('GET', '/api/proposals'),
   decidi: (proposalId: string, approve: boolean) => call<Ok>('POST', `/api/proposals/${id(proposalId)}/decide`, { approve }, true),
 
