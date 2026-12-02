@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passwordDebole } from '../password-debole';
   import { t } from '../i18n';
   // Password dimenticata: con la chiave di recupero, oppure con un codice dell'admin.
   import ChiaveRecupero from '../ui/ChiaveRecupero.svelte';
@@ -39,6 +40,7 @@
   async function invia(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
     if (password.length < 10) { errore = t('La password deve avere almeno 10 caratteri.'); return; }
+    { const debole = passwordDebole(password); if (debole) { errore = debole; return; } }
     if (password !== password2) { errore = t('Le password non coincidono.'); return; }
     occupato = true;
     try {

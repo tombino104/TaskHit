@@ -147,6 +147,20 @@ async fn login_attempts_are_rate_limited_per_user() {
 }
 
 #[tokio::test]
+async fn a_stranger_cannot_lock_out_a_classmate() {
+    let (app, _dir) = app(|_| {});
+    send(&app, Method::POST, "/api/setup", Some(setup_body("lorenzo", 1)), &[]).await;
+    let login = async |auth: String, ip: &str| {
+        send(&app, Method::POST, "/api/auth/login", Some(json!({"username":"lorenzo prova","auth_key":auth})), &[("cf-connecting-ip", ip)]).await.0
+    };
+    for _ in 0..8 {
+        login(key(7), "203.0.113.50").await;
+    }
+    assert_eq!(login(key(7), "203.0.113.50").await, StatusCode::TOO_MANY_REQUESTS, "chi insiste viene fermato");
+    assert_eq!(login(key(1), "198.51.100.77").await, StatusCode::OK, "la persona vera, da un altro indirizzo, entra");
+}
+
+#[tokio::test]
 async fn per_ip_limit_applies_to_the_whole_api() {
     let (app, _dir) = app(|c| c.security.api_requests_per_minute = 5);
     let mut statuses = vec![];

@@ -154,7 +154,8 @@ async fn set_recovery(State(st): State<AppState>, user: AuthUser, Json(req): Jso
 fn limit_anonymous(st: &AppState, what: &str, ip: &str, username: &str) -> Result<(), ApiError> {
     let sec = &st.cfg.security;
     if !st.limiter.hit(&format!("{what}-ip:{ip}"), sec.login_attempts_per_minute_ip, 60)
-        || !st.limiter.hit(&format!("{what}-user:{username}"), sec.login_attempts_per_minute_user, 60)
+        || !st.limiter.hit(&format!("{what}-user:{username}:{ip}"), sec.login_attempts_per_minute_user, 60)
+        || !st.limiter.hit(&format!("{what}-user:{username}"), sec.login_attempts_per_minute_user.saturating_mul(10), 60)
     {
         return Err(ApiError::TooManyRequests);
     }

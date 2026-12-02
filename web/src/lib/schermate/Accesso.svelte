@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passwordDebole } from '../password-debole';
   import Lingue from '../ui/Lingue.svelte';
   import { t } from '../i18n';
   // Accesso e richiesta di iscrizione con codice invito (#/entra/CODICE).
@@ -46,6 +47,7 @@
   async function iscriviti(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
     if (password.length < 10) { errore = t('La password deve avere almeno 10 caratteri.'); return; }
+    { const debole = passwordDebole(password, username); if (debole) { errore = debole; return; } }
     if (password !== password2) { errore = t('Le password non coincidono.'); return; }
     occupato = true;
     try {

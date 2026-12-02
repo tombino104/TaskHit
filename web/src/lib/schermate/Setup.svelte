@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passwordDebole } from '../password-debole';
   import { t } from '../i18n';
   // Prima configurazione in quattro passi. Il primo crea l'admin; gli altri si possono rivedere in seguito.
   import ChiaveRecupero from '../ui/ChiaveRecupero.svelte';
@@ -42,6 +43,7 @@
 
   async function creaAdmin() {
     if (password.length < 10) throw new Error(t('La password deve avere almeno 10 caratteri.'));
+    { const debole = passwordDebole(password); if (debole) throw new Error(debole); }
     if (password !== password2) throw new Error(t('Le password non coincidono.'));
     const k = await preparaChiavi(password, kdf ?? undefined);
     const res = await api.setup({ first_name: nome, last_name: cognome, ...k.account });

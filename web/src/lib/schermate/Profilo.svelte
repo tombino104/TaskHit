@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passwordDebole } from '../password-debole';
   import { notifiche } from '../notifiche.svelte';
   import { t } from '../i18n';
   import Avatar from '../ui/Avatar.svelte';
@@ -61,6 +62,7 @@
   async function salvaPassword(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
     if (nuova.length < 10) { errore = t('La password deve avere almeno 10 caratteri.'); return; }
+    { const debole = passwordDebole(nuova, utente.display_name); if (debole) { errore = debole; return; } }
     if (nuova !== ripetuta) { errore = t('Le password non coincidono.'); return; }
     occupato = true;
     try {

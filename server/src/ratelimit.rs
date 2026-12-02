@@ -14,7 +14,7 @@ pub fn now_secs() -> u64 {
 
 #[derive(Default)]
 pub struct RateLimiter {
-    map: Mutex<HashMap<String, (u64, u32)>>,
+    map: Mutex<HashMap<String, (u64, u32, u64)>>,
 }
 
 const MAX_KEYS: usize = 100_000;
@@ -27,23 +27,30 @@ impl RateLimiter {
         let now = now_secs();
         let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
         if map.len() >= MAX_KEYS {
-            map.retain(|_, (start, _)| now.saturating_sub(*start) < 120);
+            map.retain(|_, (start, _, window)| now.saturating_sub(*start) < (*window).max(120));
             if map.len() >= MAX_KEYS {
                 // Memoria sotto attacco: meglio dimenticare tutto che crescere senza limite.
                 map.clear();
             }
         }
-        let entry = map.entry(key.to_owned()).or_insert((now, 0));
+        let entry = map.entry(key.to_owned()).or_insert((now, 0, window_secs));
         if now.saturating_sub(entry.0) >= window_secs {
-            *entry = (now, 0);
+            *entry = (now, 0, window_secs);
         }
         entry.1 = entry.1.saturating_add(1);
         entry.1 <= limit
     }
 
+    /// Se `key` ha gia' superato `limit` nella sua finestra, senza contare questa richiesta.
+    pub fn exceeded(&self, key: &str, limit: u32) -> bool {
+        let now = now_secs();
+        let map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(key).is_some_and(|(start, count, window)| now.saturating_sub(*start) < *window && *count >= limit)
+    }
+
     pub fn sweep(&self) {
         let now = now_secs();
         let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
-        map.retain(|_, (start, _)| now.saturating_sub(*start) < 120);
+        map.retain(|_, (start, _, window)| now.saturating_sub(*start) < (*window).max(120));
     }
 }
