@@ -114,6 +114,8 @@ export interface Lavoro {
   closed: boolean; representative: boolean; can_manage: boolean;
 }
 export interface NuoviGruppi { class_id: string; activity: string; days: number; groups: { name: string; member_ids: string[]; leader_id: string }[] }
+export interface RigaOrario { label: string; cells: string[] }
+export interface Orario { rows: RigaOrario[]; updated_at: number | null; can_edit: boolean }
 export interface Impostazioni { instance_name: string; public_url: string; school_year: string; timezone: string }
 export interface Meta {
   tags: Materia[]; labels: Tipo[]; groups: Gruppo[]; settings: Impostazioni;
@@ -257,6 +259,8 @@ export const api = {
   provaPush: () => call<Ok>('POST', '/api/push/test', {}),
   promemoria: (eventId: string, times: number[]) => call<Ok>('PUT', `/api/events/${id(eventId)}/reminders`, { times }),
 
+  orario: () => call<Orario>('GET', '/api/timetable'),
+  salvaOrario: (rows: RigaOrario[]) => call<Ok>('PUT', '/api/timetable', { rows }),
   inbox: () => call<Inbox>('GET', '/api/inbox'),
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
   eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),

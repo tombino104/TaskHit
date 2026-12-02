@@ -1027,6 +1027,23 @@
   "Compagni di classe e ruoli": "Classmates and roles",
   "Ricarica l’app": "Reload the app",
   "Ricarico…": "Reloading…",
-  "Ricaricando perdi quello che non hai salvato. Ricaricare?": "Reloading discards anything you haven’t saved. Reload?"
+  "Ricaricando perdi quello che non hai salvato. Ricaricare?": "Reloading discards anything you haven’t saved. Reload?",
+ "Visualizza orario ({classe})": "View timetable ({classe})",
+ "Visualizza orario": "View timetable",
+ "Orario": "Timetable",
+ "Modifica orario": "Edit timetable",
+ "Ora": "Period",
+ "Nome dell'ora {n}": "Name of period {n}",
+ "{giorno}, ora {n}": "{giorno}, period {n}",
+ "+ Aggiungi ora": "+ Add period",
+ "Togli ultima ora": "Remove last period",
+ "L'orario non è ancora stato inserito. Compilalo tu.": "The timetable hasn't been entered yet. Fill it in.",
+ "L'orario non è ancora stato inserito. Lo compilano i rappresentanti.": "The timetable hasn't been entered yet. The class representatives fill it in.",
+ "Compila orario": "Fill in timetable",
+ "l'orario ha al massimo 14 ore": "the timetable has at most 14 periods",
+ "ogni ora ha sei giorni, da lunedì a sabato": "each period has six days, Monday to Saturday",
+ "testo troppo lungo nell'orario": "text too long in the timetable",
+ "caratteri non validi nell'orario": "invalid characters in the timetable",
+ "orario non valido": "invalid timetable"
  }
 }

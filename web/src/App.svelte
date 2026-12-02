@@ -19,6 +19,7 @@
   import Profilo from './lib/schermate/Profilo.svelte';
   import Aspetto from './lib/schermate/Aspetto.svelte';
   import Plugin from './lib/schermate/Plugin.svelte';
+  import Orario from './lib/schermate/Orario.svelte';
   import Impostazioni from './lib/schermate/Impostazioni.svelte';
   import Persone from './lib/schermate/Persone.svelte';
   import Backup from './lib/schermate/Backup.svelte';
@@ -101,12 +102,12 @@
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
   const COMUNI = ['profilo', 'impostazioni', 'aspetto', 'plugin', 'dispositivi'];
-  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe'];
+  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
     || (['persone', 'materie'].includes(rotta.nome) && app.utente?.role === 'rappresentante'));
-  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie']).includes(rotta.nome)
+  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie', 'orario']).includes(rotta.nome)
     && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
 </script>
@@ -144,6 +145,7 @@
       {:else if rotta.nome === 'backup'}<Backup />
       {:else if rotta.nome === 'cerca'}<Cerca />
       {:else if rotta.nome === 'classe'}<Classe />
+      {:else if rotta.nome === 'orario'}<Orario />
       {:else if rotta.nome === 'materie' && app.utente.role === 'rappresentante'}<Materie />
       {:else if rotta.nome === 'lavori' && rotta.arg && app.utente.role === 'rappresentante'}
         {#key rotta.arg}<ComponiLavori quale={rotta.arg} />{/key}

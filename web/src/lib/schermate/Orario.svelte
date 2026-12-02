@@ -1,0 +1,111 @@
+<script lang="ts">
+  import { t } from '../i18n';
+  // L'orario settimanale della classe: lo leggono tutti, lo compilano i rappresentanti.
+  import Icona from '../ui/Icona.svelte';
+  import { api, type Orario, type RigaOrario } from '../api';
+  import { app, avvisa, messaggio } from '../store.svelte';
+  import { giornoBreve } from '../dates';
+
+  // Il primo gennaio 2024 era un lunedì: i nomi dei giorni seguono la lingua scelta.
+  const GIORNI = Array.from({ length: 6 }, (_, i) => giornoBreve(new Date(2024, 0, 1 + i)));
+  const MAX_ORE = 14;
+  let orario = $state<Orario | null>(null);
+  let errore = $state('');
+  let bozza = $state<RigaOrario[] | null>(null);
+  let occupato = $state(false);
+  const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
+  // Lunedì = 0 … domenica = 6: oggi si evidenzia solo nei giorni di lezione.
+  const oggi = (new Date().getDay() + 6) % 7;
+
+  async function carica() {
+    try { orario = await api.orario(); errore = ''; } catch (e) { errore = messaggio(e); }
+  }
+  $effect(() => { void carica(); });
+
+  const vuota = (n: number): RigaOrario => ({ label: `${n}a`, cells: Array(GIORNI.length).fill('') });
+  function modifica() {
+    const righe = orario!.rows.map((r) => ({ label: r.label, cells: [...r.cells] }));
+    bozza = righe.length ? righe : Array.from({ length: 6 }, (_, i) => vuota(i + 1));
+    errore = '';
+  }
+  async function salva(ev: SubmitEvent) {
+    ev.preventDefault();
+    occupato = true; errore = '';
+    try { await api.salvaOrario(bozza!); bozza = null; await carica(); avvisa(t('Salvato.')); }
+    catch (e) { errore = messaggio(e); } finally { occupato = false; }
+  }
+</script>
+
+<div class="schermata con-menu orario">
+  <a href="#/oggi" class="torna"><Icona nome="sinistra" size={20} />{t('Oggi')}</a>
+  <h1 class="intesta sottolineato">{t('Orario')}</h1>
+  {#if classe}<p class="dato">{classe}</p>{/if}
+
+  {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+
+  {#if bozza}
+    <form onsubmit={salva}>
+      <div class="tabella" role="group" aria-label={t('Modifica orario')}>
+        <table>
+          <thead><tr><th scope="col"><span class="nascosto">{t('Ora')}</span></th>{#each GIORNI as g (g)}<th scope="col" class="dato">{g}</th>{/each}</tr></thead>
+          <tbody>
+            {#each bozza as r, i (i)}
+              <tr>
+                <th scope="row"><input class="ora" aria-label={t('Nome dell\'ora {n}', { n: i + 1 })} bind:value={r.label} maxlength="20" /></th>
+                {#each r.cells as _, d (d)}
+                  <td><input aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} bind:value={r.cells[d]} maxlength="60" /></td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <div class="barra">
+        <button type="button" class="pulsante" disabled={bozza.length >= MAX_ORE} onclick={() => bozza!.push(vuota(bozza!.length + 1))}>{t('+ Aggiungi ora')}</button>
+        <button type="button" class="pulsante" disabled={!bozza.length} onclick={() => bozza!.pop()}>{t('Togli ultima ora')}</button>
+      </div>
+      <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{t('Salva')}</button>
+      <button type="button" class="pulsante" onclick={() => (bozza = null)}>{t('Annulla')}</button>
+    </form>
+  {:else if orario}
+    {#if orario.rows.length}
+      <div class="tabella">
+        <table>
+          <thead><tr><th scope="col"><span class="nascosto">{t('Ora')}</span></th>{#each GIORNI as g, d (g)}<th scope="col" class="dato" class:oggi={d === oggi}>{g}</th>{/each}</tr></thead>
+          <tbody>
+            {#each orario.rows as r, i (i)}
+              <tr>
+                <th scope="row" class="mono">{r.label}</th>
+                {#each r.cells as c, d (d)}<td class:oggi={d === oggi}>{c}</td>{/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else}
+      <p class="vuoto">{orario.can_edit ? t('L\'orario non è ancora stato inserito. Compilalo tu.') : t('L\'orario non è ancora stato inserito. Lo compilano i rappresentanti.')}</p>
+    {/if}
+    {#if orario.can_edit}
+      <button type="button" class="pulsante pieno grande" onclick={modifica}>{orario.rows.length ? t('Modifica orario') : t('Compila orario')}</button>
+    {/if}
+  {:else if !errore}
+    <p class="dato" role="status">{t('Caricamento…')}</p>
+  {/if}
+</div>
+
+<style>
+  .orario { gap: 16px; }
+  .intesta { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
+  form { display: flex; flex-direction: column; gap: 14px; }
+  .barra { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tabella { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  form table { min-width: 520px; }
+  th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; vertical-align: middle; }
+  @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
+  thead th { border-bottom: 1px solid var(--inchiostro); }
+  tbody th { width: 44px; text-align: left; font-weight: 500; }
+  .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
+  input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
+  input.ora { text-align: left; }
+</style>

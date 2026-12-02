@@ -25,9 +25,9 @@ const evento = (id: string, giorno: string, extra: Partial<Evento> = {}): Evento
 });
 
 describe('date', () => {
-  it('programma di dieci in dieci minuti, senza perdere un orario già scelto', () => {
-    expect(D.minutiScelta('20')).toEqual(['00', '10', '20', '30', '40', '50']);
-    expect(D.minutiScelta('07')).toEqual(['00', '07', '10', '20', '30', '40', '50']);
+  it('programma di cinque in cinque minuti, senza perdere un orario già scelto', () => {
+    expect(D.minutiScelta('05')).toEqual(['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']);
+    expect(D.minutiScelta('07')).toEqual(['00', '05', '07', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']);
   });
   it('la settimana inizia di lunedì', () => {
     expect(D.settimana(D.daChiave('2026-11-29')).map(D.chiave)[0]).toBe('2026-11-23');

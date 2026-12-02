@@ -68,6 +68,8 @@
   {#if righe}<div class="linee"><Fasce {linee} massimo={LINEE} /></div>{/if}
   </div>
 
+  <a href="#/orario" class="pulsante orario">{classe ? t('Visualizza orario ({classe})', { classe }) : t('Visualizza orario')}</a>
+
   <Sblocco />
   <InvitoNotifiche />
 
@@ -96,6 +98,7 @@
   .azioni { display: flex; align-items: center; gap: 4px; }
   .profilo { display: flex; }
   .striscia { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--inchiostro); border-bottom: 1px solid var(--filetto); padding: 6px 0; }
+  .orario { align-self: stretch; justify-content: center; text-align: center; }
   .apertura { display: flex; flex-direction: column; gap: 6px; }
   h1 { font-size: clamp(62px, 20vw, 78px); line-height: .88; letter-spacing: -.015em; }
   .data { font-family: var(--font-titoli); font-style: italic; font-size: 38px; line-height: 1; color: var(--inchiostro-2); }

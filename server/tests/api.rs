@@ -1630,6 +1630,26 @@ async fn representatives_announce_to_their_group_and_mention_classmates() {
 }
 
 #[tokio::test]
+async fn the_timetable_is_read_by_the_class_and_written_by_representatives() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let row = |label: &str, first: &str| json!({"label": label, "cells": [first, "", "", "", "", ""]});
+
+    let (s, empty) = c.get("/api/timetable", &anna).await;
+    assert_eq!((s, empty["rows"].clone(), empty["can_edit"].clone()), (StatusCode::OK, json!([]), json!(false)));
+    assert_eq!(c.get("/api/timetable", &c.admin).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.put("/api/timetable", json!({"rows": [row("1a", "Italiano")]}), &anna).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.put("/api/timetable", json!({"rows": [{"label": "1a", "cells": ["x"]}]}), &rap).await.0, StatusCode::BAD_REQUEST);
+
+    let rows = json!({"rows": [row(" 1a ", " Italiano "), row("", "")]});
+    assert_eq!(c.put("/api/timetable", rows, &rap).await.0, StatusCode::OK);
+    let (_, read) = c.get("/api/timetable", &anna).await;
+    assert_eq!(read["rows"], json!([row("1a", "Italiano")]));
+    assert_eq!(c.get("/api/timetable", &rap).await.1["can_edit"], json!(true));
+}
+
+#[tokio::test]
 async fn important_announcements_ring_at_night_and_mentions_survive_the_switch() {
     let c = Classe::nuova().await;
     let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;

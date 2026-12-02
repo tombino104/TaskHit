@@ -18,6 +18,7 @@ pub mod push;
 pub mod ratelimit;
 pub mod secrets;
 pub mod state;
+pub mod timetable;
 pub mod themes;
 pub mod languages;
 pub mod web;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Ora della pubblicazione, con i minuti di dieci in dieci. Due menu e non il selettore del dispositivo,
+  // Ora della pubblicazione, con i minuti di cinque in cinque. Due menu e non il selettore del dispositivo,
   // che su iPhone mostra comunque tutti i minuti.
   import { minutiScelta } from '../dates';
 
