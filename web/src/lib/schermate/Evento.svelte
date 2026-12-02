@@ -76,7 +76,10 @@
     nota = ''; errore = '';
     scambia(`evento/${altro.id}`);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      pagina?.animate([{ opacity: .25, translate: `${verso * 28}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 180, easing: 'ease-out' });
+      // Si muove solo il contenuto: spostando l'intera pagina il bordo scoperto lasciava una striscia di sfondo di lato.
+      const opzioni = { duration: 180, easing: 'ease-out' };
+      pagina?.animate([{ opacity: .25 }, { opacity: 1 }], opzioni);
+      pagina?.querySelectorAll('.interno, .corpo').forEach((el) => el.animate([{ translate: `${verso * 28}px 0` }, { translate: '0 0' }], opzioni));
     }
   }
   function tasto(e: KeyboardEvent) {

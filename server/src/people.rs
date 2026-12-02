@@ -274,11 +274,27 @@ async fn reject(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
 /// Il nome che resta sugli eventi di chi non c'e' piu'. L'interfaccia lo traduce.
 const REMOVED_NAME: &str = "Account eliminato";
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemoveReq {
+    /// Prova che chi elimina conosce la password, non solo che ha una sessione aperta.
+    auth_key: String,
+}
+
 /// L'admin elimina un account, di qualsiasi ruolo, tranne il proprio: cosi' ne resta sempre uno.
-async fn remove(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+async fn remove(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<RemoveReq>) -> Result<Json<Value>, ApiError> {
     common::require_admin(&user)?;
     if id == user.id {
         return Err(ApiError::Forbidden("non puoi eliminare il tuo account"));
+    }
+    if !st.limiter.hit(&format!("remove:{}", user.id), st.cfg.security.login_attempts_per_minute_user, 60) {
+        return Err(ApiError::TooManyRequests);
+    }
+    let uid = user.id.clone();
+    let hash: String = st.db.run(move |c| Ok(c.query_row("SELECT auth_hash FROM users WHERE id = ?1", params![uid], |r| r.get(0))?)).await?;
+    if !auth::valid_b64(&req.auth_key, Some(32), 64) || !crate::api::verify_blocking(&st, req.auth_key, hash).await? {
+        // Non 401: la sessione e' valida, e' sbagliata la password.
+        return Err(ApiError::Forbidden("password errata"));
     }
     st.db
         .run(move |c| {

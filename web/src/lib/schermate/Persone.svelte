@@ -9,7 +9,7 @@
   import Moderazione from '../ui/Moderazione.svelte';
   import { statoBlocco } from '../moderazione';
   import { api, type InAttesa, type Invito, type Moderato, type Persona, type Ruolo } from '../api';
-  import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
+  import { app, avvisa, eliminaPersona, messaggio, sincronizza } from '../store.svelte';
   import { commuta, NOMI_RUOLO } from '../events';
   import { daSecondi, mese, quantoFa } from '../dates';
   import { orologio } from '../orologio.svelte';
@@ -92,11 +92,20 @@
   // --- Eliminazione ---
   let daEliminare = $state<Persona | null>(null);
   let eliminando = $state(false);
-  function chiediElimina(p: Persona) { daEliminare = p; scelta = null; }
-  async function elimina() {
+  let passwordElimina = $state('');
+  let erroreElimina = $state('');
+  function chiediElimina(p: Persona) { daEliminare = p; passwordElimina = ''; erroreElimina = ''; scelta = null; }
+  async function elimina(ev: SubmitEvent) {
+    ev.preventDefault();
     const p = daEliminare!;
-    eliminando = true;
-    if (await esegui(() => api.eliminaPersona(p.id), t('Account di {nome} eliminato.', { nome: p.display_name }))) daEliminare = null;
+    eliminando = true; erroreElimina = '';
+    try {
+      await eliminaPersona(p.id, passwordElimina);
+      daEliminare = null;
+      avvisa(t('Account di {nome} eliminato.', { nome: p.display_name }));
+      await sincronizza();
+    } catch (e) { erroreElimina = messaggio(e); }
+    passwordElimina = '';
     eliminando = false;
   }
 
@@ -299,7 +308,11 @@
   <Foglio titolo={t('Eliminare l\'account?')} onclose={() => (daEliminare = null)}>
     <p>{t('{nome} non potrà più entrare. Non si può annullare.', { nome: daEliminare.display_name })}</p>
     <p class="nota">{t('Si cancellano accesso, foto, eventi privati ed eventi che riguardano solo questa persona. Gli eventi pubblicati per la classe restano, firmati «Account eliminato».')}</p>
-    <button type="button" class="pulsante pieno grande" disabled={eliminando || !app.online} aria-busy={eliminando} onclick={elimina}>{t('Elimina per sempre')}</button>
+    <form onsubmit={elimina}>
+      <label class="campo"><span class="dato">{t('La tua password')}</span><input type="password" bind:value={passwordElimina} required autocomplete="current-password" /></label>
+      {#if erroreElimina}<p class="errore" role="alert">{erroreElimina}</p>{/if}
+      <button class="pulsante pieno grande" disabled={eliminando || !app.online} aria-busy={eliminando}>{t('Elimina per sempre')}</button>
+    </form>
     <button type="button" class="pulsante" onclick={() => (daEliminare = null)}>{t('Annulla')}</button>
   </Foglio>
 {/if}

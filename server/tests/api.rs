@@ -1343,15 +1343,19 @@ async fn the_admin_deletes_accounts_and_class_events_stay() {
 
     // Solo l'admin elimina, e non se stesso.
     let del = |id: &str| format!("/api/users/{id}/delete");
-    assert_eq!(c.post(&del(&aid), json!({}), &rap).await.0, StatusCode::FORBIDDEN);
+    let pw = json!({"auth_key": key(1)});
+    assert_eq!(c.post(&del(&aid), pw.clone(), &rap).await.0, StatusCode::FORBIDDEN);
     let (_, me) = c.get("/api/me", &c.admin).await;
-    assert_eq!(c.post(&del(me["id"].as_str().unwrap()), json!({}), &c.admin).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&del(me["id"].as_str().unwrap()), pw.clone(), &c.admin).await.0, StatusCode::FORBIDDEN);
+    // Con una sessione aperta ma senza la password giusta non si elimina nessuno.
+    assert_eq!(c.post(&del(&aid), json!({"auth_key": key(9)}), &c.admin).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.get("/api/me", &anna).await.0, StatusCode::OK);
 
     for id in [&aid, &nid, &rid] {
-        let (s, b) = c.post(&del(id), json!({}), &c.admin).await;
+        let (s, b) = c.post(&del(id), pw.clone(), &c.admin).await;
         assert_eq!(s, StatusCode::OK, "{b}");
     }
-    assert_eq!(c.post(&del(&aid), json!({}), &c.admin).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(c.post(&del(&aid), pw.clone(), &c.admin).await.0, StatusCode::NOT_FOUND);
     for cookie in [&anna, &nerd, &rap] {
         assert_eq!(c.get("/api/me", cookie).await.0, StatusCode::UNAUTHORIZED);
     }
@@ -1375,7 +1379,7 @@ async fn the_admin_deletes_accounts_and_class_events_stay() {
 
     // Si elimina anche un altro admin.
     let (bid, _) = c.iscrivi("bis", "admin", 8).await;
-    assert_eq!(c.post(&del(&bid), json!({}), &c.admin).await.0, StatusCode::OK);
+    assert_eq!(c.post(&del(&bid), pw.clone(), &c.admin).await.0, StatusCode::OK);
 }
 
 #[tokio::test]
