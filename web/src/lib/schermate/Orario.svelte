@@ -135,6 +135,8 @@
   form table { min-width: 600px; }
   th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; vertical-align: middle; }
   @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
+  /* Su schermo largo la tabella usa lo spazio: le materie non si spezzano. */
+  @media (min-width: 900px) { .orario { max-width: 1040px; } th, td { font-size: 15px; } tbody td { height: 66px; } }
   thead th { border-bottom: 1px solid var(--inchiostro); }
   tbody th { width: 44px; text-align: left; font-weight: 500; }
   .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
