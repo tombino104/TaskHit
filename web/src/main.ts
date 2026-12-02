@@ -18,5 +18,7 @@ preparaLingua()
   .then(() => Promise.all([import('./App.svelte'), import('./lib/notifiche.svelte')]))
   .then(([{ default: App }, { ascoltaTocchi }]) => {
     ascoltaTocchi();
-    mount(App, { target: document.getElementById('app')! });
+    const radice = document.getElementById('app')!;
+    radice.replaceChildren();
+    mount(App, { target: radice });
   });

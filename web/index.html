@@ -6,10 +6,15 @@
     <meta name="theme-color" content="#F1F0EB" />
     <link rel="icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
+    <script src="/prima.js"></script>
+    <style>
+      /* Finché l'app non è pronta: lo sfondo del tema e il nome, non una pagina vuota. */
+      .attesa { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--sfondo, #F1F0EB); color: var(--inchiostro, #17171B); font: italic 40px/1 'Instrument Serif', 'Times New Roman', serif; }
+    </style>
     <title>TaskHit</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div class="attesa" aria-hidden="true">TaskHit</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
