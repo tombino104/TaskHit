@@ -80,33 +80,57 @@ pub struct Item {
     pub size: u64,
 }
 
-/// `taskhit-AAAAMMGG-HHMMSS-tipo-xxxx.tar` (ora UTC). Qualsiasi altro nome viene ignorato,
-/// quindi un nome arrivato da fuori non puo' uscire dalla cartella.
-fn parse_name(name: &str) -> Option<(Kind, i64)> {
-    let rest = name.strip_prefix("taskhit-")?.strip_suffix(".tar")?;
-    let mut parts = rest.split('-');
-    let (day, time, tag, id) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || id.len() != 4 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+/// `GGMMAAAA-HHMM-tipo.tar` (ora del server; se due cadono nello stesso minuto, `-2`, `-3`...).
+/// Restano valide anche le copie vecchie `taskhit-AAAAMMGG-HHMMSS-tipo-xxxx.tar` (ora UTC).
+/// Qualsiasi altro nome viene ignorato, quindi un nome arrivato da fuori non puo' uscire dalla cartella.
+fn parse_name(name: &str, tz: Tz) -> Option<(Kind, i64)> {
+    let kind_of = |tag: &str| [Kind::Auto, Kind::Manuale, Kind::Caricato, Kind::Sicurezza].into_iter().find(|k| k.tag() == tag);
+    let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+    if let Some(rest) = name.strip_prefix("taskhit-").and_then(|r| r.strip_suffix(".tar")) {
+        let mut parts = rest.split('-');
+        let (day, time, tag, id) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        if parts.next().is_some() || id.len() != 4 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let at = NaiveDateTime::parse_from_str(&format!("{day}{time}"), "%Y%m%d%H%M%S").ok()?;
+        return Some((kind_of(tag)?, at.and_utc().timestamp()));
+    }
+    let mut parts = name.strip_suffix(".tar")?.split('-');
+    let (day, time, tag) = (parts.next()?, parts.next()?, parts.next()?);
+    if let Some(n) = parts.next() {
+        if parts.next().is_some() || n.is_empty() || n.len() > 3 || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    if !digits(day, 8) || !digits(time, 4) {
         return None;
     }
-    let kind = [Kind::Auto, Kind::Manuale, Kind::Caricato, Kind::Sicurezza].into_iter().find(|k| k.tag() == tag)?;
-    let at = NaiveDateTime::parse_from_str(&format!("{day}{time}"), "%Y%m%d%H%M%S").ok()?;
-    Some((kind, at.and_utc().timestamp()))
+    let local = NaiveDateTime::parse_from_str(&format!("{day}{time}"), "%d%m%Y%H%M").ok()?;
+    let at = tz.from_local_datetime(&local).earliest()?;
+    Some((kind_of(tag)?, at.timestamp()))
 }
 
-fn new_name(kind: Kind, at: i64) -> String {
-    let when = DateTime::<Utc>::from_timestamp(at, 0).unwrap_or_default();
-    format!("taskhit-{}-{}-{}.tar", when.format("%Y%m%d-%H%M%S"), kind.tag(), auth::random_hex(2))
+/// Un nome libero nella cartella.
+fn new_name(dir: &Path, kind: Kind, at: i64, tz: Tz) -> String {
+    let when = DateTime::<Utc>::from_timestamp(at, 0).unwrap_or_default().with_timezone(&tz);
+    let base = format!("{}-{}", when.format("%d%m%Y-%H%M"), kind.tag());
+    let mut name = format!("{base}.tar");
+    let mut n = 2;
+    while dir.join(&name).exists() {
+        name = format!("{base}-{n}.tar");
+        n += 1;
+    }
+    name
 }
 
 /// Dal piu' recente al piu' vecchio.
-pub fn list(dir: &Path) -> Vec<Item> {
+pub fn list(dir: &Path, tz: Tz) -> Vec<Item> {
     let Ok(entries) = fs::read_dir(dir) else { return vec![] };
     let mut items: Vec<Item> = entries
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let (kind, created_at) = parse_name(&name)?;
+            let (kind, created_at) = parse_name(&name, tz)?;
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
             Some(Item { name, kind, created_at, size: meta.len() })
         })
@@ -115,8 +139,8 @@ pub fn list(dir: &Path) -> Vec<Item> {
     items
 }
 
-fn prune(dir: &Path, keep: u32) {
-    for old in list(dir).into_iter().skip(keep as usize) {
+fn prune(dir: &Path, keep: u32, tz: Tz) {
+    for old in list(dir, tz).into_iter().skip(keep as usize) {
         if let Err(e) = fs::remove_file(dir.join(&old.name)) {
             tracing::warn!("impossibile eliminare il backup {}: {e}", old.name);
         }
@@ -300,11 +324,12 @@ async fn create(st: &AppState, kind: Kind) -> Result<Item, ApiError> {
     let target = snapshot.to_str().context("percorso non valido")?.to_owned();
     st.db.run(move |c| { c.execute("VACUUM INTO ?1", params![target])?; Ok(()) }).await?;
 
+    let tz = schedule(&st.db).await?.tz;
     let cfg = st.cfg.clone();
     let item = tokio::task::spawn_blocking(move || -> anyhow::Result<Item> {
         let _staging = staging;
         let created_at = now();
-        let name = new_name(kind, created_at);
+        let name = new_name(&cfg.backups_dir(), kind, created_at, tz);
         let manifest = Manifest {
             app: "taskhit".into(),
             format: FORMAT,
@@ -380,12 +405,12 @@ pub async fn run_due(st: &AppState) -> Result<Option<Item>, ApiError> {
         return Ok(None);
     }
     let Some(due) = plan.settings.occurrences(plan.tz, now()).0 else { return Ok(None) };
-    if list(&st.cfg.backups_dir()).iter().any(|i| i.kind == Kind::Auto && i.created_at >= due) {
+    if list(&st.cfg.backups_dir(), plan.tz).iter().any(|i| i.kind == Kind::Auto && i.created_at >= due) {
         return Ok(None);
     }
     match create(st, Kind::Auto).await {
         Ok(item) => {
-            prune(&st.cfg.backups_dir(), plan.settings.keep);
+            prune(&st.cfg.backups_dir(), plan.settings.keep, plan.tz);
             st.db.run(|c| put_setting(c, "backup_last_error", "")).await?;
             Ok(Some(item))
         }
@@ -528,7 +553,7 @@ async fn open_blocking(st: &AppState, bytes: Bytes) -> Result<Opened, ApiError> 
 async fn overview(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
     common::require_admin(&user)?;
     let plan = schedule(&st.db).await?;
-    let items = list(&st.cfg.backups_dir());
+    let items = list(&st.cfg.backups_dir(), plan.tz);
     let next = plan.settings.enabled.then(|| plan.settings.occurrences(plan.tz, now()).1).flatten();
     Ok(Json(json!({
         "settings": plan.settings,
@@ -563,14 +588,14 @@ async fn run_now(State(st): State<AppState>, user: AuthUser) -> Result<Json<Item
     }
     let _guard = st.backup_lock.lock().await;
     let item = create(&st, Kind::Manuale).await?;
-    let keep = schedule(&st.db).await?.settings.keep;
-    prune(&st.cfg.backups_dir(), keep);
+    let plan = schedule(&st.db).await?;
+    prune(&st.cfg.backups_dir(), plan.settings.keep, plan.tz);
     st.db.run(move |c| { put_setting(c, "backup_last_error", "")?; common::audit(c, &user.id, "backup_created", None) }).await?;
     Ok(Json(item))
 }
 
 fn stored(st: &AppState, name: &str) -> Result<PathBuf, ApiError> {
-    parse_name(name).ok_or(ApiError::NotFound)?;
+    parse_name(name, Tz::UTC).ok_or(ApiError::NotFound)?;
     let path = st.cfg.backups_dir().join(name);
     if path.is_file() { Ok(path) } else { Err(ApiError::NotFound) }
 }
@@ -601,7 +626,8 @@ async fn upload(State(st): State<AppState>, user: AuthUser, bytes: Bytes) -> Res
     let _guard = st.backup_lock.lock().await;
     drop(open_blocking(&st, bytes.clone()).await?);
     let created_at = now();
-    let name = new_name(Kind::Caricato, created_at);
+    let tz = schedule(&st.db).await?.tz;
+    let name = new_name(&st.cfg.backups_dir(), Kind::Caricato, created_at, tz);
     write_file(&st.cfg.backups_dir(), &name, |f| Ok(f.write_all(&bytes)?))?;
     st.db.run(move |c| common::audit(c, &user.id, "backup_uploaded", None)).await?;
     Ok(Json(Item { name, kind: Kind::Caricato, created_at, size: bytes.len() as u64 }))
@@ -675,9 +701,14 @@ mod tests {
 
     #[test]
     fn only_well_formed_names_are_accepted() {
-        assert!(parse_name("taskhit-20261126-030000-auto-1a2b.tar").is_some());
-        for bad in ["../secrets/db.key", "taskhit-20261126-030000-auto-1a2b.tar.tmp", "taskhit-20261126-030000-altro-1a2b.tar", "taskhit-x-y-auto-1a2b.tar"] {
-            assert!(parse_name(bad).is_none(), "{bad}");
+        let rome = chrono_tz::Europe::Rome;
+        assert!(parse_name("taskhit-20261126-030000-auto-1a2b.tar", rome).is_some());
+        let (kind, at) = parse_name("26112026-0930-manuale.tar", rome).unwrap();
+        assert_eq!((kind, at), (Kind::Manuale, 1_795_681_800)); // 08:30 UTC
+        assert!(parse_name("26112026-0930-manuale-2.tar", rome).is_some());
+        for bad in ["../secrets/db.key", "taskhit-20261126-030000-auto-1a2b.tar.tmp", "taskhit-20261126-030000-altro-1a2b.tar", "taskhit-x-y-auto-1a2b.tar",
+                    "26112026-0930-altro.tar", "26112026-0930-auto.tar.tmp", "26112026-0930-auto-x.tar", "2611-0930-auto.tar", "../26112026-0930-auto.tar"] {
+            assert!(parse_name(bad, rome).is_none(), "{bad}");
         }
     }
 }
