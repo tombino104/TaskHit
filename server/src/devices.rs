@@ -154,7 +154,7 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
     let plain = |s: &str| (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if req.theme.as_deref().is_some_and(|t| !plain(t))
         || req.language.as_deref().is_some_and(|l| !plain(l))
-        || req.mode.as_deref().is_some_and(|m| !["chiaro", "scuro", "sistema"].contains(&m))
+        || req.mode.as_deref().is_some_and(|m| !["chiaro", "scuro", "sistema", "orari"].contains(&m))
     {
         return Err(ApiError::BadRequest(BAD_SETTINGS));
     }

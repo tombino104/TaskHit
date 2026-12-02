@@ -66,8 +66,10 @@
     const scuro = matchMedia('(prefers-color-scheme: dark)');
     addEventListener('online', su); addEventListener('offline', giu);
     document.addEventListener('visibilitychange', aggiorna);
+    document.addEventListener('visibilitychange', riapplicaTema);
     scuro.addEventListener('change', riapplicaTema);
     const timer = setInterval(aggiorna, INTERVALLO);
+    const cambioOra = setInterval(() => { if (app.preferenze.modo === 'orari') riapplicaTema(); }, 30_000);
     const ritorno = setInterval(() => { if (!app.online) void riprova(); }, ATTESA_RITORNO);
     // I temi salvati valgono subito: con il server assente l'avvio non deve aspettarli.
     app.temi = cachedThemes();
@@ -89,8 +91,10 @@
     return () => {
       removeEventListener('online', su); removeEventListener('offline', giu);
       document.removeEventListener('visibilitychange', aggiorna);
+      document.removeEventListener('visibilitychange', riapplicaTema);
       scuro.removeEventListener('change', riapplicaTema);
       clearInterval(timer);
+      clearInterval(cambioOra);
       clearInterval(ritorno);
     };
   });

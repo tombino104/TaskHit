@@ -1028,7 +1028,53 @@ async fn moderation_suspends_expels_and_asks_for_a_new_name() {
     assert_eq!((s, b["blocked"]["kind"].clone()), (StatusCode::FORBIDDEN, json!("espulso")));
     let (_, meta) = c.get("/api/meta", &rap).await;
     assert!(meta["groups"][0]["members"].as_array().unwrap().iter().all(|m| m["id"] != bid.as_str()));
-    assert_eq!(act(rap.clone(), bid.clone(), json!({"action":"riattiva"})).await, StatusCode::NOT_FOUND, "non e' piu' della classe");
+    assert_eq!(act(rap.clone(), bid.clone(), json!({"action":"riattiva"})).await, StatusCode::OK, "l'espulsione si annulla");
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    assert!(meta["groups"][0]["members"].as_array().unwrap().iter().any(|m| m["id"] == bid.as_str()), "torna in classe");
+    let (s, _, _) = send(&c.app, Method::POST, "/api/auth/login", Some(json!({"username":"bruno prova","auth_key":key(4)})), &[]).await;
+    assert_eq!(s, StatusCode::OK);
+
+    // Anche la richiesta di cambiare nome si ritira.
+    assert_eq!(act(rap.clone(), bid.clone(), json!({"action":"annulla_nome"})).await, StatusCode::BAD_REQUEST);
+    assert_eq!(act(rap.clone(), bid.clone(), json!({"action":"nome","tags":["nome"]})).await, StatusCode::OK);
+    assert_eq!(act(rap.clone(), bid.clone(), json!({"action":"annulla_nome"})).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn expulsions_by_a_representative_need_the_other_representatives() {
+    let c = Classe::nuova().await;
+    let (_, giulia) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, marco) = c.iscrivi("marco", "rappresentante", 6).await;
+    let (bid, _) = c.iscrivi("bruno", "alunno", 4).await;
+    let (_, carla) = c.iscrivi("carla", "alunno", 5).await;
+    let espelli = json!({"action":"espelli","reason":"Account falso"});
+    let uri = |id: &str| format!("/api/users/{id}/sanction");
+    let (s, b) = c.post(&uri(&bid), espelli.clone(), &giulia).await;
+    assert_eq!((s, b["pending"].clone()), (StatusCode::OK, json!(true)));
+    assert_eq!(c.post(&uri(&bid), espelli.clone(), &marco).await.0, StatusCode::CONFLICT, "una richiesta alla volta");
+    let (_, meta) = c.get("/api/meta", &giulia).await;
+    assert!(meta["groups"][0]["members"].as_array().unwrap().iter().any(|m| m["id"] == bid.as_str()), "per ora e' ancora in classe");
+
+    let (_, list) = c.get("/api/moderation", &marco).await;
+    let r = &list["requests"][0];
+    assert_eq!((r["approvals"].clone(), r["needed"].clone(), r["can_approve"].clone(), r["mine"].clone()), (json!(1), json!(2), json!(true), json!(false)));
+    let rid = r["id"].as_str().unwrap().to_owned();
+    let decide = format!("/api/moderation/requests/{rid}/decide");
+    let (_, theirs) = c.get("/api/moderation", &giulia).await;
+    assert_eq!(theirs["requests"][0]["can_approve"], json!(false), "chi ha chiesto ha gia' approvato");
+    // Un alunno non decide; marco rifiuta e la richiesta cade.
+    assert_eq!(c.post(&decide, json!({"approve":true}), &carla).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&decide, json!({"approve":false}), &marco).await.0, StatusCode::OK);
+    assert!(c.get("/api/moderation", &marco).await.1["requests"].as_array().unwrap().is_empty());
+
+    // Nuova richiesta: all'approvazione di marco l'espulsione avviene.
+    assert_eq!(c.post(&uri(&bid), espelli, &giulia).await.0, StatusCode::OK);
+    let (_, list) = c.get("/api/moderation", &marco).await;
+    let rid = list["requests"][0]["id"].as_str().unwrap().to_owned();
+    let (s, b) = c.post(&format!("/api/moderation/requests/{rid}/decide"), json!({"approve":true}), &marco).await;
+    assert_eq!((s, b["expelled"].clone()), (StatusCode::OK, json!(true)));
+    let (s, _, b) = send(&c.app, Method::POST, "/api/auth/login", Some(json!({"username":"bruno prova","auth_key":key(4)})), &[]).await;
+    assert_eq!((s, b["blocked"]["kind"].clone()), (StatusCode::FORBIDDEN, json!("espulso")));
 }
 
 #[tokio::test]

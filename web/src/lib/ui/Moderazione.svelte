@@ -15,13 +15,15 @@
   let giorni = $state<number | null>(7);
   let errore = $state('');
   let occupato = $state(false);
+  let richiesta = false;
 
   /** L'altro ruolo tra alunno e nerd; l'admin cambia i ruoli dalla scheda della persona. */
   const altroRuolo = $derived(app.utente?.role !== 'rappresentante' || persona.block ? null
     : persona.role === 'alunno' ? 'nerd' as const : persona.role === 'nerd' ? 'alunno' as const : null);
   const AZIONI = $derived<[Azione | 'ruolo', string][]>([
     ...(altroRuolo ? [['ruolo', altroRuolo === 'nerd' ? t('Rendi Nerd') : t('Rendi Alunno')] as ['ruolo', string]] : []),
-    ...(persona.block ? [['riattiva', t('Riattiva l’account')] as [Azione, string]] : []),
+    ...(persona.block ? [['riattiva', persona.block.kind === 'espulso' ? t('Annulla l’espulsione') : t('Riattiva l’account')] as [Azione, string]] : []),
+    ...(persona.renaming ? [['annulla_nome', t('Annulla la richiesta di nome')] as [Azione, string]] : []),
     ...(persona.block?.kind === 'espulso' ? [] : [
       ['sospendi', t('Sospendi')] as [Azione, string],
       ['nome', t('Chiedi di cambiare nome')] as [Azione, string],
@@ -35,10 +37,11 @@
   const SPIEGA: Record<Azione | 'ruolo', string> = $derived({
     ruolo: altroRuolo === 'nerd' ? t('Potrà proporre modifiche agli eventi della classe: le approvano i rappresentanti.') : t('Non potrà più proporre modifiche agli eventi della classe.'),
     sospendi: t('Esce subito e non può entrare. Al prossimo accesso legge il motivo.'),
-    espelli: t('Esce dalla classe e l’account resta bloccato, con il motivo.'),
+    espelli: app.utente?.role === 'rappresentante' ? t('Esce dalla classe e l’account resta bloccato, con il motivo. Se ci sono altri rappresentanti devono approvare tutti.') : t('Esce dalla classe e l’account resta bloccato, con il motivo.'),
     nome: t('Potrà solo leggere finché non sceglie un nome diverso.'),
     foto: t('La foto viene cancellata. Potrà caricarne un’altra.'),
-    riattiva: t('Potrà di nuovo entrare. Se era espulso, l’admin deve rimetterlo in classe.'),
+    riattiva: persona.block?.kind === 'espulso' ? t('Torna nella classe e potrà di nuovo entrare.') : t('Potrà di nuovo entrare.'),
+    annulla_nome: t('Non dovrà più cambiare nome.'),
   });
 
   async function conferma() {
@@ -47,14 +50,14 @@
     errore = ''; occupato = true;
     try {
       if (azione === 'ruolo') await api.salvaPersona(persona.id, { role: altroRuolo! });
-      else await api.sanziona(persona.id, {
+      else if ((await api.sanziona(persona.id, {
         action: azione,
         ...(conMotivo ? { tags: $state.snapshot(motivi), reason: testo.trim() || undefined } : {}),
         ...(azione === 'sospendi' && giorni ? { days: giorni } : {}),
-      });
+      })).pending) richiesta = true;
       await sincronizza();
       await onfatto?.();
-      avvisa(t('Fatto.'));
+      avvisa(richiesta ? t('Richiesta inviata agli altri rappresentanti.') : t('Fatto.'));
       onclose();
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }

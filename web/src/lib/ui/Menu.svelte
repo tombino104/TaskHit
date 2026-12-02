@@ -2,6 +2,7 @@
   import { t } from '../i18n';
   // Navigazione principale: barra in basso sul telefono.
   import Icona, { type NomeIcona } from './Icona.svelte';
+  import Avatar from './Avatar.svelte';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
   import { stato } from '../schermate/vistaCalendario.svelte';
@@ -25,7 +26,8 @@
 
 {#snippet voce(v: Voce)}
   <a href="#/{v.id}" aria-current={rotta.nome === v.id ? 'page' : undefined}>
-    <Icona nome={v.icona} spessore={rotta.nome === v.id ? 1.6 : 1.5} />{v.nome}
+    {#if v.id === 'profilo' && !admin}<span class="foto" class:attiva={rotta.nome === 'profilo'}><Avatar nome={app.utente?.display_name ?? ''} persona={app.utente?.id} size={26} tono="neutro" /></span>
+    {:else}<Icona nome={v.icona} spessore={rotta.nome === v.id ? 1.6 : 1.5} />{/if}{v.nome}
     {#if v.id === 'inbox' && app.inbox.unread && rotta.nome !== 'inbox'}
       <span class="conta"><span class="nascosto">{t('Non lette:')} </span>{app.inbox.unread > 99 ? '99+' : app.inbox.unread}</span>
     {:else if v.id === 'persone' && app.meta?.pending && rotta.nome !== 'persone'}
@@ -53,6 +55,8 @@
   a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; color: var(--attenuato); font-size: 11px; }
   nav.gestione { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; }
+  .foto { display: flex; border-radius: 50%; outline: 2px solid transparent; outline-offset: 1px; }
+  .foto.attiva { outline-color: var(--inchiostro); }
   .aggiungi { justify-self: center; width: 50px; height: 50px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); }
   .conta { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accento); color: var(--su-accento); font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
   @media (min-width: 900px) { nav { display: none; } }

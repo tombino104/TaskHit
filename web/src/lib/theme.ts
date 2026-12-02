@@ -6,13 +6,33 @@ const PREF_VECCHIA = 'th-theme-pref'; // 'system' oppure l'id di un tema
 
 const SAFE_FONT = /^[A-Za-z0-9 \-]{1,40}$/;
 
-export type Modo = 'chiaro' | 'scuro' | 'sistema';
+export type Modo = 'chiaro' | 'scuro' | 'sistema' | 'orari';
 export type Tipo = 'chiaro' | 'scuro';
 /** Si sceglie un tema e, separatamente, la modalità: ogni tema ha la versione chiara e quella scura. */
 export interface Preferenze { modo: Modo; tema: string }
 export const PREFERENZE_BASE: Preferenze = { modo: 'sistema', tema: 'carta' };
 
-export const tipoDi = (pref: Preferenze, prefersDark: boolean): Tipo => (pref.modo === 'sistema' ? (prefersDark ? 'scuro' : 'chiaro') : pref.modo);
+/** Con la modalità «Orari» il tema è scuro tra le due ore scelte (anche a cavallo della mezzanotte). Restano su questo dispositivo. */
+export interface Orari { scuroDa: string; scuroFino: string }
+export const ORARI_BASE: Orari = { scuroDa: '20:00', scuroFino: '07:00' };
+const ORARI = 'th-theme-orari';
+const ORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+export function getOrari(): Orari {
+  try {
+    const o = JSON.parse(localStorage.getItem(ORARI) ?? 'null') as Partial<Orari> | null;
+    return { scuroDa: o?.scuroDa && ORA.test(o.scuroDa) ? o.scuroDa : ORARI_BASE.scuroDa, scuroFino: o?.scuroFino && ORA.test(o.scuroFino) ? o.scuroFino : ORARI_BASE.scuroFino };
+  } catch { return { ...ORARI_BASE }; }
+}
+export const setOrari = (o: Orari): void => { try { localStorage.setItem(ORARI, JSON.stringify(o)); } catch { /* storage non disponibile */ } };
+const minuti = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+export function scuroAdesso(o: Orari, adesso: Date): boolean {
+  const da = minuti(o.scuroDa), fino = minuti(o.scuroFino), ora = adesso.getHours() * 60 + adesso.getMinutes();
+  if (da === fino) return false;
+  return da < fino ? ora >= da && ora < fino : ora >= da || ora < fino;
+}
+
+export const tipoDi = (pref: Preferenze, prefersDark: boolean, adesso: Date = new Date(), orari: Orari = getOrari()): Tipo =>
+  pref.modo === 'sistema' ? (prefersDark ? 'scuro' : 'chiaro') : pref.modo === 'orari' ? (scuroAdesso(orari, adesso) ? 'scuro' : 'chiaro') : pref.modo;
 
 let sfondoTema: string | undefined;
 let tintaCima: string | null = null;

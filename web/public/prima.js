@@ -6,6 +6,12 @@
     var pref = { modo: 'sistema', tema: 'carta' };
     try { var p = JSON.parse(localStorage.getItem('th-theme-prefs') || 'null'); if (p) { pref.modo = p.modo || pref.modo; pref.tema = p.tema || pref.tema; } } catch (e) {}
     var scuro = pref.modo === 'scuro' || (pref.modo === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches);
+    if (pref.modo === 'orari') {
+      var o = JSON.parse(localStorage.getItem('th-theme-orari') || 'null') || {};
+      var m = function (h, base) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(h) ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : base; };
+      var da = m(o.scuroDa, 1200), fino = m(o.scuroFino, 420), d = new Date(), ora = d.getHours() * 60 + d.getMinutes();
+      scuro = da === fino ? false : da < fino ? ora >= da && ora < fino : ora >= da || ora < fino;
+    }
     var tipo = scuro ? 'scuro' : 'chiaro';
     var temi = JSON.parse(localStorage.getItem('th-theme-cache') || '[]');
     var tema = temi.filter(function (t) { return t.id === pref.tema; })[0] || temi.filter(function (t) { return t.id === 'carta'; })[0] || temi[0];

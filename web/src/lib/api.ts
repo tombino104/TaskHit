@@ -68,8 +68,13 @@ export interface Me extends User {
   recovery_ready?: boolean;
 }
 export interface Blocco { kind: 'sospeso' | 'espulso'; until: number | null; reason: string; tags: string[] }
-export type Azione = 'sospendi' | 'espelli' | 'nome' | 'foto' | 'riattiva';
+export type Azione = 'sospendi' | 'espelli' | 'nome' | 'annulla_nome' | 'foto' | 'riattiva';
 export interface Moderato { id: string; name: string; role: Ruolo; class_ids: string[]; photo: number | null; block: Blocco | null; renaming: boolean; can_moderate: boolean }
+/** Un rappresentante che espelle ha bisogno del sì degli altri rappresentanti della classe. */
+export interface RichiestaEspulsione {
+  id: string; user_id: string; name: string; by: string; reason: string; tags: string[];
+  approvals: number; needed: number; mine: boolean; can_approve: boolean; approved: boolean;
+}
 export interface Kdf { alg: string; m_kib: number; t: number; p: number; len: number }
 export interface SetupStatus { needs_setup: boolean; kdf: Kdf }
 export interface LoginResult { user: User; kdf_salt: string; wrapped_key: string }
@@ -185,7 +190,7 @@ export interface Dispositivo {
   id: string; current: boolean; created_at: number; last_seen: number; user_agent: string | null; device: DescrizioneDispositivo | null; notifications: boolean;
 }
 /** Le impostazioni che seguono la persona su tutti i dispositivi. */
-export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema'; language?: string }
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; prefs: PreferenzePush }
@@ -211,8 +216,9 @@ export const api = {
   salvaMe: (b: { first_name?: string; last_name?: string; profile_blob?: string }) => call<Ok>('PATCH', '/api/me', b),
   salvaFoto: (data: string) => call<Ok>('PUT', '/api/me/photo', { data }),
   togliFoto: () => call<Ok>('POST', '/api/me/photo/delete', {}),
-  moderazione: () => call<{ users: Moderato[] }>('GET', '/api/moderation'),
-  sanziona: (userId: string, b: { action: Azione; tags?: string[]; reason?: string; days?: number }) => call<Ok>('POST', `/api/users/${id(userId)}/sanction`, b),
+  moderazione: () => call<{ users: Moderato[]; requests: RichiestaEspulsione[] }>('GET', '/api/moderation'),
+  decidiEspulsione: (richiesta: string, approve: boolean) => call<{ ok: boolean; expelled: boolean }>('POST', `/api/moderation/requests/${id(richiesta)}/decide`, { approve }),
+  sanziona: (userId: string, b: { action: Azione; tags?: string[]; reason?: string; days?: number }) => call<{ ok: boolean; pending: boolean }>('POST', `/api/users/${id(userId)}/sanction`, b),
   dispositivi: () => call<{ devices: Dispositivo[] }>('GET', '/api/me/sessions'),
   /** Senza `id` disconnette tutti gli altri. */
   disconnetti: (auth_key: string, deviceId?: string) => call<Ok>('POST', '/api/me/sessions/revoke', { auth_key, id: deviceId }),

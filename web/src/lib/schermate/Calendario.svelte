@@ -243,7 +243,9 @@
   .vuoto.stretto { padding: 8px 0; }
 
   @media (min-width: 900px) {
-    .calendario { max-width: 800px; }
+    .calendario { max-width: 1180px; }
+    .griglia button { min-height: 92px; }
+    .numero { font-size: 15px; width: 28px; height: 28px; }
     .calendario.ampia { max-width: none; --margine: 36px; gap: 22px; }
     header, .barra, .giornata { padding-left: 0; padding-right: 0; }
     .frecce { gap: 10px; }

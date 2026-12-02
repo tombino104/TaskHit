@@ -1,6 +1,5 @@
 <script lang="ts">
   import { t } from '../i18n';
-  import Avatar from '../ui/Avatar.svelte';
   import Icona from '../ui/Icona.svelte';
   import RigaEvento from '../ui/RigaEvento.svelte';
   import Fasce from '../ui/Fasce.svelte';
@@ -36,7 +35,7 @@
       <span class="marchio">TaskHit</span>
       <div class="azioni">
         <a href="#/cerca" class="tondo" aria-label={t('Cerca')}><Icona nome="cerca" /></a>
-        <a href="#/profilo" class="profilo" aria-label={t('Il tuo profilo')}><Avatar nome={app.utente?.display_name ?? ''} persona={app.utente?.id} /></a>
+        <a href="#/orario" class="tondo" aria-label={t('Orario')}><Icona nome="orologio" /></a>
       </div>
     </div>
     <div class="dato striscia">
@@ -68,8 +67,6 @@
   {#if righe}<div class="linee"><Fasce {linee} massimo={LINEE} /></div>{/if}
   </div>
 
-  <a href="#/orario" class="pulsante orario">{classe ? t('Visualizza orario ({classe})', { classe }) : t('Visualizza orario')}</a>
-
   <Sblocco />
   <InvitoNotifiche />
 
@@ -96,9 +93,7 @@
   header { display: flex; flex-direction: column; gap: 10px; }
   .alto { display: flex; align-items: center; justify-content: space-between; }
   .azioni { display: flex; align-items: center; gap: 4px; }
-  .profilo { display: flex; }
   .striscia { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--inchiostro); border-bottom: 1px solid var(--filetto); padding: 6px 0; }
-  .orario { align-self: stretch; justify-content: center; text-align: center; }
   .apertura { display: flex; flex-direction: column; gap: 6px; }
   h1 { font-size: clamp(62px, 20vw, 78px); line-height: .88; letter-spacing: -.015em; }
   .data { font-family: var(--font-titoli); font-style: italic; font-size: 38px; line-height: 1; color: var(--inchiostro-2); }

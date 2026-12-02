@@ -4,8 +4,8 @@
   import Avatar from '../ui/Avatar.svelte';
   import Icona from '../ui/Icona.svelte';
   import Moderazione from '../ui/Moderazione.svelte';
-  import { api, type Moderato } from '../api';
-  import { app, messaggio } from '../store.svelte';
+  import { api, type Moderato, type RichiestaEspulsione } from '../api';
+  import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { NOMI_RUOLO } from '../events';
   import { statoBlocco } from '../moderazione';
 
@@ -13,15 +13,24 @@
   const classi = $derived(app.meta?.groups.filter((g) => g.mine && g.kind === 'classe') ?? []);
 
   let moderati = $state<Moderato[]>([]);
+  let richieste = $state<RichiestaEspulsione[]>([]);
   let errore = $state('');
   async function carica() {
     if (app.utente?.role !== 'rappresentante') return;
-    try { moderati = (await api.moderazione()).users; errore = ''; } catch (e) { errore = messaggio(e); }
+    try { const m = await api.moderazione(); moderati = m.users; richieste = m.requests; errore = ''; } catch (e) { errore = messaggio(e); }
   }
   $effect(() => { void app.ultimaSync; void carica(); });
 
   let scelto = $state<Moderato | null>(null);
   const moderabile = (id: string) => moderati.find((p) => p.id === id && p.can_moderate);
+  async function decidi(r: RichiestaEspulsione, approva: boolean) {
+    try {
+      const esito = await api.decidiEspulsione(r.id, approva);
+      await sincronizza();
+      await carica();
+      avvisa(esito.expelled ? t('{nome} è stato espulso.', { nome: r.name }) : approva ? t('Approvato.') : r.mine ? t('Richiesta ritirata.') : t('Richiesta rifiutata.'));
+    } catch (e) { errore = messaggio(e); }
+  }
   const sospesi = $derived(moderati.filter((p) => p.block));
 </script>
 
@@ -46,6 +55,22 @@
   {:else}
     <p class="lede">{t('Non fai ancora parte di una classe.')}</p>
   {/each}
+
+  {#if rappresentante && richieste.length}
+    <section aria-label={t('Richieste di espulsione')}>
+      <h2 class="dato">{t('Richieste di espulsione')}</h2>
+      <ul class="elenco">
+        {#each richieste as r (r.id)}
+          <li class="richiesta">
+            <span class="voce chi"><span>{r.name}</span><span class="tenue">{t('Chiesta da {nome} · {si} su {su}', { nome: r.mine ? t('te') : r.by, si: r.approvals, su: r.needed })}{r.reason ? ` · «${r.reason}»` : ''}</span></span>
+            {#if r.can_approve}<button type="button" class="collegamento" onclick={() => decidi(r, true)}>{t('Approva')}</button>{/if}
+            {#if r.can_approve || r.mine}<button type="button" class="collegamento" onclick={() => decidi(r, false)}>{r.mine ? t('Ritira') : t('Rifiuta')}</button>
+            {:else if r.approved}<span class="nota">{t('Approvata da te')}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if rappresentante && sospesi.length}
     <section aria-label={t('Sospesi')}>
@@ -73,4 +98,5 @@
   .elenco > li { min-height: 68px; }
   .chi { flex: 1; font-size: 15px; }
   .chi .tenue { font-size: 12px; }
+  .richiesta { flex-wrap: wrap; gap: 8px 14px; }
 </style>

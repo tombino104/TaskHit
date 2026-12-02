@@ -25,7 +25,7 @@
   const compleanno = $derived(
     profilo === null ? t('Bloccato') : profilo.compleanno ? `${daChiave(profilo.compleanno).getDate()} ${mese(daChiave(profilo.compleanno))}` : t('Non indicato'),
   );
-  const nomeTema = $derived(app.preferenze.modo === 'sistema' ? t('Sistema') : app.preferenze.modo === 'chiaro' ? t('Chiaro') : t('Scuro'));
+  const nomeTema = $derived(app.preferenze.modo === 'sistema' ? t('Sistema') : app.preferenze.modo === 'orari' ? t('Orari') : app.preferenze.modo === 'chiaro' ? t('Chiaro') : t('Scuro'));
 
   let foglio = $state<'' | 'modifica' | 'privacy' | 'password' | 'recupero' | 'esci'>('');
   let sblocco = $state(false);

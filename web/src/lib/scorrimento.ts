@@ -34,12 +34,20 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
     if (verso) vai(verso);
   };
   const annulla = () => (inizio = null);
-  // Un gesto sul trackpad arriva come tanti piccoli passi: conta una volta sola finché non si ferma.
+  // Un gesto sul trackpad arriva come tanti piccoli passi (poi l'inerzia): conta una volta sola finché non si ferma.
+  // Cambiando evento sparisce l'elemento sotto il cursore: il browser continua a mandare i passi a quello,
+  // perciò si ascolta sulla finestra, e un gesto nuovo si riconosce perché la spinta torna a crescere.
+  let prima = 0;
   const ruota = (e: WheelEvent) => {
-    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || scorreDaSe(e.target, nodo)) return;
+    const da = e.target as Node | null;
+    if (da?.isConnected && !nodo.contains(da)) return;
+    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || (da?.isConnected && scorreDaSe(da, nodo))) return;
     e.preventDefault();
+    const forza = Math.abs(e.deltaX);
+    if (fatto && forza > prima + 6) { somma = 0; fatto = false; }
+    prima = forza;
     clearTimeout(pausa);
-    pausa = setTimeout(() => { somma = 0; fatto = false; }, 250);
+    pausa = setTimeout(() => { somma = 0; fatto = false; prima = 0; }, 250);
     somma += e.deltaX;
     if (!fatto && Math.abs(somma) > 60) { fatto = true; vai(somma > 0 ? 1 : -1); }
   };
@@ -47,7 +55,7 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
   nodo.addEventListener('touchstart', tocca, { passive: true });
   nodo.addEventListener('touchend', lascia);
   nodo.addEventListener('touchcancel', annulla);
-  nodo.addEventListener('wheel', ruota, { passive: false });
+  addEventListener('wheel', ruota, { passive: false, capture: true });
   return {
     update(nuovo: (verso: -1 | 1) => void) { vai = nuovo; },
     destroy() {
@@ -55,7 +63,7 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
       nodo.removeEventListener('touchstart', tocca);
       nodo.removeEventListener('touchend', lascia);
       nodo.removeEventListener('touchcancel', annulla);
-      nodo.removeEventListener('wheel', ruota);
+      removeEventListener('wheel', ruota, { capture: true });
     },
   };
 }
