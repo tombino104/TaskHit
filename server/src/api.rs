@@ -225,9 +225,9 @@ pub async fn verify_blocking(st: &AppState, auth_key: String, stored: String) ->
     tokio::task::spawn_blocking(move || auth::verify_auth_key(&auth_key, &stored)).await.map_err(ApiError::internal)
 }
 
-/// Tentativi sbagliati da un indirizzo in 15 minuti, poi pausa: breve, perche' a scuola molti condividono l'IP.
-const FAILED_PER_IP: u32 = 25;
-const FAILED_WINDOW: u64 = 900;
+/// Tentativi sbagliati da un indirizzo: 10 in 5 minuti oppure 15 in 10, poi pausa fino a fine finestra.
+/// Breve, perche' a scuola molti condividono l'IP.
+const FAILED_LIMITS: [(&str, u32, u64); 2] = [("login-failed-5m", 10, 300), ("login-failed-10m", 15, 600)];
 const USER_ANY_IP_FACTOR: u32 = 10;
 
 async fn login(
@@ -245,7 +245,7 @@ async fn login(
     // Quello largo per solo nome ferma chi prova da molti indirizzi insieme.
     if !st.limiter.hit(&format!("login-user:{username}:{ip}"), sec.login_attempts_per_minute_user, 60)
         || !st.limiter.hit(&format!("login-user:{username}"), sec.login_attempts_per_minute_user.saturating_mul(USER_ANY_IP_FACTOR), 60)
-        || st.limiter.exceeded(&format!("login-failed:{ip}"), FAILED_PER_IP)
+        || FAILED_LIMITS.iter().any(|(k, n, _)| st.limiter.exceeded(&format!("{k}:{ip}"), *n))
     {
         return Err(ApiError::TooManyRequests);
     }
@@ -274,7 +274,7 @@ async fn login(
     let now = now_secs() as i64;
 
     let Some((id, display_name, role, _hash, kdf_salt, wrapped_key, disabled, pending)) = row.filter(|_| verified) else {
-        st.limiter.hit(&format!("login-failed:{ip}"), FAILED_PER_IP, FAILED_WINDOW);
+        for (k, n, w) in FAILED_LIMITS { st.limiter.hit(&format!("{k}:{ip}"), n, w); }
         let _ = st.db.run(move |c| { c.execute("INSERT INTO audit_log (at, action) VALUES (?1, 'login_failed')", params![now])?; Ok(()) }).await;
         return Err(ApiError::Unauthorized);
     };
