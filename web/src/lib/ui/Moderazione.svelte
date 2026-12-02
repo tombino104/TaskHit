@@ -29,6 +29,8 @@
       ['espelli', t('Espelli')] as [Azione, string],
     ]),
   ]);
+  const RUOLO = $derived(AZIONI.filter(([id]) => id === 'ruolo'));
+  const MODERAZIONE = $derived(AZIONI.filter(([id]) => id !== 'ruolo'));
   const conMotivo = $derived(azione === 'sospendi' || azione === 'espelli' || azione === 'nome');
   const SPIEGA: Record<Azione | 'ruolo', string> = $derived({
     ruolo: altroRuolo === 'nerd' ? t('Potrà proporre modifiche agli eventi della classe: le approvano i rappresentanti.') : t('Non potrà più proporre modifiche agli eventi della classe.'),
@@ -58,19 +60,24 @@
   }
 </script>
 
+{#snippet gruppo(titolo: string, voci: [Azione | 'ruolo', string][])}
+  <fieldset>
+    <legend class="dato">{titolo}</legend>
+    <div class="scelte" role="radiogroup" aria-label={titolo}>
+      {#each voci as [id, nome] (id)}
+        <button type="button" role="radio" class="scelta" aria-checked={azione === id} onclick={() => { azione = id; errore = ''; }}>{nome}</button>
+      {/each}
+    </div>
+  </fieldset>
+{/snippet}
+
 <Foglio titolo={persona.name} {onclose}>
   {#if persona.block}
     <p class="errore">{statoBlocco(persona.block)}{persona.block.tags.length ? ` · ${nomiMotivi(persona.block.tags)}` : ''}{persona.block.reason ? ` · «${persona.block.reason}»` : ''}</p>
   {/if}
-  <fieldset>
-    <legend class="dato">{t('Cosa vuoi fare')}</legend>
-    <div class="scelte" role="radiogroup" aria-label={t('Azione')}>
-      {#each AZIONI as [id, nome] (id)}
-        <button type="button" role="radio" class="scelta" aria-checked={azione === id} onclick={() => { azione = id; errore = ''; }}>{nome}</button>
-      {/each}
-    </div>
-    {#if azione}<p class="nota spiega">{SPIEGA[azione]}</p>{/if}
-  </fieldset>
+  {#if RUOLO.length}{@render gruppo(t('Ruolo'), RUOLO)}{/if}
+  {#if MODERAZIONE.length}{@render gruppo(RUOLO.length ? t('Moderazione') : t('Cosa vuoi fare'), MODERAZIONE)}{/if}
+  {#if azione}<p class="nota spiega">{SPIEGA[azione]}</p>{/if}
 
   {#if conMotivo}
     <fieldset>
