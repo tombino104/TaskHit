@@ -13,8 +13,11 @@
   let errore = $state('');
   let bozza = $state<RigaOrario[] | null>(null);
   let occupato = $state(false);
+  /** Una cella è «id della materia» oppure «id|aula». */
+  const leggi = (c: string) => { const [idm = '', ...resto] = c.split('|'); return { id: idm, aula: resto.join('|') }; };
+  const unisci = (idm: string, aula: string) => (idm ? (aula.trim() ? `${idm}|${aula.replaceAll('|', '').trim()}` : idm) : '');
   const materie = $derived(app.meta?.tags ?? []);
-  const materia = (idm: string) => materie.find((m) => m.id === idm);
+  const materia = (c: string) => materie.find((m) => m.id === leggi(c).id);
   /** Le ore uguali una sotto l'altra, nello stesso giorno, diventano un blocco solo (come le ore doppie). */
   const blocchi = $derived.by(() => {
     const righe = orario?.rows ?? [];
@@ -69,10 +72,13 @@
                 <th scope="row"><input class="ora" aria-label={t('Nome dell\'ora {n}', { n: i + 1 })} bind:value={r.label} maxlength="20" /></th>
                 {#each r.cells as _, d (d)}
                   <td>
-                    <select aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} bind:value={r.cells[d]} style:border-left-color={materia(r.cells[d]!)?.color}>
+                    <select aria-label={t('{giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })} value={leggi(r.cells[d]!).id}
+                      onchange={(e) => (r.cells[d] = unisci(e.currentTarget.value, leggi(r.cells[d]!).aula))} style:border-left-color={materia(r.cells[d]!)?.color}>
                       <option value="">—</option>
                       {#each materie as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
                     </select>
+                    <input class="aula" placeholder={t('Aula')} maxlength="20" disabled={!leggi(r.cells[d]!).id} aria-label={t('Aula, {giorno}, ora {n}', { giorno: GIORNI[d]!, n: i + 1 })}
+                      value={leggi(r.cells[d]!).aula} oninput={(e) => (r.cells[d] = unisci(leggi(r.cells[d]!).id, e.currentTarget.value))} />
                   </td>
                 {/each}
               </tr>
@@ -99,7 +105,7 @@
                 {#each blocchi[i]! as b, d (d)}
                   {#if !b.salta}
                     <td rowspan={b.span} class:oggi={d === oggi} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
-                      {#if materia(b.c)}<span class="materia">{materia(b.c)!.name}</span>{/if}
+                      {#if materia(b.c)}<span class="materia">{materia(b.c)!.name}</span>{#if leggi(b.c).aula}<span class="sala">{leggi(b.c).aula}</span>{/if}{/if}
                     </td>
                   {/if}
                 {/each}
@@ -126,7 +132,7 @@
   .barra { display: flex; flex-wrap: wrap; gap: 8px; }
   .tabella { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  form table { min-width: 520px; }
+  form table { min-width: 600px; }
   th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; vertical-align: middle; }
   @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
   thead th { border-bottom: 1px solid var(--inchiostro); }
@@ -139,4 +145,6 @@
   tbody th { vertical-align: top; padding-top: 6px; }
   td.piena { padding: 4px 3px; border: 2px solid var(--sfondo); background: color-mix(in srgb, var(--colore) 42%, var(--superficie)); font-weight: 600; }
   .materia { display: block; }
+  .sala { display: block; margin-top: 2px; font-size: 0.85em; font-style: italic; font-weight: 400; }
+  input.aula { margin-top: 4px; font-size: 11px; }
 </style>

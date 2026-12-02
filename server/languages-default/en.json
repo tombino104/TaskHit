@@ -224,6 +224,8 @@
   "Ogni settimana": "Every week",
   "Personalizzata": "Custom",
   "Giorni": "Days",
+  "Aula": "Room",
+  "Aula, {giorno}, ora {n}": "Room, {giorno}, period {n}",
   "Orario ({fuso})": "Time ({fuso})",
   "Conserva": "Keep",
   "backup più recenti": "most recent backups",
