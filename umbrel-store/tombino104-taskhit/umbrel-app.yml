@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.24.1"
+version: "0.25.0"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.24.1: interrogazioni a turno. Il rappresentante le accende nella classe da Impostazioni, Plugin, e dal «+» sceglie le date con i posti; chi si prenota prima prende il posto, nell'evento si vedono i nomi e in Oggi il riquadro «Turni aperti» fa tornare alla scelta. Il «+» dei rappresentanti offre anche l'annuncio, e il nuovo evento è più leggero da compilare. I plugin hanno tre livelli: admin, classe e singolo; l'interruttore per tutto il server ora è solo dell'admin."
+releaseNotes: "Novità 0.25.0: gli annunci stanno in Bacheca, foglietti appesi da timbrare con «Presa visione». Nell'Inbox si possono svuotare le notifiche, «Da approvare» è una scheda della stessa pagina e aprire un evento segna le sue notifiche come lette. Dopo un aggiornamento compare una volta un riquadro con le novità. Prima, 0.24: interrogazioni a turno, che il rappresentante accende nella classe da Impostazioni, Plugin."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
