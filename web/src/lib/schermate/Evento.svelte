@@ -7,7 +7,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import Turni from '../ui/Turni.svelte';
   import { api, type VoceStoria } from '../api';
-  import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
+  import { app, avvisa, eliminaEvento, eventoVisto, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
   import { scorrimento } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
@@ -42,6 +42,9 @@
     const id = rotta.arg;
     untrack(() => void sincronizza().catch(() => { /* resta quello che c'è */ }).finally(() => (cercato = id)));
   });
+
+  // Guardare l'evento vale come aver letto le sue notifiche, anche se arrivano mentre è aperto.
+  $effect(() => { if (evento && !evento.attesa) void eventoVisto(evento); });
 
   // Sul telefono, barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
   $effect(() => { if (evento) return tingiCima(tinta); });

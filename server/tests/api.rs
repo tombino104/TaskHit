@@ -558,6 +558,15 @@ async fn public_events_follow_roles_and_fill_the_inbox() {
     assert_eq!(c.post(&one, json!({"read": true}), &alunno).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 0);
 
+    // Aprire l'evento segna le sue notizie, solo a chi lo apre.
+    assert_eq!(c.post(&one, json!({"read": false}), &alunno).await.0, StatusCode::OK);
+    assert_eq!(c.post(&format!("/api/inbox/events/{id}/read"), json!({}), &rap).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 1);
+    assert_eq!(c.post(&format!("/api/inbox/events/{id}/read"), json!({}), &alunno).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &alunno).await.1["unread"], 0);
+    assert_eq!(c.post("/api/inbox/clear", json!({}), &alunno).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &alunno).await.1["items"], json!([]));
+
     let (s, _) = c.post(&format!("{uri}/delete"), json!({"rev":2}), &alunno).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
     let (s, _) = c.post(&format!("{uri}/delete"), json!({"rev":2}), &rap).await;
@@ -1704,7 +1713,12 @@ async fn representatives_announce_to_their_group_and_mention_classmates() {
     let (_, ugo) = c.iscrivi("ugo", "alunno", 5).await;
     assert_eq!(c.get("/api/inbox", &ugo).await.1["announcements"][0]["read"], json!(true));
 
-    c.post("/api/inbox/read", json!({}), &anna).await;
+    // Svuotare l'Inbox non e' una presa visione; quella si da' sul singolo annuncio, ognuno per se'.
+    let seen = format!("/api/announcements/{}/seen", made["id"].as_str().unwrap());
+    c.post("/api/inbox/clear", json!({}), &anna).await;
+    assert_eq!(c.post(&seen, json!({}), &nerd).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["announcements"][0]["read"], json!(false));
+    assert_eq!(c.post(&seen, json!({}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/inbox", &anna).await.1["announcements"][0]["read"], json!(true));
 
     let uri = format!("/api/announcements/{}/delete", made["id"].as_str().unwrap());
@@ -1817,7 +1831,9 @@ async fn settings_follow_the_account() {
     assert_eq!(c.put("/api/me/settings", json!({"theme":"lavagna","mode":"scuro"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.put("/api/me/settings", json!({"language":"en"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"], json!({"theme":"lavagna","mode":"scuro","language":"en"}));
-    for bad in [json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"})] {
+    assert_eq!(c.put("/api/me/settings", json!({"news":"0.25.0"}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"]["news"], "0.25.0");
+    for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"})] {
         let (s, _) = c.put("/api/me/settings", bad.clone(), &anna).await;
         assert!(s.is_client_error(), "{bad}");
     }
@@ -1972,6 +1988,9 @@ async fn oral_test_slots_go_to_whoever_books_first() {
     assert_eq!(s, StatusCode::OK, "{made}");
     let ids: Vec<String> = made["event_ids"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect();
     assert_eq!(c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().len(), 1, "un giro e' una notizia sola");
+
+    c.post(&format!("/api/inbox/events/{}/read", ids[1]), json!({}), &anna).await;
+    assert_eq!(c.get("/api/inbox", &anna).await.1["unread"], 0, "aprire una data vale per il giro");
 
     let book = |i: usize| format!("/api/turns/events/{}/book", ids[i]);
     assert_eq!(c.post(&book(0), json!({}), &anna).await.0, StatusCode::OK);

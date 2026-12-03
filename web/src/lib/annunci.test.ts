@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Annuncio, Membro } from './api';
-import { dividiAnnunci, inserisciMenzione, menzionati, menzioneInCorso, pezzi, suggerimenti } from './annunci';
+import { inserisciMenzione, menzionati, menzioneInCorso, pezzi, storto, suggerimenti } from './annunci';
 
 const membri = [{ id: 'a', name: 'Anna' }, { id: 'ar', name: 'Anna Rossi' }, { id: 'n', name: 'Nicolò De Luca' }] as Membro[];
 
@@ -27,10 +27,10 @@ describe('menzioni', () => {
 });
 
 describe('bacheca', () => {
-  it('tiene in evidenza i recenti e quelli non letti', () => {
-    const adesso = new Date('2026-11-30T12:00:00');
-    const voce = (id: string, giorni: number, read: boolean) => ({ id, read, at: adesso.getTime() / 1000 - giorni * 86_400 }) as Annuncio;
-    const { recenti, passati } = dividiAnnunci([voce('nuovo', 1, true), voce('vecchio', 20, true), voce('mai letto', 30, false)], adesso);
-    expect([recenti.map((a) => a.id), passati.map((a) => a.id)]).toEqual([['nuovo', 'mai letto'], ['vecchio']]);
+  it('appende i foglietti appena storti, ognuno sempre allo stesso modo', () => {
+    const gradi = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'].map(storto);
+    expect(gradi.every((g) => Math.abs(g) <= .9)).toBe(true);
+    expect(new Set(gradi).size).toBeGreaterThan(2);
+    expect(storto('a1')).toBe(gradi[0]);
   });
 });

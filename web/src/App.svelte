@@ -17,7 +17,6 @@
   import ComponiTurni from './lib/schermate/ComponiTurni.svelte';
   import Inbox from './lib/schermate/Inbox.svelte';
   import Dispositivi from './lib/schermate/Dispositivi.svelte';
-  import Approvazioni from './lib/schermate/Approvazioni.svelte';
   import Profilo from './lib/schermate/Profilo.svelte';
   import Aspetto from './lib/schermate/Aspetto.svelte';
   import Plugin from './lib/schermate/Plugin.svelte';
@@ -33,6 +32,7 @@
   import BandaOffline from './lib/ui/BandaOffline.svelte';
   import ComponiLavori from './lib/schermate/ComponiLavori.svelte';
   import ServeHttps from './lib/schermate/ServeHttps.svelte';
+  import Novita from './lib/ui/Novita.svelte';
   import TiraPerRicaricare from './lib/ui/TiraPerRicaricare.svelte';
 
   /** Ogni quanto si ricontrolla il server mentre l'app è visibile. */
@@ -116,6 +116,8 @@
   const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie', 'orario']).includes(rotta.nome)
     && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
+  // Le approvazioni sono una scheda dell'Inbox: il vecchio indirizzo (usato dalle notifiche) porta lì.
+  $effect(() => { if (fase === 'pronta' && app.utente && !admin && rotta.nome === 'approvazioni') sostituisci('inbox/approvazioni'); });
 
   /** L'ordine delle sezioni nei menù: decide da che parte entra la pagina. */
   const ORDINE = ['oggi', 'calendario', 'orario', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
@@ -156,7 +158,6 @@
         {#key `${rotta.nome}/${rotta.arg}/${app.eventi.some((e) => e.id === rotta.arg)}`}<ModificaEvento />{/key}
       {:else if rotta.nome === 'turni'}{#key rotta.arg}<ComponiTurni />{/key}
       {:else if rotta.nome === 'inbox'}<Inbox />
-      {:else if rotta.nome === 'approvazioni'}<Approvazioni />
       {:else if rotta.nome === 'profilo'}<Profilo />
       {:else if rotta.nome === 'aspetto'}<Aspetto />
       {:else if rotta.nome === 'plugin'}<Plugin />
@@ -174,6 +175,7 @@
       {/if}
     </main>
     {#if conMenu}<Menu />{/if}
+    {#if !admin}{#key app.utente.id}<Novita />{/key}{/if}
   </div>
 {/if}
 

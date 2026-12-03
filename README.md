@@ -29,8 +29,8 @@
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e i plugin della classe; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
-- **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
-- **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
+- **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici, che si può svuotare; le proposte da approvare sono nella stessa pagina.
+- **Bacheca**: gli annunci dei rappresentanti, con menzioni (`@nome`), sono foglietti appesi in una scheda dell'Inbox, da timbrare con la presa visione; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.
 - **Nerd scelti in classe**: il rappresentante passa un compagno da alunno a Nerd e viceversa da **La mia classe**.

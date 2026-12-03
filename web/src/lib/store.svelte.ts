@@ -13,6 +13,7 @@ import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notif
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
 import { questoDispositivo } from './dispositivi';
+import { daLeggere } from './letture';
 import { accoda, codaDi, raccogliInviati, riprovabile, rispecchiaCoda, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
 import { rotta } from './router.svelte';
 
@@ -137,6 +138,21 @@ const maiuscolaFrase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).rep
 const leggi = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T; } catch { return null; } };
 const scrivi = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* spazio esaurito */ } };
 const cancella = (k: string) => { try { localStorage.removeItem(k); } catch { /* ignora */ } };
+
+/** Su questo dispositivo l'app era già in uso quando è stata aperta. */
+export const appGiaUsata = leggi<unknown>(COPIA) !== null;
+
+const NOVITA_LETTE = 'th-novita';
+const segnoNovita = (versione: string) => `${app.utente?.id}:${versione}`;
+export const novitaLetta = (versione: string): boolean =>
+  app.utente?.settings?.news === versione || leggi<string>(NOVITA_LETTE) === segnoNovita(versione);
+/** Vale per la persona, su tutti i suoi dispositivi. */
+export function novitaLette(versione: string): void {
+  if (!app.utente) return;
+  scrivi(NOVITA_LETTE, segnoNovita(versione));
+  daInviare({ news: versione });
+  if (app.online) void invia({ news: versione });
+}
 
 interface Copia { utente: Me; meta: Meta; eventi: EventoServer[]; inbox: Inbox; orario?: Orario | null; at: number }
 interface Sblocco { username: string; kdf_salt: string; kdf: Kdf; wrapped_key: string }
@@ -591,6 +607,30 @@ export async function segnaNotifica(id: string, letta: boolean): Promise<void> {
   n.read = letta;
   app.inbox.unread += letta ? -1 : 1;
   try { await api.segnaNotifica(id, letta); } catch (e) { n.read = !letta; app.inbox.unread += letta ? 1 : -1; throw e; }
+  await sincronizza();
+}
+
+export async function svuotaInbox(): Promise<void> {
+  await api.svuotaInbox();
+  await sincronizza();
+}
+
+/** Aprendo un evento le sue notizie risultano lette. Se il server non risponde le rimette la prossima lettura. */
+export async function eventoVisto(evento: Evento): Promise<void> {
+  const nuove = daLeggere(app.inbox.items, evento);
+  if (!nuove.length || !app.online) return;
+  for (const n of nuove) n.read = true;
+  app.inbox.unread -= nuove.length;
+  await api.eventoLetto(evento.id).catch(() => {});
+}
+
+/** La presa visione di un annuncio. Si vede subito e torna indietro se il server rifiuta. */
+export async function presaVisione(id: string): Promise<void> {
+  const a = app.inbox.announcements?.find((x) => x.id === id);
+  if (!a || a.read) return;
+  a.read = true;
+  app.inbox.unread--;
+  try { await api.annuncioVisto(id); } catch (e) { a.read = false; app.inbox.unread++; throw e; }
   await sincronizza();
 }
 

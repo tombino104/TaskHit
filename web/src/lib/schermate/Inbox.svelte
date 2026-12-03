@@ -1,8 +1,9 @@
 <script lang="ts">
   import { t } from '../i18n';
   import Annunci from '../ui/Annunci.svelte';
+  import Approvazioni from '../ui/Approvazioni.svelte';
   import { rotta } from '../router.svelte';
-  import { app, avvisa, leggiTutto, messaggio, segnaNotifica } from '../store.svelte';
+  import { app, avvisa, leggiTutto, messaggio, segnaNotifica, svuotaInbox } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { colore, nomeSoggetto, metaNotifica, righeModifiche } from '../events';
   import { decideProposte, vedeProposte } from '../lavori';
@@ -30,7 +31,7 @@
   };
   /** Dove porta la notifica: l'approvazione, l'evento se esiste ancora, altrimenti niente. */
   const destinazione = (n: Notifica): string | undefined =>
-    n.kind === 'proposal' ? '#/approvazioni' : n.event_id && app.eventi.some((e) => e.id === n.event_id) ? `#/evento/${n.event_id}` : undefined;
+    n.kind === 'proposal' ? '#/inbox/approvazioni' : n.event_id && app.eventi.some((e) => e.id === n.event_id) ? `#/evento/${n.event_id}` : undefined;
 
   const gruppi = $derived.by(() => {
     const out: { nome: string; voci: Notifica[] }[] = [];
@@ -43,8 +44,14 @@
     return out;
   });
 
-  /** #/inbox/annunci apre la bacheca. */
-  const annunci = $derived(rotta.arg === 'annunci');
+  /** Le tre schede stanno nella stessa pagina: #/inbox, #/inbox/annunci (la bacheca) e #/inbox/approvazioni. */
+  const scheda = $derived(rotta.arg === 'annunci' || rotta.arg === 'approvazioni' ? rotta.arg : 'notifiche');
+  let svuotare = $state(false);
+  $effect(() => { void scheda; svuotare = false; });
+  async function svuota() {
+    if (!svuotare) { svuotare = true; return; }
+    try { await svuotaInbox(); } catch (e) { avvisa(messaggio(e)); } finally { svuotare = false; }
+  }
   const annunciNuovi = $derived((app.inbox.announcements ?? []).filter((a) => !a.read).length);
   const novita = $derived(app.inbox.unread - annunciNuovi);
 
@@ -105,19 +112,24 @@
 <div class="schermata con-menu inbox">
   <header>
     <h1>{t('Inbox')}</h1>
-    {#if app.inbox.unread}<button type="button" class="collegamento" disabled={!app.online} onclick={segna}>{t('Segna tutto come letto')}</button>{/if}
+    <div class="comandi">
+      {#if app.inbox.unread}<button type="button" class="collegamento" disabled={!app.online} onclick={segna}>{t('Segna tutto come letto')}</button>{/if}
+      {#if scheda === 'notifiche' && app.inbox.items.length}<button type="button" class="collegamento" disabled={!app.online} onclick={svuota}>{svuotare ? t('Tocca ancora per svuotare') : t('Svuota notifiche')}</button>{/if}
+    </div>
   </header>
 
   <nav aria-label={t('Sezioni inbox')} class="schede">
-    <a href="#/inbox" aria-current={annunci ? undefined : 'page'}>{t('Notifiche')} {#if novita > 0}<span class="pallino">{novita}</span>{/if}</a>
-    <a href="#/inbox/annunci" aria-current={annunci ? 'page' : undefined}>{t('Annunci')} {#if annunciNuovi}<span class="pallino">{annunciNuovi}</span>{/if}</a>
+    <a href="#/inbox" aria-current={scheda === 'notifiche' ? 'page' : undefined}>{t('Notifiche')} {#if novita > 0}<span class="pallino">{novita}</span>{/if}</a>
+    <a href="#/inbox/annunci" aria-current={scheda === 'annunci' ? 'page' : undefined}>{t('Bacheca')} {#if annunciNuovi}<span class="pallino">{annunciNuovi}</span>{/if}</a>
     {#if proposte}
-      <a href="#/approvazioni">{decide ? t('Da approvare') : t('Le mie proposte')} {#if app.inbox.to_approve}<span class="pallino">{app.inbox.to_approve}</span>{/if}</a>
+      <a href="#/inbox/approvazioni" aria-current={scheda === 'approvazioni' ? 'page' : undefined}>{decide ? t('Da approvare') : t('Le mie proposte')} {#if app.inbox.to_approve}<span class="pallino">{app.inbox.to_approve}</span>{/if}</a>
     {/if}
   </nav>
 
-  {#if annunci}
+  {#if scheda === 'annunci'}
     <Annunci />
+  {:else if scheda === 'approvazioni'}
+    <Approvazioni />
   {:else}
   <div role="radiogroup" aria-label={t('Filtra per tipo di modifica')} class="filtri">
     {#each FILTRI as [id, nome] (id)}
@@ -169,6 +181,8 @@
 <style>
   .inbox { gap: 14px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .comandi { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+  .comandi .collegamento { min-height: 32px; font-size: 13px; }
   h1 { font-size: 64px; line-height: .9; }
   .filtri { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
   .filtri .scelta { flex: none; min-height: 34px; font-size: 13px; }

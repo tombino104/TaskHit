@@ -1,18 +1,12 @@
-// Annunci e menzioni: le funzioni pure dietro la bacheca nell'Inbox.
+// Annunci e menzioni: le funzioni pure dietro la bacheca.
 import type { Annuncio, Gruppo, Me, Membro, Meta } from './api';
-
-/** Quelli più vecchi di così, una volta letti, passano nella cronologia. */
-const GIORNI_IN_EVIDENZA = 7;
 
 /** Dove si può scrivere un annuncio: solo il rappresentante, nei gruppi stabili di cui fa parte. */
 export const gruppiPerAnnunci = (utente: Pick<Me, 'role'> | null | undefined, meta: Pick<Meta, 'groups'> | null | undefined): Gruppo[] =>
   utente?.role === 'rappresentante' ? (meta?.groups.filter((g) => g.mine && !g.work) ?? []) : [];
 
-export function dividiAnnunci(annunci: Annuncio[], adesso: Date): { recenti: Annuncio[]; passati: Annuncio[] } {
-  const limite = adesso.getTime() / 1000 - GIORNI_IN_EVIDENZA * 86_400;
-  const recente = (a: Annuncio) => !a.read || a.at >= limite;
-  return { recenti: annunci.filter(recente), passati: annunci.filter((a) => !recente(a)) };
-}
+/** Di quanti gradi pende il foglietto: poco, e sempre uguale per lo stesso annuncio. */
+export const storto = (id: string): number => ([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 5 - 2) * .45;
 
 /** Il testo a pezzi, con le menzioni da evidenziare. I nomi più lunghi hanno la precedenza. */
 export function pezzi(testo: string, menzioni: Membro[]): { testo: string; chi?: string }[] {

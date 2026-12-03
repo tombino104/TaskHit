@@ -207,7 +207,7 @@ export interface Dispositivo {
   id: string; current: boolean; created_at: number; last_seen: number; user_agent: string | null; device: DescrizioneDispositivo | null; notifications: boolean;
 }
 /** Le impostazioni che seguono la persona su tutti i dispositivi. */
-export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string }
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; /** La versione di cui si sono già lette le novità. */ news?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }
@@ -293,6 +293,9 @@ export const api = {
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
   eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),
+  svuotaInbox: () => call<Ok>('POST', '/api/inbox/clear', {}),
+  eventoLetto: (eventId: string) => call<Ok>('POST', `/api/inbox/events/${id(eventId)}/read`, {}),
+  annuncioVisto: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/seen`, {}),
   segnaNotifica: (id: string, read: boolean) => call<Ok>('POST', `/api/inbox/${id}/read`, { read }),
   proposte: () => call<{ proposals: Proposta[] }>('GET', '/api/proposals'),
   decidi: (proposalId: string, approve: boolean) => call<Ok>('POST', `/api/proposals/${id(proposalId)}/decide`, { approve }, true),

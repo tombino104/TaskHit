@@ -21,7 +21,8 @@ use serde_json::{Value, json};
 
 const MAX_TEXT: usize = 2000;
 const MAX_MENTIONS: usize = 40;
-const MAX_LISTED: i64 = 100;
+/// Il server li tiene tutti; la bacheca ne scarica i piu' recenti.
+const MAX_LISTED: i64 = 300;
 /// Annunci che una persona puo' pubblicare in un'ora.
 const MAX_PER_HOUR: u32 = 20;
 
@@ -29,6 +30,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/announcements", post(create))
         .route("/announcements/{id}/delete", post(delete))
+        .route("/announcements/{id}/seen", post(seen))
 }
 
 const NOT_ALLOWED: &str = "solo i rappresentanti del gruppo possono pubblicare annunci";
@@ -162,6 +164,21 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
         })
         .await?;
     Ok(Json(json!({ "id": id })))
+}
+
+/// Presa visione: vale solo per chi la da'.
+async fn seen(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    st.db
+        .run(move |c| {
+            c.execute(
+                "UPDATE inbox SET read_at = ?3 WHERE user_id = ?1 AND kind = 'announcement' AND read_at IS NULL
+                    AND json_extract(diff, '$.announcement_id') = ?2",
+                params![user.id, id, now()],
+            )?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Lo toglie chi lo ha scritto, o un rappresentante del gruppo.

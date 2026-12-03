@@ -115,7 +115,6 @@
         {/if}
       </div>
     {/each}
-    <button type="button" class="pulsante tratteggiato installa" disabled><Icona nome="piu" size={18} />{t('Installa plugin · in arrivo')}</button>
   </section>
 </div>
 
@@ -135,7 +134,6 @@
   .riga { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--inchiostro); }
   .voce-plugin .serif { font-size: 26px; line-height: 1.1; }
   .voce-plugin .mono { font-size: 10.5px; }
-  .installa { width: 100%; margin-top: 16px; }
   .plugin-uno { margin-bottom: 18px; }
   .plugin-uno .nota { padding-top: 10px; }
 </style>

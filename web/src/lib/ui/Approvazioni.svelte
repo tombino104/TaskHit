@@ -1,8 +1,9 @@
+<!-- La scheda «Da approvare» dell’Inbox. -->
 <script lang="ts">
   import { t } from '../i18n';
   import { onMount } from 'svelte';
-  import Avatar from '../ui/Avatar.svelte';
-  import Icona from '../ui/Icona.svelte';
+  import Avatar from './Avatar.svelte';
+  import Icona from './Icona.svelte';
   import { api, type Proposta, type TipoProposta } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
@@ -77,14 +78,9 @@
   }
 </script>
 
-<div class="schermata approvazioni">
-  <a href="#/inbox" class="torna"><Icona nome="sinistra" size={20} />{t('Inbox')}</a>
-
+<div class="approvazioni">
   <header>
-    <div>
-      <h1>{decide ? t('Da approvare') : t('Le mie proposte')}</h1>
-      {#if caricate}<span class="mono">{restanti ? t('{n} IN ATTESA', { n: restanti }) : t('TUTTO FATTO')}</span>{/if}
-    </div>
+    {#if caricate}<span class="mono">{restanti ? t('{n} IN ATTESA', { n: restanti }) : t('TUTTO FATTO')}</span>{/if}
     <p class="lede">{decide ? t('Proposte in attesa. Nella classe decidono i rappresentanti, nei gruppi di lavoro il capogruppo; chi propone riceve l’esito nell’Inbox.') : t('Le tue modifiche in attesa. Riceverai l’esito nell’Inbox.')}</p>
   </header>
 
@@ -149,10 +145,8 @@
 </div>
 
 <style>
-  .approvazioni { gap: 16px; }
+  .approvazioni { display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
-  header div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
-  h1 { font-size: clamp(44px, 14vw, 54px); line-height: .92; }
   header .mono { font-size: 13px; color: var(--inchiostro-2); }
   .lede { font-size: 14px; }
   article { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--inchiostro); padding: 14px 0 6px; }

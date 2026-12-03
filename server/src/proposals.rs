@@ -23,6 +23,8 @@ pub fn routes() -> Router<AppState> {
         .route("/proposals", get(list))
         .route("/proposals/{id}/decide", post(decide))
         .route("/inbox", get(inbox))
+        .route("/inbox/clear", post(clear))
+        .route("/inbox/events/{id}/read", post(mark_event))
         .route("/inbox/read", post(mark_read))
         .route("/inbox/{id}/read", post(mark_one))
 }
@@ -208,6 +210,34 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
 #[derive(Deserialize)]
 struct ReadBody {
     read: bool,
+}
+
+/// Svuota l'Inbox. Le righe degli annunci restano: dicono cosa in bacheca e' ancora da vedere.
+async fn clear(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
+    st.db
+        .run(move |c| {
+            c.execute("DELETE FROM inbox WHERE user_id = ?1 AND kind <> 'announcement'", params![user.id])?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Chi apre un evento ha visto le sue notizie. La notizia di un giro di turni vale per tutte le sue date;
+/// le richieste da approvare restano finche' non si decide.
+async fn mark_event(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    st.db
+        .run(move |c| {
+            c.execute(
+                "UPDATE inbox SET read_at = ?3 WHERE user_id = ?1 AND read_at IS NULL AND kind IN ('added', 'modified', 'deleted', 'decision')
+                    AND (event_id = ?2 OR (json_extract(diff, '$.turns') IS NOT NULL AND event_id IN
+                         (SELECT event_id FROM turn_slots WHERE round_id = (SELECT round_id FROM turn_slots WHERE event_id = ?2))))",
+                params![user.id, id, now()],
+            )?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Una notifica sola, letta o da rileggere.
