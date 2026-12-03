@@ -732,13 +732,22 @@ async fn the_admin_runs_the_server_and_stays_out_of_the_class() {
     for (uri, body) in [("/api/tags", json!({"name":"Fisica","color":"#112233"})), ("/api/labels", json!({"name":"Gita"}))] {
         assert_eq!(c.post(uri, body, &rap).await.0, StatusCode::OK, "{uri}");
     }
-    let plugin = json!({"scope":"instance","enabled":false});
-    let (s, _, _) = send(&c.app, Method::PUT, "/api/plugins/grafico", Some(plugin.clone()), &[("cookie", &nerd)]).await;
-    assert_eq!(s, StatusCode::FORBIDDEN, "i plugin per tutti: solo admin e rappresentanti");
-    let (s, _, _) = send(&c.app, Method::PUT, "/api/plugins/grafico", Some(plugin.clone()), &[("cookie", &rap)]).await;
-    assert_eq!(s, StatusCode::OK);
-    let (s, _, _) = send(&c.app, Method::PUT, "/api/plugins/grafico", Some(plugin), &[("cookie", &c.admin)]).await;
-    assert_eq!(s, StatusCode::OK);
+    // I plugin: l'admin li mette a disposizione, il rappresentante li usa nella sua classe.
+    let (server, class) = (json!({"scope":"instance","enabled":false}), json!({"scope":"class","group_id":c.group,"enabled":false}));
+    for (body, who, want) in [
+        (&server, &nerd, StatusCode::FORBIDDEN),
+        (&server, &rap, StatusCode::FORBIDDEN),
+        (&class, &nerd, StatusCode::FORBIDDEN),
+        (&class, &c.admin, StatusCode::FORBIDDEN),
+        (&class, &rap, StatusCode::OK),
+        (&server, &c.admin, StatusCode::OK),
+    ] {
+        let (s, _, b) = send(&c.app, Method::PUT, "/api/plugins/grafico", Some(body.clone()), &[("cookie", who)]).await;
+        assert_eq!(s, want, "{body}: {b}");
+    }
+    let on = json!({"scope":"class","group_id":c.group,"enabled":true});
+    let (s, _, _) = send(&c.app, Method::PUT, "/api/plugins/grafico", Some(on), &[("cookie", &rap)]).await;
+    assert_eq!(s, StatusCode::CONFLICT, "quello che l'admin non offre non si accende");
 
     // Chi diventa admin esce dalla classe, anche se la richiesta indica ancora i gruppi.
     let (s, _, _) = send(&c.app, Method::PATCH, &format!("/api/users/{rid}"), Some(json!({"role":"admin","group_ids":[c.group]})), &[("cookie", &c.admin)]).await;
@@ -1938,4 +1947,67 @@ async fn a_creation_sent_twice_happens_once() {
     other["payload"] = json!(B64.encode([4u8; 40]));
     assert_eq!(c.post("/api/events", other, &anna).await.0, StatusCode::CONFLICT);
     assert_eq!(c.post("/api/events", private, &nerd).await.0, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn oral_test_slots_go_to_whoever_books_first() {
+    let c = Classe::nuova().await;
+    let (rid, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (aid, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let (_, bruno) = c.iscrivi("bruno", "alunno", 4).await;
+    let (_, nino) = c.iscrivi("nino", "nerd", 5).await;
+    let day = 86_400;
+    let soon = taskhit_server::common::now() + 5 * day;
+    let round = json!({"group_id": c.group, "title": "Storia", "closes_at": soon - day, "dates": [{"starts_at": soon, "seats": 1}, {"starts_at": soon + day, "seats": 2}]});
+
+    // Spento di partenza: lo accende solo il rappresentante, e nessuno lo nasconde per se'.
+    assert_eq!(c.post("/api/turns", round.clone(), &rap).await.0, StatusCode::FORBIDDEN);
+    let (s, _, _) = send(&c.app, Method::PUT, "/api/plugins/turni", Some(json!({"scope":"user","enabled":false})), &[("cookie", &anna)]).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let on = json!({"scope":"class","group_id":c.group,"enabled":true});
+    let (s, _, b) = send(&c.app, Method::PUT, "/api/plugins/turni", Some(on), &[("cookie", &rap)]).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(c.post("/api/turns", round.clone(), &nino).await.0, StatusCode::FORBIDDEN);
+    let (s, made) = c.post("/api/turns", round, &rap).await;
+    assert_eq!(s, StatusCode::OK, "{made}");
+    let ids: Vec<String> = made["event_ids"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect();
+    assert_eq!(c.get("/api/inbox", &anna).await.1["items"].as_array().unwrap().len(), 1, "un giro e' una notizia sola");
+
+    let book = |i: usize| format!("/api/turns/events/{}/book", ids[i]);
+    assert_eq!(c.post(&book(0), json!({}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.post(&book(0), json!({}), &anna).await.0, StatusCode::OK, "ripetere non fa danni");
+    assert_eq!(c.post(&book(0), json!({}), &bruno).await.0, StatusCode::CONFLICT, "posto preso");
+    assert_eq!(c.post(&book(1), json!({}), &anna).await.0, StatusCode::OK, "cambiare data libera l'altra");
+    assert_eq!(c.post(&book(0), json!({}), &bruno).await.0, StatusCode::OK);
+    let view = |list: &[Value], id: &str| list.iter().find(|e| e["id"] == id).unwrap()["turns"].clone();
+    let seen = view(&c.eventi(&anna).await, &ids[0]);
+    assert_eq!(seen["booked"][0]["name"], "bruno Prova");
+    assert_eq!(seen["mine"], ids[1].as_str());
+    assert_eq!((seen["dates"][0]["taken"].clone(), seen["dates"][1]["taken"].clone(), seen["can_manage"].clone()), (json!(1), json!(1), json!(false)));
+    assert_eq!(c.post(&format!("/api/turns/events/{}/leave", ids[0]), json!({}), &bruno).await.0, StatusCode::OK);
+
+    // Il rappresentante corregge i nomi, anche oltre i posti; gli altri no.
+    let assign = format!("/api/turns/events/{}/assign", ids[0]);
+    assert_eq!(c.post(&assign, json!({"user_id": aid, "assigned": true}), &nino).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&assign, json!({"user_id": aid, "assigned": true}), &rap).await.0, StatusCode::OK);
+    assert_eq!(c.post(&assign, json!({"user_id": rid, "assigned": true}), &rap).await.0, StatusCode::OK);
+    assert_eq!(view(&c.eventi(&rap).await, &ids[0])["booked"].as_array().unwrap().len(), 2);
+
+    // Sorteggio: restano bruno e nino, e due posti nella seconda data.
+    let rotondo = view(&c.eventi(&rap).await, &ids[0]);
+    assert_eq!(rotondo["missing"].as_array().unwrap().len(), 2);
+    let draw = format!("/api/turns/{}/draw", rotondo["round_id"].as_str().unwrap());
+    assert_eq!(c.post(&draw, json!({}), &anna).await.0, StatusCode::FORBIDDEN);
+    let (s, out) = c.post(&draw, json!({}), &rap).await;
+    assert_eq!((s, out["drawn"].clone(), out["left"].clone()), (StatusCode::OK, json!(2), json!(0)), "{out}");
+
+    // Eliminata una data, chi c'era torna libero; spento il plugin, non si vede piu' niente.
+    let (s, _) = c.post(&format!("/api/events/{}/delete", ids[1]), json!({"rev":1}), &rap).await;
+    assert_eq!(s, StatusCode::OK);
+    let after = view(&c.eventi(&rap).await, &ids[0]);
+    assert_eq!((after["dates"].as_array().unwrap().len(), after["missing"].as_array().unwrap().len()), (1, 2));
+    let off = json!({"scope":"class","group_id":c.group,"enabled":false});
+    send(&c.app, Method::PUT, "/api/plugins/turni", Some(off), &[("cookie", &rap)]).await;
+    assert!(c.eventi(&anna).await[0]["turns"].is_null());
+    assert_eq!(c.post(&book(0), json!({}), &bruno).await.0, StatusCode::FORBIDDEN);
 }

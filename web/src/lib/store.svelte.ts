@@ -163,7 +163,7 @@ async function componi(): Promise<void> {
       id: g.id, privato: g.visibility === 'private', rev: g.rev, owner_id: g.owner_id,
       group_id: g.data?.group_id ?? null, subject_id: g.data?.subject_id ?? null,
       created_at: g.created_at, updated_at: g.updated_at, created_by: g.created_by, updated_by: g.updated_by,
-      approved_by: g.approved_by, proposed: g.proposed, publish_at: g.publish_at ?? null,
+      approved_by: g.approved_by, proposed: g.proposed, publish_at: g.publish_at ?? null, turns: g.turns ?? null,
     });
   }
   const utente = app.utente;

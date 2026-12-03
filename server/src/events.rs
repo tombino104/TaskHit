@@ -220,6 +220,13 @@ pub fn insert_public(c: &Connection, id: &str, d: &Data, who: &Actor<'_>) -> Res
     record(c, "added", id, who, d, None, None, 1)
 }
 
+/// Un evento pubblico che non entra da solo nell'Inbox: chi lo crea avvisa a modo suo (un giro di turni).
+pub fn insert_silent(c: &Connection, id: &str, d: &Data, author: &str) -> Result<(), ApiError> {
+    insert_row(c, id, d, author, None)?;
+    c.execute("INSERT INTO event_history (event_id, at, actor_id, kind) VALUES (?1, ?2, ?3, 'added')", params![id, now(), author])?;
+    common::log_change(c, "event", id, "upsert", Some(&d.group_id), None, 1)
+}
+
 /// Rende visibile un evento programmato: solo ora compare nella cronologia e nell'Inbox degli altri.
 fn release(c: &Connection, id: &str, rev: i64, d: &Data, who: &str) -> Result<(), ApiError> {
     // `updated_at` e' adesso: un avviso la cui ora e' passata mentre l'evento era nascosto non suona.
@@ -258,6 +265,10 @@ pub fn update_public(c: &Connection, id: &str, rev: i64, old: &Data, d: &Data, w
                 starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, rev = rev + 1 WHERE id = ?1",
         params![id, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), who.id, now()],
     )?;
+    // Una data dei turni spostata a un altro gruppo smette di essere una data dei turni.
+    if old.group_id != d.group_id {
+        c.execute("DELETE FROM turn_slots WHERE event_id = ?1", params![id])?;
+    }
     record(c, "modified", id, who, d, Some(&old.group_id), Some(&changes), rev + 1)?;
     Ok(true)
 }
@@ -267,6 +278,8 @@ pub fn delete_public(c: &Connection, id: &str, rev: i64, d: &Data, who: &Actor<'
         "UPDATE events SET deleted_at = ?2, updated_by = ?3, updated_at = ?2, rev = rev + 1 WHERE id = ?1",
         params![id, now(), who.id],
     )?;
+    // Chi si era prenotato torna libero di scegliere un'altra data.
+    c.execute("DELETE FROM turn_slots WHERE event_id = ?1", params![id])?;
     // Le proposte ancora aperte su un evento eliminato non hanno piu' senso.
     c.execute(
         "UPDATE proposals SET status = 'rejected', decided_by = ?2, decided_at = ?3 WHERE event_id = ?1 AND status = 'pending'",
@@ -344,7 +357,9 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                     "data": data_from_row(r, 15)?,
                 }))
             })?;
-            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+            let mut found = rows.collect::<Result<Vec<_>, _>>()?;
+            crate::turns::attach(c, &user, &mut found)?;
+            Ok(found)
         })
         .await?;
     Ok(Json(json!({ "events": events })))

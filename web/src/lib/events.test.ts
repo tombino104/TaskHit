@@ -15,7 +15,7 @@ const meta: Meta = {
     { id: 'vac', name: 'Vacanze', subs: [], personal: false, hidden: false, days_off: true },
   ],
   groups: [], pending: 0, settings: { instance_name: '', public_url: '', school_year: '', timezone: '' },
-  plugins: { grafico: { user: true, instance: true } },
+  plugins: { grafico: { user: true, instance: true }, turni: { user: true, instance: true } },
 };
 const quando = (giorno: string, ora = '08:00') => D.aSecondi(giorno, ora);
 const evento = (id: string, giorno: string, extra: Partial<Evento> = {}): Evento => ({

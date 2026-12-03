@@ -22,11 +22,13 @@
 ## Cosa fa
 
 - **Calendario** per giorno, settimana e mese, con materie di vari colori, tipi di evento, filtri e ricerca. Si scorre con le frecce, con il dito o con il trackpad; «Oggi» riporta alla data di oggi.
-- **Crea dal «+»**: i rappresentanti scelgono tra evento e annuncio. La scheda dell'evento tiene aperti titolo, tipo e materia; il resto si apre al tocco.
+- **Interrogazioni a turno**: il rappresentante apre le date con i posti, la classe si prenota (vale chi arriva prima) e i nomi si vedono dentro l'evento; chi non sceglie si può estrarre a sorte.
+- **Plugin a livelli**: l'admin li mette a disposizione, i rappresentanti li accendono in classe, ognuno nasconde per sé solo quelli personali.
+- **Crea dal «+»**: i rappresentanti scelgono tra evento, interrogazione a turno e annuncio. La scheda dell'evento tiene aperti titolo, tipo e materia; il resto si apre al tocco.
 - **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
-- **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e plugin; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
+- **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e i plugin della classe; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici.
 - **Annunci** dei rappresentanti in una scheda dell'Inbox, con menzioni (`@nome`) e cronologia; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.

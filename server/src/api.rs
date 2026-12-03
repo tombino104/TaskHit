@@ -40,6 +40,8 @@ pub fn routes() -> Router<AppState> {
         .merge(events::routes())
         .merge(crate::announcements::routes())
         .merge(crate::timetable::routes())
+        .merge(crate::turns::routes())
+        .merge(crate::plugins::routes())
         .merge(proposals::routes())
         .merge(people::routes())
         .merge(crate::password::routes())

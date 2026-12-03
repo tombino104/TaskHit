@@ -372,6 +372,7 @@ fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message,
     let line = event_line(c, event["title"].as_str().unwrap_or(""), event["tag_id"].as_str(), event["starts_at"].as_i64().unwrap_or(0), tz, lang)?;
     let page = n.event_id.as_deref().map(|id| format!("/#/evento/{id}"));
     let (title, body, url) = match n.kind.as_str() {
+        "added" if n.payload["turns"].is_number() => (if en { "Oral test slots are open" } else { "Turni di interrogazione aperti" }, line, page),
         "added" => (if en { "New event" } else { "Nuovo evento" }, line, page),
         "modified" => (if en { "Event changed" } else { "Evento modificato" }, line, page),
         "deleted" => (if en { "Event deleted" } else { "Evento eliminato" }, line, None),
@@ -521,13 +522,16 @@ fn collect_public_reminders(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Deliv
         if due.is_empty() {
             continue;
         }
+        // La data di un giro di turni avvisa solo chi si e' prenotato.
+        let turn = c.prepare("SELECT 1 FROM turn_slots WHERE event_id = ?1")?.exists(params![id])?;
         // Un evento che riguarda una persona avvisa solo lei.
         let users = c
             .prepare(
                 "SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
-                  WHERE m.group_id = ?1 AND u.disabled = 0 AND u.pending = 0 AND (?2 IS NULL OR m.user_id = ?2)",
+                  WHERE m.group_id = ?1 AND u.disabled = 0 AND u.pending = 0 AND (?2 IS NULL OR m.user_id = ?2)
+                    AND (NOT ?3 OR EXISTS (SELECT 1 FROM turn_bookings b WHERE b.event_id = ?4 AND b.user_id = m.user_id))",
             )?
-            .query_map(params![group, subject], |r| r.get::<_, String>(0))?
+            .query_map(params![group, subject, turn, id], |r| r.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
         for fire in due {
             for user in &users {
@@ -569,6 +573,47 @@ fn collect_private_reminders(c: &Connection, at: i64, out: &mut Vec<Delivery>) -
     Ok(())
 }
 
+/// Il giorno prima che si chiudano le prenotazioni, un promemoria a chi non ha ancora scelto.
+fn collect_turn_reminders(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Result<(), ApiError> {
+    type Row = (String, String, String, String, Option<String>, i64);
+    let rounds = c
+        .prepare(
+            "SELECT r.id, r.group_id, e.id, e.title, e.tag_id, r.closes_at FROM turn_rounds r
+               JOIN turn_slots s ON s.round_id = r.id JOIN events e ON e.id = s.event_id
+              WHERE r.reminded_at IS NULL AND r.closes_at > ?1 AND r.closes_at <= ?1 + 86400
+                AND r.created_at <= r.closes_at - 86400 AND e.deleted_at IS NULL
+              GROUP BY r.id",
+        )?
+        .query_map(params![at], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+        .collect::<Result<Vec<Row>, _>>()?;
+    for (round, group, event, title, tag, closes_at) in rounds {
+        c.execute("UPDATE turn_rounds SET reminded_at = ?2 WHERE id = ?1", params![round, at])?;
+        if !crate::plugins::active_for(c, crate::plugins::TURNS, &group)? {
+            continue;
+        }
+        let users = c
+            .prepare(
+                "SELECT u.id FROM group_members m JOIN users u ON u.id = m.user_id
+                  WHERE m.group_id = ?1 AND u.disabled = 0 AND u.pending = 0
+                    AND NOT EXISTS (SELECT 1 FROM turn_bookings b WHERE b.round_id = ?2 AND b.user_id = u.id)",
+            )?
+            .query_map(params![group, round], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for user in users {
+            if !prefs(c, &user)?.reminders {
+                continue;
+            }
+            for target in targets(c, &user, at)? {
+                let line = event_line(c, &title, tag.as_deref(), closes_at, tz, &target.lang)?;
+                let title = if english(&target.lang) { "Pick your slot: closing soon" } else { "Scegli il turno: sta per chiudere" };
+                let message = Message { title: title.into(), body: line, url: format!("/#/evento/{event}"), tag: format!("turni-{round}") };
+                out.push(Delivery { message, target });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Tutto cio' che va spedito ora. Segna come gia' trattato quello che restituisce.
 pub fn collect_due(c: &Connection, at: i64) -> Result<Vec<Delivery>, ApiError> {
     let tz = timezone(c)?;
@@ -576,6 +621,7 @@ pub fn collect_due(c: &Connection, at: i64) -> Result<Vec<Delivery>, ApiError> {
     collect_news(c, at, tz, &mut out)?;
     collect_public_reminders(c, at, tz, &mut out)?;
     collect_private_reminders(c, at, &mut out)?;
+    collect_turn_reminders(c, at, tz, &mut out)?;
     Ok(out)
 }
 

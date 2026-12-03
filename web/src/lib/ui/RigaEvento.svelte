@@ -34,6 +34,7 @@
     </span>
     <span class="nome">{evento.title}</span>
     {#if stato}<span class="chi stato"><Icona nome={evento.attesa ? 'carica' : 'orologio'} size={14} />{stato}</span>{/if}
+    {#if evento.turns?.mine === evento.id}<span class="chi stato"><Icona nome="profilo" size={14} />{t('Tocca a te')}</span>{/if}
     {#if giorni}<span class="chi">{giorni}</span>{/if}
     {#if soggetto}
       <span class="chi per"><Icona nome="profilo" size={14} />{t('Per {nome}', { nome: soggetto })}</span>

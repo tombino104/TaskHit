@@ -5,6 +5,7 @@
   import Foglio from '../ui/Foglio.svelte';
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
+  import Turni from '../ui/Turni.svelte';
   import { api, type VoceStoria } from '../api';
   import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
@@ -179,6 +180,8 @@
       {#if evento.proposed}
         <p class="errore">{t('Hai proposto una modifica: aspetta che decida {chi}.', { chi: approva })}</p>
       {/if}
+
+      {#if evento.turns}{#key evento.id}<Turni {evento} />{/key}{/if}
 
       <div class="autore">
         <Avatar nome={evento.created_by.name} persona={evento.created_by.id} size={34} />

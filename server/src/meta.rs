@@ -17,7 +17,6 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 const SETTINGS: [&str; 4] = ["instance_name", "public_url", "school_year", "timezone"];
-const PLUGINS: [&str; 1] = ["grafico"];
 pub const NAME_TAKEN: &str = "esiste gia' un account con questo nome: aggiungi per esempio il secondo nome";
 const MAX_PROFILE_CHARS: usize = 100_000;
 
@@ -29,7 +28,6 @@ pub fn routes() -> Router<AppState> {
         .route("/labels", post(create_label))
         .route("/labels/{id}", patch(update_label).delete(delete_label))
         .route("/settings", put(save_settings))
-        .route("/plugins/{id}", put(save_plugin))
         .route("/me", get(me).patch(update_me))
         .route("/admin/status", get(admin_status))
 }
@@ -37,16 +35,6 @@ pub fn routes() -> Router<AppState> {
 fn rows(c: &Connection, sql: &str, f: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<Value>) -> Result<Vec<Value>, ApiError> {
     let mut stmt = c.prepare(sql)?;
     Ok(stmt.query_map([], |r| f(r))?.collect::<Result<_, _>>()?)
-}
-
-fn plugin_enabled(c: &Connection, plugin: &str, scope: &str, user_id: &str) -> Result<bool, ApiError> {
-    Ok(c.query_row(
-        "SELECT enabled FROM plugin_state WHERE plugin_id = ?1 AND scope = ?2 AND user_id = ?3",
-        params![plugin, scope, user_id],
-        |r| r.get::<_, bool>(0),
-    )
-    .optional()?
-    .unwrap_or(true))
 }
 
 async fn meta(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
@@ -121,10 +109,7 @@ async fn meta(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                 let v: Option<String> = c.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| r.get(0)).optional()?;
                 settings.insert(key.into(), json!(v.unwrap_or_default()));
             }
-            let mut plugins = Map::new();
-            for p in PLUGINS {
-                plugins.insert(p.into(), json!({ "user": plugin_enabled(c, p, "user", &user.id)?, "instance": plugin_enabled(c, p, "instance", "")? }));
-            }
+            let plugins = crate::plugins::overview(c, &user)?;
             Ok(json!({ "tags": tags, "labels": labels, "groups": groups, "settings": settings, "plugins": plugins, "pending": pending }))
         })
         .await?;
@@ -303,37 +288,6 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
             }
             common::audit(&tx, &user.id, "settings_changed", None)?;
             tx.commit()?;
-            Ok(())
-        })
-        .await?;
-    Ok(Json(json!({ "ok": true })))
-}
-
-#[derive(Deserialize)]
-struct PluginReq {
-    scope: String,
-    enabled: bool,
-}
-
-async fn save_plugin(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<PluginReq>) -> Result<Json<Value>, ApiError> {
-    if !PLUGINS.contains(&id.as_str()) {
-        return Err(ApiError::NotFound);
-    }
-    let owner = match req.scope.as_str() {
-        "user" => user.id.clone(),
-        "instance" => {
-            common::require_manager(&user)?;
-            String::new()
-        }
-        _ => return Err(ApiError::BadRequest("ambito non valido")),
-    };
-    st.db
-        .run(move |c| {
-            c.execute(
-                "INSERT INTO plugin_state (plugin_id, scope, user_id, enabled) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(plugin_id, scope, user_id) DO UPDATE SET enabled = excluded.enabled",
-                params![id, req.scope, owner, req.enabled],
-            )?;
             Ok(())
         })
         .await?;

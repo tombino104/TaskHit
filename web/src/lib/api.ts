@@ -122,9 +122,24 @@ export interface NuoviGruppi { class_id: string; activity: string; days: number;
 export interface RigaOrario { label: string; time: string; cells: string[] }
 export interface Orario { rows: RigaOrario[]; updated_at: number | null; can_edit: boolean }
 export interface Impostazioni { instance_name: string; public_url: string; school_year: string; timezone: string }
+export type IdPlugin = 'grafico' | 'turni';
+/** `classes` sono le proprie classi che lo hanno acceso; manca nelle copie salvate prima della 0.24. */
+export interface StatoPlugin { instance: boolean; user: boolean; classes?: string[] }
+/** Il posto di un'interrogazione nel suo giro di turni. */
+export interface Turni {
+  round_id: string; seats: number; closes_at: number | null; booked: { id: string; name: string; photo: number | null }[];
+  /** La data del giro in cui si è prenotati. */
+  mine: string | null;
+  dates: { event_id: string; starts_at: number; seats: number; taken: number }[];
+  can_manage: boolean; missing: { id: string; name: string }[];
+}
+export interface NuoviTurni {
+  group_id: string; title: string; description: string | null; tag_id: string | null; label_id: string | null;
+  closes_at?: number; dates: { starts_at: number; seats: number }[];
+}
 export interface Meta {
   tags: Materia[]; labels: Tipo[]; groups: Gruppo[]; settings: Impostazioni;
-  plugins: { grafico: { user: boolean; instance: boolean } };
+  plugins: Record<IdPlugin, StatoPlugin>;
   /** Richieste di iscrizione che l'utente può accettare. */
   pending: number;
 }
@@ -141,6 +156,8 @@ export interface EventoServer {
   approved_by: string | null; proposed: boolean; payload: string | null; data: DatiPubblici | null;
   /** Quando sarà pubblicato un evento programmato. Manca nelle copie salvate prima della 0.18. */
   publish_at?: number | null;
+  /** Solo per le interrogazioni a turno. */
+  turns?: Turni;
 }
 export type Modifiche = Partial<Record<keyof DatiPubblici, [unknown, unknown]>>;
 export interface VoceStoria { at: number; kind: 'added' | 'modified' | 'deleted'; changes: Modifiche | null; actor: string | null; approver: string | null }
@@ -153,7 +170,7 @@ export type TipoProposta = 'create' | 'update' | 'delete';
 export interface Notifica {
   id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision'; event_id: string | null; at: number; read: boolean;
   actor: string | null;
-  payload: { event: Fotografia; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected' };
+  payload: { event: Fotografia; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected' };
 }
 export interface Annuncio {
   id: string; group_id: string; text: string; important: boolean; at: number; author: string; read: boolean;
@@ -234,7 +251,12 @@ export const api = {
   salvaTipo: (labelId: string, name: string, days_off?: boolean) => call<Ok>('PATCH', `/api/labels/${id(labelId)}`, { name, days_off }),
   eliminaTipo: (labelId: string) => call<Ok>('DELETE', `/api/labels/${id(labelId)}`),
   salvaImpostazioni: (b: Partial<Impostazioni>) => call<Ok>('PUT', '/api/settings', b),
-  salvaPlugin: (plugin: string, scope: 'user' | 'instance', enabled: boolean) => call<Ok>('PUT', `/api/plugins/${id(plugin)}`, { scope, enabled }),
+  salvaPlugin: (plugin: IdPlugin, scope: 'user' | 'class' | 'instance', enabled: boolean, group_id?: string) => call<Ok>('PUT', `/api/plugins/${id(plugin)}`, { scope, enabled, group_id }),
+  creaTurni: (b: NuoviTurni) => call<{ event_ids: string[] }>('POST', '/api/turns', b),
+  prenotaTurno: (eventId: string) => call<Ok>('POST', `/api/turns/events/${id(eventId)}/book`, {}),
+  lasciaTurno: (eventId: string) => call<Ok>('POST', `/api/turns/events/${id(eventId)}/leave`, {}),
+  assegnaTurno: (eventId: string, user_id: string, assigned: boolean) => call<Ok>('POST', `/api/turns/events/${id(eventId)}/assign`, { user_id, assigned }),
+  sorteggiaTurni: (round: string) => call<{ drawn: number; left: number }>('POST', `/api/turns/${id(round)}/draw`, {}),
   statoAdmin: () => call<StatoAdmin>('GET', '/api/admin/status'),
 
   backup: () => call<StatoBackup>('GET', '/api/backups'),

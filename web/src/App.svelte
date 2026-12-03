@@ -14,6 +14,7 @@
   import Calendario from './lib/schermate/Calendario.svelte';
   import Evento from './lib/schermate/Evento.svelte';
   import ModificaEvento from './lib/schermate/ModificaEvento.svelte';
+  import ComponiTurni from './lib/schermate/ComponiTurni.svelte';
   import Inbox from './lib/schermate/Inbox.svelte';
   import Dispositivi from './lib/schermate/Dispositivi.svelte';
   import Approvazioni from './lib/schermate/Approvazioni.svelte';
@@ -107,7 +108,7 @@
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
   const COMUNI = ['profilo', 'impostazioni', 'aspetto', 'plugin', 'dispositivi'];
-  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario'];
+  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'turni', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
@@ -153,6 +154,7 @@
       {:else if rotta.nome === 'nuovo' || rotta.nome === 'modifica'}
         <!-- Si ricrea anche quando l'evento da modificare diventa leggibile (dopo lo sblocco). -->
         {#key `${rotta.nome}/${rotta.arg}/${app.eventi.some((e) => e.id === rotta.arg)}`}<ModificaEvento />{/key}
+      {:else if rotta.nome === 'turni'}{#key rotta.arg}<ComponiTurni />{/key}
       {:else if rotta.nome === 'inbox'}<Inbox />
       {:else if rotta.nome === 'approvazioni'}<Approvazioni />
       {:else if rotta.nome === 'profilo'}<Profilo />

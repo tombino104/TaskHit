@@ -4,10 +4,11 @@
   import Icona from '../ui/Icona.svelte';
   import Interruttore from '../ui/Interruttore.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
-  import { api } from '../api';
+  import { api, type IdPlugin } from '../api';
+  import { accesoIn, disponibile, visibile } from '../plugins';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { aCasa, perGiorno, puoGestire } from '../events';
+  import { aCasa, etichettaGruppo, perGiorno } from '../events';
   import { chiave, dataLunga, giornoBreve, grigliaMese, mese, meseBreve, piuGiorni, settimana } from '../dates';
 
   type Periodo = 'prossimi' | 'settimana' | 'mese';
@@ -47,11 +48,15 @@
     return t(somma === 1 ? '1 evento; il giorno più pieno è {giorno}.' : '{n} eventi; il giorno più pieno è {giorno}.', { n: somma, giorno: pieno.nome });
   });
 
-  const stato = $derived(app.meta?.plugins.grafico ?? { user: true, instance: true });
   const admin = $derived(app.utente?.role === 'admin');
-  const decide = $derived(!!app.utente && puoGestire(app.utente.role));
-  async function cambia(ambito: 'user' | 'instance', attivo: boolean) {
-    try { await api.salvaPlugin('grafico', ambito, attivo); await sincronizza(); }
+  const rappresentante = $derived(app.utente?.role === 'rappresentante');
+  const classi = $derived(app.meta?.groups.filter((g) => g.mine && g.kind === 'classe') ?? []);
+  const ELENCO: { id: IdPlugin; nome: string; spiega: string; personale: boolean }[] = [
+    { id: 'grafico', nome: t('Grafico della settimana'), spiega: t('Quanti eventi hai giorno per giorno, pubblici e privati.'), personale: true },
+    { id: 'turni', nome: t('Interrogazioni a turno'), spiega: t('Il rappresentante apre le date, la classe si prenota. Vale chi arriva prima.'), personale: false },
+  ];
+  async function cambia(plugin: IdPlugin, ambito: 'user' | 'class' | 'instance', attivo: boolean, classe?: string) {
+    try { await api.salvaPlugin(plugin, ambito, attivo, classe); await sincronizza(); }
     catch (e) { avvisa(messaggio(e)); }
   }
 </script>
@@ -61,8 +66,8 @@
   <h1 class="titolo sottolineato">{t('Plugin')}</h1>
 
   {#if admin}
-    <p class="nota">{t('Qui decidi quali plugin sono disponibili alla classe.')}</p>
-  {:else if stato.user && stato.instance}
+    <p class="nota">{t('Qui decidi quali plugin mettere a disposizione. Se usarli lo decidono i rappresentanti di ogni classe.')}</p>
+  {:else if visibile(app.meta, 'grafico')}
     <Sblocco />
     <section aria-label={t('Grafico della settimana')} class="carta">
       <div class="testa"><span class="dato">{t('Carico di lavoro')}</span><span class="dato tenue">{intestazione}</span></div>
@@ -78,20 +83,38 @@
         <button type="button" class="scelta contorno" aria-pressed={privati} onclick={() => (privati = !privati)}><i class="quadratino grande priv"></i>{t('Privati')}</button>
       </div>
     </section>
-  {:else}
-    <p class="nota">{stato.instance ? t('Hai nascosto il grafico.') : t('Il grafico è disattivato per tutta la classe.')}</p>
   {/if}
 
   <section>
     <h2 class="dato">{t('Installati')}</h2>
-    <div class="voce-plugin">
-      <span class="riga"><span class="serif">{t('Grafico della settimana')}</span><span class="mono tenue">v1.0</span></span>
-      <span>{t('Quanti eventi hai giorno per giorno, pubblici e privati.')}</span>
-    </div>
-    {#if !admin}
-      <Interruttore nome={t('Mostralo a me')} descrizione={t('Puoi nasconderlo solo per te')} attivo={stato.user} disabilitato={!app.online} onchange={(v) => cambia('user', v)} />
-    {/if}
-    <Interruttore nome={t('Attivo per tutta la classe')} descrizione={t('Lo decidono admin e rappresentanti')} attivo={stato.instance} disabilitato={!decide || !app.online} onchange={(v) => cambia('instance', v)} />
+    {#each ELENCO as p (p.id)}
+      {@const offerto = disponibile(app.meta, p.id)}
+      {@const inClasse = classi.some((c) => accesoIn(app.meta, p.id, c.id))}
+      <div class="plugin-uno">
+        <div class="voce-plugin">
+          <span class="riga"><span class="serif">{p.nome}</span><span class="mono tenue">v1.0</span></span>
+          <span>{p.spiega}</span>
+        </div>
+        {#if admin}
+          <Interruttore nome={t('Disponibile sul server')} descrizione={t('Le classi possono usarlo')} attivo={offerto} disabilitato={!app.online} onchange={(v) => cambia(p.id, 'instance', v)} />
+        {:else if !offerto}
+          <p class="nota">{t('L’amministratore non lo mette a disposizione.')}</p>
+        {:else}
+          {#if rappresentante}
+            {#each classi as c (c.id)}
+              <Interruttore nome={t('Attivo in {classe}', { classe: etichettaGruppo(c) })} descrizione={t('Lo decidono i rappresentanti')} attivo={accesoIn(app.meta, p.id, c.id)} disabilitato={!app.online} onchange={(v) => cambia(p.id, 'class', v, c.id)} />
+            {/each}
+          {:else if !inClasse}
+            <p class="nota">{t('Nella tua classe è spento: lo accendono i rappresentanti.')}</p>
+          {:else if !p.personale}
+            <p class="nota">{t('Attivo nella tua classe.')}</p>
+          {/if}
+          {#if p.personale && inClasse}
+            <Interruttore nome={t('Mostralo a me')} descrizione={t('Puoi nasconderlo solo per te')} attivo={app.meta?.plugins[p.id]?.user ?? true} disabilitato={!app.online} onchange={(v) => cambia(p.id, 'user', v)} />
+          {/if}
+        {/if}
+      </div>
+    {/each}
     <button type="button" class="pulsante tratteggiato installa" disabled><Icona nome="piu" size={18} />{t('Installa plugin · in arrivo')}</button>
   </section>
 </div>
@@ -113,4 +136,6 @@
   .voce-plugin .serif { font-size: 26px; line-height: 1.1; }
   .voce-plugin .mono { font-size: 10.5px; }
   .installa { width: 100%; margin-top: 16px; }
+  .plugin-uno { margin-bottom: 18px; }
+  .plugin-uno .nota { padding-top: 10px; }
 </style>

@@ -4,12 +4,13 @@
   import Icona from '../ui/Icona.svelte';
   import { app } from '../store.svelte';
   import { gruppiDiLavoro } from '../lavori';
+  import { disponibile, visibile } from '../plugins';
 
   const utente = $derived(app.utente!);
   const admin = $derived(utente.role === 'admin');
   const rappresentante = $derived(utente.role === 'rappresentante');
   const lavoriAperti = $derived(gruppiDiLavoro(app.meta).filter((g) => !g.work!.closed).length);
-  const pluginAttivi = $derived(app.meta?.plugins.grafico.user && app.meta.plugins.grafico.instance ? 1 : 0);
+  const pluginAttivi = $derived((['grafico', 'turni'] as const).filter((p) => (admin ? disponibile : visibile)(app.meta, p)).length);
 </script>
 
 <div class="schermata con-menu impostazioni">
@@ -29,7 +30,7 @@
     {#if rappresentante}
       {@render riga('#/materie', t('Materie e tipi'), t('Modifica'))}
     {/if}
-    {@render riga('#/plugin', t('Plugin'), pluginAttivi ? t('1 attivo') : t('Nessuno attivo'))}
+    {@render riga('#/plugin', t('Plugin'), !pluginAttivi ? t('Nessuno attivo') : pluginAttivi === 1 ? t('1 attivo') : t('{n} attivi', { n: pluginAttivi }))}
   </nav>
 </div>
 

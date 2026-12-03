@@ -16,6 +16,7 @@
   const decide = $derived(!!app.utente && decideProposte(app.utente, app.meta));
 
   function azione(n: Notifica): { testo: string; tono: 'accento' | 'pieno' | 'tenue' } {
+    if (n.payload.turns) return { testo: t('+ Turni aperti'), tono: 'accento' };
     if (n.kind === 'added') return { testo: t('+ Aggiunto'), tono: 'accento' };
     if (n.kind === 'modified') return { testo: t('→ Modificato'), tono: 'pieno' };
     if (n.kind === 'deleted') return { testo: t('× Eliminato'), tono: 'tenue' };
@@ -142,6 +143,9 @@
             <span class="riga"><i class="quadratino" style:background={colore(app.meta, n.payload.event.tag_id)}></i>{metaNotifica(app.meta, n.payload.event)}</span>
             {#if nomeSoggetto(app.meta, n.payload.event)}
               <span class="riga">{t('Per {nome}', { nome: nomeSoggetto(app.meta, n.payload.event) })}</span>
+            {/if}
+            {#if (n.payload.turns ?? 0) > 1}
+              <span class="riga">{t('{n} date tra cui scegliere', { n: n.payload.turns! })}</span>
             {/if}
             {#if riga}
               <span class="differenza">

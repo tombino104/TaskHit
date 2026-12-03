@@ -1,6 +1,6 @@
 // Il modello degli eventi dell'interfaccia e le funzioni pure che lo trasformano.
 import { t } from './i18n';
-import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, VoceStoria } from './api';
+import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, Turni, VoceStoria } from './api';
 import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
 /** Un evento pronto da mostrare: per quelli privati i campi arrivano dalla decifratura. */
@@ -10,6 +10,7 @@ export interface Evento extends Campi {
   approved_by: string | null; proposed: boolean;
   /** Quando sarà pubblicato: finché c'è, l'evento lo vedono solo i rappresentanti. */
   publish_at?: number | null;
+  turns?: Turni | null;
   /** Creato sul dispositivo e non ancora arrivato al server; `errore` se il server l'ha rifiutato. */
   attesa?: { errore: string | null };
 }
@@ -173,8 +174,6 @@ export const nomeSoggetto = (meta: Meta | null, e: { group_id: string | null; su
   (e.subject_id && gruppoDi(meta, e.group_id)?.members.find((m) => m.id === e.subject_id)?.name) || '';
 
 export const NOMI_RUOLO: Record<Ruolo, string> = { admin: t('Admin'), rappresentante: t('Rappresentante'), nerd: t('Nerd'), alunno: t('Alunno') };
-/** Inviti, richieste, gruppi e plugin: admin e rappresentanti. */
-export const puoGestire = (r: Ruolo): boolean => r === 'admin' || r === 'rappresentante';
 export const puoPubblicare = (r: Ruolo): 'diretto' | 'proposta' | 'no' =>
   r === 'rappresentante' ? 'diretto' : r === 'nerd' ? 'proposta' : 'no';
 
