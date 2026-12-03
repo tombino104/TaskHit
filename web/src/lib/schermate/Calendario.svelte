@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Crea from '../ui/Crea.svelte';
+  import { gruppiPerAnnunci } from '../annunci';
+  let crea = $state(false);
   import { t } from '../i18n';
   import Icona from '../ui/Icona.svelte';
   import RigaEvento from '../ui/RigaEvento.svelte';
@@ -136,7 +139,11 @@
     <button type="button" class="filtra" onclick={() => (stato.filtriAperti = true)}>
       <Icona nome="filtro" size={18} />{t('Filtra')}{#if filtriAttivi(app.filtri)}<span class="pallino">{filtriAttivi(app.filtri)}</span>{/if}
     </button>
-    <a href="#/nuovo/{chiave(scelto)}" class="pulsante pieno nuovo"><Icona nome="piu" size={16} spessore={1.8} />{t('Nuovo evento')}</a>
+    {#if gruppiPerAnnunci(app.utente, app.meta).length}
+      <button type="button" class="pulsante pieno nuovo" aria-haspopup="dialog" onclick={() => (crea = true)}><Icona nome="piu" size={16} spessore={1.8} />{t('Crea')}</button>
+    {:else}
+      <a href="#/nuovo/{chiave(scelto)}" class="pulsante pieno nuovo"><Icona nome="piu" size={16} spessore={1.8} />{t('Nuovo evento')}</a>
+    {/if}
   </div>
   </div>
   </div>
@@ -212,6 +219,8 @@
 {#if stato.filtriAperti}
   <Filtri onclose={() => (stato.filtriAperti = false)} conta={(f) => nelPeriodo(filtra(app.eventi, f))} />
 {/if}
+
+{#if crea}<Crea percorso="nuovo/{chiave(scelto)}" onclose={() => (crea = false)} />{/if}
 
 <style>
   .calendario { --margine: 20px; gap: 14px; touch-action: pan-y; }

@@ -3,6 +3,8 @@
   // Navigazione principale: barra in basso sul telefono.
   import Icona, { type NomeIcona } from './Icona.svelte';
   import Avatar from './Avatar.svelte';
+  import Crea from './Crea.svelte';
+  import { gruppiPerAnnunci } from '../annunci';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
   import { stato } from '../schermate/vistaCalendario.svelte';
@@ -10,7 +12,10 @@
   type Voce = { id: string; nome: string; icona: NomeIcona };
   const admin = $derived(app.utente?.role === 'admin');
   /** Dal calendario l'evento nuovo nasce nel giorno selezionato; dalle altre pagine, oggi. */
-  const nuovo = $derived(rotta.nome === 'calendario' && stato.giorno ? `#/nuovo/${stato.giorno}` : '#/nuovo');
+  const nuovo = $derived(rotta.nome === 'calendario' && stato.giorno ? `nuovo/${stato.giorno}` : 'nuovo');
+  /** Chi può anche scrivere annunci prima sceglie cosa creare; per gli altri il «+» apre subito l'evento. */
+  const sceglie = $derived(gruppiPerAnnunci(app.utente, app.meta).length > 0);
+  let crea = $state(false);
   const gestione: Voce[] = [
     { id: 'persone', nome: t('Persone'), icona: 'profilo' },
     { id: 'backup', nome: t('Backup'), icona: 'aggiorna' },
@@ -44,11 +49,17 @@
   {:else}
     {@render voce(voci[0]!)}
     {@render voce(voci[1]!)}
-    <a href={nuovo} class="aggiungi" aria-label={t('Nuovo evento')}><Icona nome="piu" spessore={1.8} /></a>
+    {#if sceglie}
+      <button type="button" class="aggiungi" aria-label={t('Crea')} aria-haspopup="dialog" onclick={() => (crea = true)}><Icona nome="piu" spessore={1.8} /></button>
+    {:else}
+      <a href="#/{nuovo}" class="aggiungi" aria-label={t('Nuovo evento')}><Icona nome="piu" spessore={1.8} /></a>
+    {/if}
     {@render voce(voci[2]!)}
     {@render voce(voci[3]!)}
   {/if}
 </nav>
+
+{#if crea}<Crea percorso={nuovo} onclose={() => (crea = false)} />{/if}
 
 <style>
   nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; padding: 6px 10px calc(6px + max(var(--basso), 6px)); background: var(--sfondo); border-top: 1px solid var(--filetto); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; max-width: 620px; margin: 0 auto; }
@@ -57,7 +68,7 @@
   a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; }
   .foto { display: flex; border-radius: 50%; outline: 2px solid transparent; outline-offset: 1px; }
   .foto.attiva { outline-color: var(--inchiostro); }
-  .aggiungi { justify-self: center; width: 50px; height: 50px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); }
+  .aggiungi { display: flex; align-items: center; justify-content: center; justify-self: center; width: 50px; height: 50px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); }
   .conta { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accento); color: var(--su-accento); font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
   @media (min-width: 900px) { nav { display: none; } }
 </style>

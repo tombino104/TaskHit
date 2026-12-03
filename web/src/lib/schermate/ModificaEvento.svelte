@@ -7,6 +7,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import CampoData from '../ui/CampoData.svelte';
   import CampoOrario from '../ui/CampoOrario.svelte';
+  import RigaCampo from '../ui/RigaCampo.svelte';
   import { api } from '../api';
   import { app, avvisa, messaggio, salvaEvento, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
@@ -101,6 +102,25 @@
   );
   const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && !esistente.attesa && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
 
+  // La scheda mostra aperti titolo, tipo e materia; il resto sta su righe che dicono già il valore.
+  let aperte = $state({ quando: false, per: false, visibilita: false, avvisi: false, descrizione: false, uscita: false });
+  const giornoScritto = (k: string) => (k ? dataBreve(daChiave(k)) : t('Scegli'));
+  const testoQuando = $derived(durata === 'piu' ? `${giornoScritto(giorno)} → ${giornoScritto(ultimo)}`
+    : intero || !dalle ? giornoScritto(giorno) : `${giornoScritto(giorno)}, ${dalle}${alle ? `–${alle}` : ''}`);
+  const testoPer = $derived.by(() => {
+    if (privato) return `${app.utente?.display_name ?? ''}${t(' (tu)')}`;
+    const g = destinazione ? etichettaGruppo(destinazione) : '';
+    return per === 'alunno' ? `${membri.find((m) => m.id === soggetto)?.name ?? t('Scegli l\'alunno')} · ${g}` : g;
+  });
+  const testoAvvisi = $derived(AVVISI.filter((a) => avvisi.includes(a.id)).map((a) => a.nome).join(', ') || t('Nessuno'));
+  const testoUscita = $derived(esce === 'poi' ? `${giornoScritto(giornoUscita)}, ${oraUscita}` : t('Subito'));
+
+  /** L'errore si mostra in fondo; la riga che lo riguarda si apre da sola. */
+  function ferma(testo: string, riga?: keyof typeof aperte) {
+    errore = testo;
+    if (riga) aperte[riga] = true;
+  }
+
   function scegliDurata(d: 'uno' | 'piu') {
     durata = d;
     if (d === 'piu' && giorno && ultimo <= giorno) ultimo = chiave(piuGiorni(daChiave(giorno), 1));
@@ -113,20 +133,20 @@
 
   async function salva(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
-    if (!titolo.trim()) { errore = t('Scrivi un titolo.'); return; }
-    if (!giorno || (!intero && !dalle) || (durata === 'piu' && !ultimo)) { errore = intero ? t('Scegli le date.') : t('Scegli data e ora.'); return; }
-    if (durata === 'piu' && ultimo <= giorno) { errore = t('L\'ultimo giorno deve venire dopo il primo.'); return; }
+    if (!titolo.trim()) return ferma(t('Scrivi un titolo.'));
+    if (!giorno || (!intero && !dalle) || (durata === 'piu' && !ultimo)) return ferma(intero ? t('Scegli le date.') : t('Scegli data e ora.'), 'quando');
+    if (durata === 'piu' && ultimo <= giorno) return ferma(t('L\'ultimo giorno deve venire dopo il primo.'), 'quando');
     const inizio = aSecondi(giorno, intero ? '00:00' : dalle);
     const fine = intero ? aSecondi(durata === 'piu' ? ultimo : giorno, '23:59') : alle ? aSecondi(giorno, alle) : null;
-    if (fine !== null && fine <= inizio) { errore = t('L\'ora di fine deve seguire quella di inizio.'); return; }
-    if (fine !== null && giorniDi({ starts_at: inizio, ends_at: fine }).length > MASSIMO_GIORNI) { errore = t('Un evento può durare al massimo {n} giorni.', { n: MASSIMO_GIORNI }); return; }
+    if (fine !== null && fine <= inizio) return ferma(t('L\'ora di fine deve seguire quella di inizio.'), 'quando');
+    if (fine !== null && giorniDi({ starts_at: inizio, ends_at: fine }).length > MASSIMO_GIORNI) return ferma(t('Un evento può durare al massimo {n} giorni.', { n: MASSIMO_GIORNI }), 'quando');
     if (privato && !app.sbloccato) { sblocco = true; return; }
-    if (!privato && per === 'alunno' && !membri.some((m) => m.id === soggetto)) { errore = t('Scegli a quale alunno si riferisce.'); return; }
+    if (!privato && per === 'alunno' && !membri.some((m) => m.id === soggetto)) return ferma(t('Scegli a quale alunno si riferisce.'), 'per');
     let publish_at: number | undefined;
     if (programmato) {
-      if (!giornoUscita || !oraUscita) { errore = t('Scegli quando pubblicarlo.'); return; }
+      if (!giornoUscita || !oraUscita) return ferma(t('Scegli quando pubblicarlo.'), 'uscita');
       publish_at = aSecondi(giornoUscita, oraUscita);
-      if (publish_at !== uscita && publish_at * 1000 <= Date.now()) { errore = t('Scegli un momento futuro per la pubblicazione.'); return; }
+      if (publish_at !== uscita && publish_at * 1000 <= Date.now()) return ferma(t('Scegli un momento futuro per la pubblicazione.'), 'uscita');
     } else if (programmabile && uscita) publish_at = 0;
     occupato = true;
     try {
@@ -185,7 +205,7 @@
       </label>
 
       <fieldset>
-        <legend class="dato">{t('Tipo · etichetta')}</legend>
+        <legend class="nascosto">{t('Tipo · etichetta')}</legend>
         <div role="radiogroup" aria-label={t('Tipo')} class="scelte">
           {#each app.meta?.labels.filter((x) => !x.hidden) ?? [] as x (x.id)}
             <button type="button" role="radio" class="scelta tipo" aria-checked={tipo === x.id} disabled={privato && alunno && !x.personal} onclick={() => scegliTipo(x.id)}>{t(x.name)}</button>
@@ -204,7 +224,7 @@
       </fieldset>
 
       <fieldset>
-        <legend class="dato">{t('Materia · tag')}</legend>
+        <legend class="nascosto">{t('Materia · tag')}</legend>
         <div role="radiogroup" aria-label={t('Materia')} class="scelte">
           {#each app.meta?.tags ?? [] as m (m.id)}
             <button type="button" role="radio" class="scelta materia" aria-checked={materia === m.id} onclick={() => (materia = materia === m.id ? null : m.id)}>
@@ -217,8 +237,8 @@
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend class="dato">{t('Quando')}</legend>
+      <div class="righe">
+        <RigaCampo nome={t('Quando')} valore={testoQuando} bind:aperta={aperte.quando}>
         <div role="radiogroup" aria-label={t('Durata')} class="segmenti durata">
           <button type="button" role="radio" aria-checked={durata === 'uno'} onclick={() => scegliDurata('uno')}>{t('Un giorno')}</button>
           <button type="button" role="radio" aria-checked={durata === 'piu'} onclick={() => scegliDurata('piu')}>{t('Più giorni')}</button>
@@ -232,6 +252,7 @@
             <CampoOrario etichetta={t('Alle')} bind:valore={alle} facoltativo />
           {/if}
         </div>
+        </RigaCampo>
         {#if giaPreso?.casa.length}
           <p class="attenzione" role="status">
             <strong>{t('Attenzione: quel giorno non è libero.')}</strong>
@@ -244,13 +265,11 @@
             {#each giaPreso.prove as e (e.id)}<span>{[e.title, app.meta?.tags.find((m) => m.id === e.tag_id)?.name].filter(Boolean).join(' · ')}</span>{/each}
           </p>
         {/if}
-      </fieldset>
 
-      <fieldset>
-        <legend class="dato">{t('Per chi')}</legend>
         {#if privato}
-          <p class="solo-tu">{app.utente?.display_name}{t(' (tu)')}</p>
+          <div class="riga-fissa"><span>{t('Per chi')}</span><span class="tenue">{testoPer}</span></div>
         {:else}
+          <RigaCampo nome={t('Per chi')} valore={testoPer} bind:aperta={aperte.per}>
           <div class="per">
             <div role="radiogroup" aria-label={t('Destinatario')} class="segmenti">
               <button type="button" role="radio" aria-checked={per === 'classe'} onclick={() => (per = 'classe')}>{t('Classe')}</button>
@@ -272,11 +291,10 @@
               </select>
             </label>
           {/if}
+          </RigaCampo>
         {/if}
-      </fieldset>
 
-      <fieldset>
-        <legend class="dato">{t('Visibilità')}</legend>
+        <RigaCampo nome={t('Visibilità')} valore={privato ? t('Privato') : t('Pubblico')} bind:aperta={aperte.visibilita}>
         <div role="radiogroup" aria-label={t('Visibilità')} class="visibilita">
           {#each [false, true] as p (p)}
             {@const motivo = esistente && esistente.privato !== p ? t('La visibilità non si cambia dopo la creazione.')
@@ -289,28 +307,25 @@
             </button>
           {/each}
         </div>
+        </RigaCampo>
         {#if privato && !app.sbloccato}
           <button type="button" class="collegamento" onclick={() => (sblocco = true)}>{t('Sblocca con la password per salvare eventi privati')}</button>
         {/if}
-      </fieldset>
 
-      <fieldset>
-        <legend class="dato">{t('Avviso')} <span class="facoltativo">{t('· facoltativo')}</span></legend>
+        <RigaCampo nome={t('Avviso')} valore={testoAvvisi} bind:aperta={aperte.avvisi}>
         <div class="scelte">
           {#each AVVISI as a (a.id)}
             <button type="button" class="scelta" aria-pressed={avvisi.includes(a.id)} onclick={() => (avvisi = commuta(avvisi, a.id))}>{a.nome}</button>
           {/each}
         </div>
-      </fieldset>
+        </RigaCampo>
 
-      <label class="descrizione">
-        <span class="dato">{t('Descrizione')} <span class="facoltativo">{t('· facoltativa')}</span></span>
-        <textarea rows="3" bind:value={descrizione} maxlength="4000" placeholder={t('Argomenti, pagine, cosa portare…')}></textarea>
-      </label>
+        <RigaCampo nome={t('Descrizione')} valore={descrizione.trim() || t('Aggiungi')} bind:aperta={aperte.descrizione}>
+          <div class="descrizione"><textarea aria-label={t('Descrizione')} rows="3" bind:value={descrizione} maxlength="4000" placeholder={t('Argomenti, pagine, cosa portare…')}></textarea></div>
+        </RigaCampo>
 
-      {#if programmabile}
-        <fieldset>
-          <legend class="dato">{t('Pubblicazione')}</legend>
+        {#if programmabile}
+          <RigaCampo nome={t('Pubblicazione')} valore={testoUscita} bind:aperta={aperte.uscita}>
           <div role="radiogroup" aria-label={t('Pubblicazione')} class="segmenti durata">
             <button type="button" role="radio" aria-checked={esce === 'subito'} onclick={() => (esce = 'subito')}>{t('Subito')}</button>
             <button type="button" role="radio" aria-checked={esce === 'poi'} onclick={() => (esce = 'poi')}>{t('Programmata')}</button>
@@ -322,8 +337,9 @@
             </div>
             {#if tardi}<p class="spiegazione" role="status"><Icona nome="info" size={16} /><span>{t('Uscirà quando l’evento è già iniziato.')}</span></p>{/if}
           {/if}
-        </fieldset>
-      {/if}
+          </RigaCampo>
+        {/if}
+      </div>
 
       {#if proposta}
         <label class="campo"><span class="dato">{t('Nota per chi approva')} <span class="facoltativo">{t('· facoltativa')}</span></span><input bind:value={nota} maxlength="300" placeholder={t('Perché questa modifica?')} /></label>
@@ -374,7 +390,6 @@
   form { flex: 1; display: flex; flex-direction: column; gap: 24px; padding-top: 18px; }
   form > :not(footer) { margin-left: 24px; margin-right: 24px; }
   .titolo-evento.titolo-evento { font-family: var(--font-titoli); font-size: clamp(30px, 10vw, 38px); line-height: 1.1; padding: 4px 0 8px; }
-  legend { padding: 0 0 10px; }
   .modi { display: flex; flex-wrap: wrap; gap: 18px; padding-top: 12px; }
   .modi button { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
   .modi span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--inchiostro); display: flex; align-items: center; justify-content: center; }
@@ -394,7 +409,7 @@
   .per .segmenti > * { flex: none; padding: 0 14px; }
   .per .campo { flex: 1; min-width: 0; }
   .alunno { margin-top: 10px; }
-  .solo-tu { padding: 8px 0; border-bottom: 1px solid var(--filetto); }
+  .tenue { color: var(--inchiostro-2); }
   .visibilita { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .visibilita button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 14px 12px; text-align: left; border: 1px solid var(--filetto); min-height: 112px; }
   .visibilita [aria-checked='true'] { border: 1.5px solid var(--inchiostro); background: var(--superficie); }
@@ -402,7 +417,11 @@
   .spiega { font-size: 12.5px; line-height: 1.35; color: var(--inchiostro-2); }
   .segno { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); display: flex; align-items: center; justify-content: center; }
   .facoltativo { color: var(--attenuato); text-transform: none; letter-spacing: 0; }
-  .descrizione { display: flex; flex-direction: column; gap: 8px; }
+  .descrizione { display: flex; flex-direction: column; }
+  .righe { display: flex; flex-direction: column; border-top: 1px solid var(--filetto); }
+  .riga-fissa { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: 14px; border-bottom: 1px solid var(--filetto); }
+  .righe .attenzione, .righe .gia { margin: 10px 0; }
+  .righe .collegamento { align-self: flex-start; margin: 8px 0; }
   footer { position: sticky; bottom: 0; z-index: 5; margin-top: auto; background: var(--sfondo); border-top: 1px solid var(--filetto); }
   footer div { display: flex; flex-direction: column; gap: 10px; padding: 14px 24px calc(16px + var(--basso)); }
   .spiegazione { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; color: var(--inchiostro-2); }

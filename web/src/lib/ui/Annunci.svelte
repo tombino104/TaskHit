@@ -5,12 +5,11 @@
   import { api, type Annuncio } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { dividiAnnunci, pezzi } from '../annunci';
+  import { dividiAnnunci, gruppiPerAnnunci, pezzi } from '../annunci';
   import { etichettaGruppo, gruppoDi } from '../events';
   import { quantoFa } from '../dates';
 
-  /** Chi può scrivere, e dove: il rappresentante, nei gruppi stabili di cui fa parte. */
-  const gruppi = $derived(app.utente?.role === 'rappresentante' ? (app.meta?.groups.filter((g) => g.mine && !g.work) ?? []) : []);
+  const gruppi = $derived(gruppiPerAnnunci(app.utente, app.meta));
   const diviso = $derived(dividiAnnunci(app.inbox.announcements ?? [], orologio.adesso));
   let cronologia = $state(false);
   let scrivi = $state(false);

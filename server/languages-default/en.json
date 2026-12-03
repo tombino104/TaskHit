@@ -466,7 +466,6 @@
   "Lo vedi solo tu. Nessuna notifica agli altri.": "Only you see it. Nobody else is notified.",
   "Lo vede tutto il gruppo e finisce nell’Inbox di tutti.": "The whole group sees it and it lands in everyone’s Inbox.",
   "Sblocca con la password per salvare eventi privati": "Unlock with your password to save private events",
-  "· facoltativo": "· optional",
   "Descrizione": "Description",
   "· facoltativa": "· optional",
   "Argomenti, pagine, cosa portare…": "Topics, pages, what to bring…",
@@ -1076,6 +1075,12 @@
  "ogni ora ha sei giorni, da lunedì a sabato": "each period has six days, Monday to Saturday",
  "testo troppo lungo nell'orario": "text too long in the timetable",
  "caratteri non validi nell'orario": "invalid characters in the timetable",
- "orario non valido": "invalid timetable"
+ "orario non valido": "invalid timetable",
+ "Aggiungi": "Add",
+ "Cosa vuoi creare?": "What do you want to create?",
+ "Verifica, impegno, vacanza…": "Test, commitment, holiday…",
+ "Annuncio": "Announcement",
+ "Un messaggio alla classe": "A message to the class",
+ "Serve la connessione": "Needs a connection"
  }
 }

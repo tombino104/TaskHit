@@ -1,8 +1,12 @@
 // Annunci e menzioni: le funzioni pure dietro la bacheca nell'Inbox.
-import type { Annuncio, Membro } from './api';
+import type { Annuncio, Gruppo, Me, Membro, Meta } from './api';
 
 /** Quelli più vecchi di così, una volta letti, passano nella cronologia. */
 const GIORNI_IN_EVIDENZA = 7;
+
+/** Dove si può scrivere un annuncio: solo il rappresentante, nei gruppi stabili di cui fa parte. */
+export const gruppiPerAnnunci = (utente: Pick<Me, 'role'> | null | undefined, meta: Pick<Meta, 'groups'> | null | undefined): Gruppo[] =>
+  utente?.role === 'rappresentante' ? (meta?.groups.filter((g) => g.mine && !g.work) ?? []) : [];
 
 export function dividiAnnunci(annunci: Annuncio[], adesso: Date): { recenti: Annuncio[]; passati: Annuncio[] } {
   const limite = adesso.getTime() / 1000 - GIORNI_IN_EVIDENZA * 86_400;

@@ -22,6 +22,7 @@
 ## Cosa fa
 
 - **Calendario** per giorno, settimana e mese, con materie di vari colori, tipi di evento, filtri e ricerca. Si scorre con le frecce, con il dito o con il trackpad; «Oggi» riporta alla data di oggi.
+- **Crea dal «+»**: i rappresentanti scelgono tra evento e annuncio. La scheda dell'evento tiene aperti titolo, tipo e materia; il resto si apre al tocco.
 - **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
