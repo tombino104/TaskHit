@@ -1,26 +1,35 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Ora della pubblicazione, con i minuti di cinque in cinque. Due menu e non il selettore del dispositivo,
+  // Un'ora con i minuti di cinque in cinque. Due menu e non il selettore del dispositivo,
   // che su iPhone mostra comunque tutti i minuti.
   import { minutiScelta } from '../dates';
 
-  let { etichetta, valore = $bindable() }: { etichetta: string; valore: string } = $props();
+  let { etichetta, valore = $bindable(), facoltativo = false, disabled = false, onchange }: {
+    etichetta: string; valore: string; facoltativo?: boolean; disabled?: boolean; onchange?: (valore: string) => void;
+  } = $props();
 
   const due = (n: number) => String(n).padStart(2, '0');
   const ORE = Array.from({ length: 24 }, (_, i) => due(i));
   const ore = $derived(valore.slice(0, 2));
   const minuti = $derived(valore.slice(3, 5));
+
+  /** Senza ora il campo resta vuoto; scegliendone una i minuti partono da zero. */
+  function scegli(h: string, m: string) {
+    valore = h ? `${h}:${m || '00'}` : '';
+    onchange?.(valore);
+  }
 </script>
 
 <div role="group" aria-label={etichetta}>
   <span class="dato" aria-hidden="true">{etichetta}</span>
   <span class="valore mono">
-    <select aria-label={t('Ora di pubblicazione')} value={ore} onchange={(e) => (valore = `${e.currentTarget.value}:${minuti}`)}>
+    <select aria-label={t('{campo}: ore', { campo: etichetta })} value={ore} {disabled} onchange={(e) => scegli(e.currentTarget.value, minuti)}>
+      {#if facoltativo}<option value="">—</option>{/if}
       {#each ORE as h (h)}<option value={h}>{h}</option>{/each}
     </select>
     <span aria-hidden="true">:</span>
-    <select aria-label={t('Minuti di pubblicazione')} value={minuti} onchange={(e) => (valore = `${ore}:${e.currentTarget.value}`)}>
-      {#each minutiScelta(minuti) as m (m)}<option value={m}>{m}</option>{/each}
+    <select aria-label={t('{campo}: minuti', { campo: etichetta })} value={minuti} disabled={disabled || !ore} onchange={(e) => scegli(ore, e.currentTarget.value)}>
+      {#if !ore}<option value="">—</option>{:else}{#each minutiScelta(minuti) as m (m)}<option value={m}>{m}</option>{/each}{/if}
     </select>
   </span>
 </div>

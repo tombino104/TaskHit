@@ -3,6 +3,7 @@
   import Icona from '../ui/Icona.svelte';
   import Notifiche from '../ui/Notifiche.svelte';
   import Lingue from '../ui/Lingue.svelte';
+  import CampoOrario from '../ui/CampoOrario.svelte';
   import { app, caricaTemi, riapplicaTema, scegliPreferenze } from '../store.svelte';
   import { getOrari, pickTheme, setOrari, tipoDi, type Modo } from '../theme';
   import { onMount } from 'svelte';
@@ -41,8 +42,8 @@
     </div>
     {#if app.preferenze.modo === 'orari'}
       <div class="orari">
-        <label>{t('Scuro dalle')}<input type="time" bind:value={orari.scuroDa} onchange={cambiaOrari} required /></label>
-        <label>{t('fino alle')}<input type="time" bind:value={orari.scuroFino} onchange={cambiaOrari} required /></label>
+        <CampoOrario etichetta={t('Scuro dalle')} bind:valore={orari.scuroDa} onchange={cambiaOrari} />
+        <CampoOrario etichetta={t('fino alle')} bind:valore={orari.scuroFino} onchange={cambiaOrari} />
       </div>
     {/if}
     <p class="nota">{nota}</p>
@@ -92,6 +93,4 @@
   .nome { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
   .nome .serif { font-size: 22px; line-height: 1; overflow-wrap: anywhere; }
   .orari { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-  .orari label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--attenuato); }
-  .orari input { padding: 8px 10px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); color: var(--inchiostro); font: inherit; font-size: 16px; }
 </style>

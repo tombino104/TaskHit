@@ -228,8 +228,8 @@
           {#if durata === 'piu'}
             <CampoData etichetta={t('Ultimo giorno')} tipo="date" bind:valore={ultimo} testo={ultimo ? dataBreve(daChiave(ultimo)) : t('Scegli')} />
           {:else if !intero}
-            <CampoData etichetta={t('Dalle')} tipo="time" bind:valore={dalle} testo={dalle || '—'} mono />
-            <CampoData etichetta={t('Alle')} tipo="time" bind:valore={alle} testo={alle || '—'} mono />
+            <CampoOrario etichetta={t('Dalle')} bind:valore={dalle} />
+            <CampoOrario etichetta={t('Alle')} bind:valore={alle} facoltativo />
           {/if}
         </div>
         {#if giaPreso?.casa.length}
@@ -380,7 +380,9 @@
   .modi span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--inchiostro); display: flex; align-items: center; justify-content: center; }
   .modi i { width: 8px; height: 8px; border-radius: 50%; }
   .modi [aria-checked='true'] i { background: var(--inchiostro); }
-  .quando { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  /* La data sta su una riga sua: le due ore, con i loro menù, non ci starebbero di fianco sul telefono. */
+  .quando { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .quando:not(.date) > :global(:first-child) { grid-column: 1 / -1; }
   .quando.intero { grid-template-columns: minmax(0, 1fr); }
   .quando.date { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .durata { margin-bottom: 14px; }

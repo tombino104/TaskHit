@@ -3,6 +3,7 @@
   // Backup automatici e manuali, scaricamento e ripristino. Solo per l'admin.
   import { onMount } from 'svelte';
   import Icona from '../ui/Icona.svelte';
+  import CampoOrario from '../ui/CampoOrario.svelte';
   import Interruttore from '../ui/Interruttore.svelte';
   import Foglio from '../ui/Foglio.svelte';
   import { api, type Backup, type ImpostazioniBackup, type StatoBackup } from '../api';
@@ -145,8 +146,7 @@
             {/each}
           </div>
         {/if}
-        <label class="campo"><span class="dato">{t('Orario ({fuso})', { fuso: stato.timezone })}</span>
-          <input class="mono" type="time" value={impostazioni.time} disabled={fermo} onchange={(e) => e.currentTarget.value && salva({ time: e.currentTarget.value })} /></label>
+        <CampoOrario etichetta={t('Orario ({fuso})', { fuso: stato.timezone })} bind:valore={() => impostazioni!.time, (v) => void salva({ time: v })} disabled={fermo} />
       </section>
     {/if}
 

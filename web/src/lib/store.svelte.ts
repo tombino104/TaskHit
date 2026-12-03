@@ -5,7 +5,7 @@
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
-import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme } from './api';
+import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme, type Orario } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type Evento, type Filtri } from './events';
@@ -27,6 +27,8 @@ export const app = $state({
   /** Eventi privati presenti ma non leggibili finché non si sblocca. */
   bloccati: 0,
   inbox: INBOX_VUOTA,
+  /** L'orario della classe, tenuto anche sul dispositivo. */
+  orario: null as Orario | null,
   temi: [] as Theme[],
   preferenze: getPrefs(),
   filtri: { ...SENZA_FILTRI } as Filtri,
@@ -136,7 +138,7 @@ const leggi = <T>(k: string): T | null => { try { return JSON.parse(localStorage
 const scrivi = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* spazio esaurito */ } };
 const cancella = (k: string) => { try { localStorage.removeItem(k); } catch { /* ignora */ } };
 
-interface Copia { utente: Me; meta: Meta; eventi: EventoServer[]; inbox: Inbox; at: number }
+interface Copia { utente: Me; meta: Meta; eventi: EventoServer[]; inbox: Inbox; orario?: Orario | null; at: number }
 interface Sblocco { username: string; kdf_salt: string; kdf: Kdf; wrapped_key: string }
 
 // --- Eventi ---
@@ -192,17 +194,19 @@ export async function sincronizza(): Promise<void> {
   const inizio = epoca;
   const scelteAllora = scelteFatte;
   try {
-    const [utente, meta, ev, inbox] = await Promise.all([api.me(), api.meta(), api.eventi(), api.inbox()]);
+    // L'orario si scarica con il resto, per averlo anche senza server; se non arriva resta quello di prima.
+    const [utente, meta, ev, inbox, orario] = await Promise.all([api.me(), api.meta(), api.eventi(), api.inbox(), api.orario().catch(() => undefined)]);
     if (inizio !== epoca) return;
     // Un altro utente sullo stesso dispositivo: la chiave in memoria non è la sua.
     if (app.utente && app.utente.id !== utente.id) blocca();
     app.utente = utente; app.meta = meta; app.inbox = inbox; grezzi = ev.events;
+    app.orario = utente.role === 'admin' ? null : (orario ?? app.orario ?? leggi<Copia>(COPIA)?.orario ?? null);
     // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
     const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || meta.tags.some((m) => m.id === id));
     app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
     app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     app.ultimaSync = Date.now(); app.online = true;
-    scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, at: app.ultimaSync } satisfies Copia);
+    scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, orario: app.orario, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
     const spediti = await raccogliInviati();
     await componi();
@@ -231,7 +235,7 @@ export async function riprendi(): Promise<boolean> {
     } catch { /* errore del server: si prova con la copia */ }
   }
   if (!app.utente && copia && !app.online) {
-    app.utente = copia.utente; app.meta = copia.meta; app.inbox = copia.inbox; grezzi = copia.eventi; app.ultimaSync = copia.at;
+    app.utente = copia.utente; app.meta = copia.meta; app.inbox = copia.inbox; app.orario = copia.orario ?? null; grezzi = copia.eventi; app.ultimaSync = copia.at;
     await allineaChiave(copia.utente.id);
     await componi();
   }
@@ -332,7 +336,7 @@ async function dimentica(): Promise<void> {
   sospendiNotifiche();
   descritto = '';
   grezzi = [];
-  app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA;
+  app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA; app.orario = null;
   app.filtri = { ...SENZA_FILTRI };
   cancella(COPIA); cancella(SBLOCCO);
   await scordaChiave();

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Campo data/ora con il testo scritto come nel resto dell'app; il selettore è quello nativo del dispositivo.
-  let { etichetta, tipo, valore = $bindable(), testo, mono = false }: {
-    etichetta: string; tipo: 'date' | 'time'; valore: string; testo: string; mono?: boolean;
+  // Campo data con il testo scritto come nel resto dell'app; il selettore è quello nativo del dispositivo.
+  let { etichetta, tipo, valore = $bindable(), testo }: {
+    etichetta: string; tipo: 'date'; valore: string; testo: string;
   } = $props();
 
   function apri(ev: MouseEvent) {
@@ -11,7 +11,7 @@
 
 <label>
   <span class="dato">{etichetta}</span>
-  <span class="valore" class:mono aria-hidden="true">{testo}</span>
+  <span class="valore" aria-hidden="true">{testo}</span>
   <input type={tipo} bind:value={valore} onclick={apri} />
 </label>
 

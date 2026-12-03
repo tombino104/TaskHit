@@ -2,14 +2,16 @@
   import { t } from '../i18n';
   // L'orario settimanale della classe: lo leggono tutti, lo compilano i rappresentanti.
   import Icona from '../ui/Icona.svelte';
-  import { api, type Orario, type RigaOrario } from '../api';
-  import { app, avvisa, messaggio } from '../store.svelte';
+  import { api, type RigaOrario } from '../api';
+  import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
+  import { onMount } from 'svelte';
   import { giornoBreve } from '../dates';
 
   // Il primo gennaio 2024 era un lunedì: i nomi dei giorni seguono la lingua scelta.
   const GIORNI = Array.from({ length: 6 }, (_, i) => giornoBreve(new Date(2024, 0, 1 + i)));
   const MAX_ORE = 14;
-  let orario = $state<Orario | null>(null);
+  // Si legge dalla copia del dispositivo: c'è anche quando il server non risponde.
+  const orario = $derived(app.orario);
   let errore = $state('');
   let bozza = $state<RigaOrario[] | null>(null);
   let occupato = $state(false);
@@ -35,10 +37,13 @@
   // Lunedì = 0 … domenica = 6: oggi si evidenzia solo nei giorni di lezione.
   const oggi = (new Date().getDay() + 6) % 7;
 
+  let cercando = $state(false);
   async function carica() {
-    try { orario = await api.orario(); errore = ''; } catch (e) { errore = messaggio(e); }
+    cercando = true;
+    try { await sincronizza(); errore = ''; } catch (e) { errore = messaggio(e); }
+    cercando = false;
   }
-  $effect(() => { void carica(); });
+  onMount(() => { void carica(); });
 
   const vuota = (n: number): RigaOrario => ({ label: `${n}a`, time: '', cells: Array(GIORNI.length).fill('') });
   function modifica() {
@@ -119,10 +124,12 @@
       <p class="vuoto">{orario.can_edit ? t('L\'orario non è ancora stato inserito. Compilalo tu.') : t('L\'orario non è ancora stato inserito. Lo compilano i rappresentanti.')}</p>
     {/if}
     {#if orario.can_edit}
-      <button type="button" class="pulsante pieno grande" onclick={modifica}>{orario.rows.length ? t('Modifica orario') : t('Compila orario')}</button>
+      <button type="button" class="pulsante pieno grande" disabled={!app.online} onclick={modifica}>{orario.rows.length ? t('Modifica orario') : t('Compila orario')}</button>
     {/if}
-  {:else if !errore}
+  {:else if cercando}
     <p class="dato" role="status">{t('Caricamento…')}</p>
+  {:else if !errore}
+    <p class="vuoto">{t('L\'orario non è ancora su questo dispositivo: serve la connessione per scaricarlo la prima volta.')}</p>
   {/if}
 </div>
 
