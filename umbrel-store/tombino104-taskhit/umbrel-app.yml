@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.22.19"
+version: "0.22.20"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.22.19: scorrendo all'evento successivo sul telefono non compare più la striscia colorata di lato. Aprendo un evento da una notifica l'app lo rilegge dal server prima di dire che non c'è. Nell'orario le materie non si spezzano più e le ore non si sovrappongono; se la settimana non ci sta, la tabella scorre di lato. Animazioni più fluide tra pagine, giorni, settimane, mesi, menù e pannelli. Prima, 0.22.18: per eliminare un account l'admin riscrive la propria password."
+releaseNotes: "Novità 0.22.20: l'ora di un evento si sceglie con i minuti di cinque in cinque, e così gli orari del tema e dei backup. L'orario della classe si scarica sul dispositivo e si legge anche quando il server non risponde (serve essersi collegati una volta dopo l'aggiornamento). Prima, 0.22.19: niente più striscia colorata scorrendo tra eventi, eventi aperti meglio dalle notifiche, orario più leggibile e animazioni più fluide."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
