@@ -102,7 +102,7 @@
           <tbody>
             {#each orario.rows as r, i (i)}
               <tr>
-                <th scope="row" class="mono">{r.label}{#if r.time}<span class="quando">{r.time}</span>{/if}</th>
+                <th scope="row" class="mono">{r.label}{#each (r.time ?? '').split(/\s*[-–—]\s*/).filter(Boolean) as pezzo, p (p)}<span class="quando">{pezzo}</span>{/each}</th>
                 {#each blocchi[i]! as b, d (d)}
                   {#if !b.salta}
                     <td rowspan={b.span} class:oggi={d === oggi} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
@@ -127,24 +127,26 @@
 </div>
 
 <style>
-  .orario { gap: 16px; }
+  .orario { --margine: 12px; gap: 16px; }
   .intesta { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
   form { display: flex; flex-direction: column; gap: 14px; }
   .barra { display: flex; flex-wrap: wrap; gap: 8px; }
   .tabella { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table { width: 100%; border-collapse: collapse; }
   form table { min-width: 660px; }
-  th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; vertical-align: middle; }
+  th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; hyphens: manual; vertical-align: middle; }
+  /* Le parole non si spezzano mai: se la settimana non ci sta, la tabella scorre di lato e le ore restano ferme. */
+  tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--sfondo); }
   @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
   /* Su schermo largo la tabella usa lo spazio: le materie non si spezzano. */
-  @media (min-width: 900px) { .orario { max-width: 1040px; } th, td { font-size: 15px; } tbody td { height: 66px; } }
+  @media (min-width: 900px) { .orario { --margine: 24px; max-width: 1040px; } th, td { font-size: 15px; } tbody td { height: 66px; } }
   thead th { border-bottom: 1px solid var(--inchiostro); }
-  tbody th { width: 64px; text-align: left; font-weight: 500; }
+  tbody th { width: 44px; text-align: left; font-weight: 500; }
   .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
   input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
   input.ora { text-align: left; }
   input.quando { margin-top: 4px; font-size: 11px; }
-  th .quando { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 400; color: var(--attenuato); white-space: nowrap; }
+  th .quando { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 400; color: var(--attenuato); }
   select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 12px; }
   tbody td { height: 58px; }
   tbody th { vertical-align: top; padding-top: 6px; }

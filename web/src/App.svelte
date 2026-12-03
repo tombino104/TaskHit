@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from './lib/i18n';
   import { onMount } from 'svelte';
+  import { scivola, sfuma } from './lib/anima';
   import { api, ApiError, type Kdf } from './lib/api';
   import { cachedThemes } from './lib/theme';
   import { app, caricaTemi, messaggio, riapplicaTema, riprendi, sincronizza } from './lib/store.svelte';
@@ -114,6 +115,20 @@
   const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie', 'orario']).includes(rotta.nome)
     && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
+
+  /** L'ordine delle sezioni nei menù: decide da che parte entra la pagina. */
+  const ORDINE = ['oggi', 'calendario', 'orario', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
+  let contenuto = $state<HTMLElement>();
+  let paginaPrima = '';
+  $effect(() => {
+    const nome = rotta.nome, el = contenuto;
+    const prima = paginaPrima;
+    paginaPrima = nome;
+    if (!el || !prima || prima === nome) return;
+    const a = ORDINE.indexOf(prima), b = ORDINE.indexOf(nome);
+    sfuma(el.querySelectorAll(':scope > .schermata, :scope > .dettaglio'));
+    if (a >= 0 && b >= 0) scivola(el.querySelectorAll(':scope > .schermata'), b > a ? 1 : -1);
+  });
 </script>
 
 {#if !cifraturaDisponibile}
@@ -129,7 +144,7 @@
 {:else if app.meta}
   <div class="app">
     <Barra />
-    <main>
+    <main bind:this={contenuto}>
       <BandaOffline onriprova={riprova} />
       {#if !permessa}<!-- si sta passando alla pagina giusta -->
       {:else if rotta.nome === 'oggi'}<Oggi />
@@ -166,7 +181,10 @@
 
 <style>
   .app { display: flex; min-height: 100dvh; }
-  .app main { flex: 1; min-width: 0; }
+  /* Una pagina che entra di lato non deve allargare lo schermo: sul telefono si vedrebbe una striscia colorata. */
+  .app main { flex: 1; min-width: 0; overflow-x: clip; }
   .avviso { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(96px + var(--basso)); display: flex; justify-content: center; pointer-events: none; }
   .avviso p { max-width: 480px; padding: 12px 16px; background: var(--inchiostro); color: var(--sfondo); font-size: 14px; overflow-wrap: anywhere; pointer-events: auto; }
+  @media (prefers-reduced-motion: no-preference) { .avviso p { animation: sale .22s ease-out; } }
+  @keyframes sale { from { opacity: 0; translate: 0 12px; } }
 </style>

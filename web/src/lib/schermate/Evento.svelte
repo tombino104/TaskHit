@@ -6,9 +6,11 @@
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import { api, type VoceStoria } from '../api';
-  import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio } from '../store.svelte';
+  import { app, avvisa, eliminaEvento, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
   import { scorrimento } from '../scorrimento';
+  import { scivola, sfuma } from '../anima';
+  import { untrack } from 'svelte';
   import {
     accanto, etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, statoEvento, testoAvvisi, testoSu, tipoDi,
   } from '../events';
@@ -30,6 +32,15 @@
   /** Chi decide sulle proposte di questo evento. */
   const approva = $derived(gruppo?.work ? t('il capogruppo') : t('un rappresentante'));
   const modificato = $derived(!!evento && evento.rev > 1);
+
+  // Da una notifica si può arrivare prima che l'evento sia stato scaricato: si rilegge dal server prima di dire che non c'è.
+  let cercato = $state('');
+  const cercando = $derived(!evento && app.online && cercato !== rotta.arg);
+  $effect(() => {
+    if (!cercando) return;
+    const id = rotta.arg;
+    untrack(() => void sincronizza().catch(() => { /* resta quello che c'è */ }).finally(() => (cercato = id)));
+  });
 
   // Sul telefono, barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
   $effect(() => { if (evento) return tingiCima(tinta); });
@@ -75,12 +86,10 @@
     if (!altro || foglio) return;
     nota = ''; errore = '';
     scambia(`evento/${altro.id}`);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // Si muove solo il contenuto: spostando l'intera pagina il bordo scoperto lasciava una striscia di sfondo di lato.
-      const opzioni = { duration: 180, easing: 'ease-out' };
-      pagina?.animate([{ opacity: .25 }, { opacity: 1 }], opzioni);
-      pagina?.querySelectorAll('.interno, .corpo').forEach((el) => el.animate([{ translate: `${verso * 28}px 0` }, { translate: '0 0' }], opzioni));
-    }
+    if (!pagina) return;
+    sfuma([pagina]);
+    // Si muove solo il contenuto: la testata colorata resta ferma da bordo a bordo.
+    scivola(pagina.querySelectorAll('.interno, .corpo'), verso);
   }
   function tasto(e: KeyboardEvent) {
     const verso = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -102,7 +111,9 @@
 
 <svelte:window onkeydown={tasto} />
 
-{#if !evento}
+{#if cercando}
+  <div class="schermata"><p class="dato" role="status">{t('Caricamento…')}</p></div>
+{:else if !evento}
   <div class="schermata">
     <button type="button" class="torna" onclick={() => indietro()}><Icona nome="sinistra" size={20} />{t('Indietro')}</button>
     <h1 class="titolo">{t('Evento non disponibile')}</h1>
@@ -272,7 +283,7 @@
 {/if}
 
 <style>
-  .dettaglio { line-height: 1.5; min-height: 100dvh; padding-bottom: calc(120px + var(--basso)); touch-action: pan-y pinch-zoom; }
+  .dettaglio { overflow-x: clip; line-height: 1.5; min-height: 100dvh; padding-bottom: calc(120px + var(--basso)); touch-action: pan-y pinch-zoom; }
   .freccia { display: none; }
   header { min-height: 318px; display: flex; }
   .cima { position: fixed; z-index: 9; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); }

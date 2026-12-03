@@ -13,6 +13,7 @@
   import { rotta, scambia } from '../router.svelte';
   import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno } from '../events';
   import { scorrimento } from '../scorrimento';
+  import { scivola, sfuma } from '../anima';
   import {
     chiave, chiaveValida, daChiave, dataLunga, giornoBreve, grigliaMese, maiuscola, mese, numeroSettimana,
     ora, piuGiorni, piuMesi, settimana,
@@ -79,6 +80,24 @@
     const d = vista === 'mese' ? piuMesi(scelto, verso) : piuGiorni(scelto, verso * (vista === 'settimana' ? 7 : 1));
     stato.giorno = chiave(d);
   }
+
+  // Cambiando periodo (frecce, dito, trackpad, «Oggi») il contenuto entra dalla parte giusta.
+  let radice = $state<HTMLElement>();
+  const intero = $derived(vista === 'mese' ? chiave(scelto).slice(0, 7) : chiave(vista === 'settimana' ? sett[0]! : scelto));
+  let mostrato: { vista: string; periodo: string; giorno: string } | null = null;
+  $effect(() => {
+    const nuovo = { vista, periodo: intero, giorno: chiave(scelto) };
+    const prima = mostrato;
+    mostrato = nuovo;
+    if (!prima || !radice) return;
+    const corpo = radice.querySelectorAll(':scope > :not(.testata)');
+    if (nuovo.vista !== prima.vista) sfuma(corpo);
+    else if (nuovo.periodo !== prima.periodo) {
+      const tutto = [...corpo, ...radice.querySelectorAll('.testata h1, .testata .anno')];
+      sfuma(tutto);
+      scivola(tutto, nuovo.periodo > prima.periodo ? 1 : -1);
+    } else if (nuovo.giorno !== prima.giorno) sfuma(radice.querySelectorAll(':scope > .giornata'));
+  });
   const LINEE_NEL_MESE = 4;
   const VISTE = [['giorno', t('Giorno')], ['settimana', t('Settimana')], ['mese', t('Mese')]] as const;
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
@@ -88,7 +107,7 @@
   <div class="linea-adesso"><time class="mono">{ora(orologio.adesso.getTime() / 1000)}</time></div>
 {/snippet}
 
-<div class="schermata con-menu calendario" class:ampia={vista === 'settimana'} use:scorrimento={scorri}>
+<div class="schermata con-menu calendario" class:ampia={vista === 'settimana'} bind:this={radice} use:scorrimento={scorri}>
   <div class="testata">
   <div class="cima">
   <header class:sett={vista === 'settimana'}>

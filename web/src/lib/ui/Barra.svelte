@@ -2,6 +2,8 @@
   import { t } from '../i18n';
   // Colonna laterale su schermi larghi: logo in cima, utente in fondo, sezioni e materie visibili al centro.
   // Si può comprimere alle sole icone, e l'elenco delle materie si può chiudere.
+  import { slide } from 'svelte/transition';
+  import { DURATA, ridotte } from '../anima';
   import Avatar from './Avatar.svelte';
   import Icona, { type NomeIcona } from './Icona.svelte';
   import { barraCompressa, materieChiuse } from '../barra';
@@ -89,15 +91,21 @@
           {#if app.filtri.materie.length}<span class="quante">{quanteVisibili}/{tutte.length}</span>{/if}
           <span class="verso" aria-hidden="true"><Icona nome="giu" size={16} /></span>
         </button>
-        <fieldset id="elenco-materie" hidden={chiuse}>
-          <legend class="nascosto">{t('Materie')}</legend>
-          {#each app.meta.tags as t (t.id)}
-            <label>
-              <input type="checkbox" checked={visibile(t.id)} onchange={() => commutaMateria(t.id)} />
-              <i class="quadratino grande" style:background={t.color}></i>{t.name}
-            </label>
-          {/each}
-        </fieldset>
+        <div id="elenco-materie">
+          {#if !chiuse}
+            <div transition:slide={{ duration: ridotte() ? 0 : DURATA }}>
+            <fieldset>
+              <legend class="nascosto">{t('Materie')}</legend>
+              {#each app.meta.tags as t (t.id)}
+                <label>
+                  <input type="checkbox" checked={visibile(t.id)} onchange={() => commutaMateria(t.id)} />
+                  <i class="quadratino grande" style:background={t.color}></i>{t.name}
+                </label>
+              {/each}
+            </fieldset>
+            </div>
+          {/if}
+        </div>
       </div>
     {/if}
   </div>
@@ -143,6 +151,12 @@
   .intesta:hover { color: var(--inchiostro); }
   .verso { display: inline-flex; margin-left: auto; }
   .intesta[aria-expanded='false'] .verso { transform: rotate(-90deg); }
+  @media (prefers-reduced-motion: no-preference) {
+    aside { transition: width .24s ease, padding .24s ease; }
+    .verso { transition: transform .22s ease; }
+  }
+  aside { overflow-x: hidden; }
+  .etichetta, .marchio { white-space: nowrap; }
   label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
   label input { width: 16px; height: 16px; }
   .utente { align-self: end; display: flex; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--filetto); }
