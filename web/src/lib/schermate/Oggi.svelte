@@ -4,6 +4,7 @@
   import RigaEvento from '../ui/RigaEvento.svelte';
   import Fasce from '../ui/Fasce.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
+  import TurniAperti from '../ui/TurniAperti.svelte';
   import { app } from '../store.svelte';
   import { aCasa, fasce, filtra, fraseOggi, giorniACasa, perGiorno } from '../events';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
@@ -66,6 +67,8 @@
   </ul>
   {#if righe}<div class="linee"><Fasce {linee} massimo={LINEE} /></div>{/if}
   </div>
+
+  <TurniAperti />
 
   <Sblocco />
   <InvitoNotifiche />

@@ -1137,6 +1137,10 @@
  "le interrogazioni a turno non sono attive per questa classe": "oral test slots are not on for this class",
  "solo i rappresentanti del gruppo possono gestire i turni": "only the group's representatives can manage the slots",
  "le prenotazioni sono chiuse": "booking is closed",
- "i posti per questa data sono finiti": "no seats left on this date"
+ "i posti per questa data sono finiti": "no seats left on this date",
+ "Turni aperti": "Open slots",
+ "Sei in {data}": "You are on {data}",
+ "Posti finiti": "No seats left",
+ "Scegli il turno": "Pick your slot"
  }
 }
