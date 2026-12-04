@@ -5,9 +5,9 @@
   import Icona from '../ui/Icona.svelte';
   import Interruttore from '../ui/Interruttore.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
-  import { api, type IdPlugin } from '../api';
+  import { api, type IdPlugin, type StileGrafico } from '../api';
   import { accesoIn, disponibile, visibile } from '../plugins';
-  import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
+  import { app, avvisa, messaggio, scegliGrafico, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { etichettaGruppo, perGiorno, pesaNelGrafico } from '../events';
   import { chiave, dataLunga, giornoBreve, grigliaMese, mese, meseBreve, piuGiorni, settimana } from '../dates';
@@ -17,6 +17,8 @@
   let pubblici = $state(true);
   let privati = $state(true);
   const PERIODI: [Periodo, string][] = [['prossimi', t('Prossimi 7 gg')], ['settimana', t('Settimana')], ['mese', t('Mese')]];
+
+  const DISEGNI: [StileGrafico, string][] = [['linea', t('Linea')], ['blocchi', t('Blocchi')]];
 
   const adesso = $derived(orologio.adesso);
   const date = $derived(
@@ -78,7 +80,7 @@
           <button type="button" role="radio" aria-checked={periodo === id} onclick={() => (periodo = id)}>{nome}</button>
         {/each}
       </div>
-      <Grafico {colonne} periodo={intestazione} strette={periodo === 'mese'} />
+      <Grafico {colonne} periodo={intestazione} strette={periodo === 'mese'} blocchi={app.grafico === 'blocchi'} />
       <div role="group" aria-label={t('Mostra')} class="scelte">
         <button type="button" class="scelta contorno" aria-pressed={pubblici} onclick={() => (pubblici = !pubblici)}><i class="quadratino grande pub"></i>{t('Pubblici')}</button>
         <button type="button" class="scelta contorno" aria-pressed={privati} onclick={() => (privati = !privati)}><i class="quadratino grande priv"></i>{t('Privati')}</button>
@@ -113,6 +115,17 @@
           {#if p.personale && inClasse}
             <Interruttore nome={t('Mostralo a me')} descrizione={t('Puoi nasconderlo solo per te')} attivo={app.meta?.plugins[p.id]?.user ?? true} disabilitato={!app.online} onchange={(v) => cambia(p.id, 'user', v)} />
           {/if}
+          {#if p.id === 'grafico' && visibile(app.meta, 'grafico')}
+            <div class="disegno">
+              <span>{t('Come vuoi vederlo')}</span>
+              <div role="radiogroup" {@attach frecce} aria-label={t('Come vuoi vederlo')} class="segmenti">
+                {#each DISEGNI as [id, nome] (id)}
+                  <button type="button" role="radio" aria-checked={app.grafico === id} onclick={() => scegliGrafico(id)}>{nome}</button>
+                {/each}
+              </div>
+              <p class="nota">{t('Vale solo per te, su tutti i tuoi dispositivi.')}</p>
+            </div>
+          {/if}
         {/if}
       </div>
     {/each}
@@ -137,4 +150,6 @@
   .voce-plugin .mono { font-size: var(--t-xs); }
   .plugin-uno { margin-bottom: 16px; }
   .plugin-uno .nota { padding-top: 10px; }
+  .disegno { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; font-size: var(--t-m); }
+  .disegno .nota { padding-top: 0; }
 </style>

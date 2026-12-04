@@ -5,13 +5,13 @@
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
-import { api, ApiError, ascoltaRete, riprendiVista, scordaViste, versioneDi, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme, type Orario } from './api';
+import { api, ApiError, ascoltaRete, riprendiVista, scordaViste, versioneDi, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type StileGrafico, type Theme, type Orario } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
-import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
+import { concilia, daInviare, graficoScelto, inAttesa, inviate, ricordaGrafico, scordaAttesa } from './preferenze';
 import { questoDispositivo } from './dispositivi';
 import { daLeggere } from './letture';
 import { conLeMie, conSezione, type Sezione } from './sezioni';
@@ -34,6 +34,7 @@ export const app = $state({
   orario: null as Orario | null,
   temi: [] as Theme[],
   preferenze: getPrefs(),
+  grafico: (graficoScelto() ?? 'linea') as StileGrafico,
   filtri: { ...SENZA_FILTRI } as Filtri,
   /** Il server risponde: senza, si guarda la copia salvata e si possono solo creare eventi nuovi. */
   online: navigator.onLine,
@@ -76,6 +77,18 @@ export function scegliPreferenze(p: Partial<Preferenze>): void {
   if (app.utente) void invia(scelte);
 }
 
+function usaGrafico(s: StileGrafico): void {
+  app.grafico = s;
+  ricordaGrafico(s);
+}
+
+export function scegliGrafico(s: StileGrafico): void {
+  scelteFatte++;
+  usaGrafico(s);
+  daInviare({ chart: s });
+  if (app.utente) void invia({ chart: s });
+}
+
 export async function cambiaLingua(id: string): Promise<void> {
   if (id === linguaAttiva()) return;
   scelteFatte++;
@@ -93,13 +106,15 @@ async function invia(scelte: Scelte): Promise<void> {
 function allineaScelte(server: Scelte): void {
   const qui = prefsScelte();
   const lingua = linguaScelta();
+  const grafico = graficoScelto();
   const { valgono, invia: daMandare } = concilia(server, inAttesa(), {
-    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}),
+    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}), ...(grafico ? { chart: grafico } : {}),
   });
   if (Object.keys(daMandare).length) void invia(daMandare);
   const tema = valgono.theme ?? app.preferenze.tema;
   const modo = valgono.mode ?? app.preferenze.modo;
   if (tema !== app.preferenze.tema || modo !== app.preferenze.modo) usaPreferenze({ tema, modo });
+  if (valgono.chart && valgono.chart !== app.grafico) usaGrafico(valgono.chart);
   const nuova = valgono.language;
   // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
   if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica'].includes(rotta.nome)) scegliLingua(nuova);

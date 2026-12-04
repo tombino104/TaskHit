@@ -1894,9 +1894,11 @@ async fn settings_follow_the_account() {
     assert_eq!(c.put("/api/me/settings", json!({"theme":"lavagna","mode":"scuro"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.put("/api/me/settings", json!({"language":"en"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"], json!({"theme":"lavagna","mode":"scuro","language":"en"}));
+    assert_eq!(c.put("/api/me/settings", json!({"chart":"blocchi"}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"]["chart"], "blocchi");
     assert_eq!(c.put("/api/me/settings", json!({"news":"0.25.0"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"]["news"], "0.25.0");
-    for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"})] {
+    for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"}), json!({"chart":"torta"})] {
         let (s, _) = c.put("/api/me/settings", bad.clone(), &anna).await;
         assert!(s.is_client_error(), "{bad}");
     }

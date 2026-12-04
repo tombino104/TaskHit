@@ -261,7 +261,8 @@ export interface Dispositivo {
   id: string; current: boolean; created_at: number; last_seen: number; user_agent: string | null; device: DescrizioneDispositivo | null; notifications: boolean;
 }
 /** Le impostazioni che seguono la persona su tutti i dispositivi. */
-export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; /** La versione di cui si sono già lette le novità. */ news?: string }
+export type StileGrafico = 'linea' | 'blocchi';
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; /** La versione di cui si sono già lette le novità. */ news?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }

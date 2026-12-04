@@ -1,7 +1,14 @@
-// Tema, modalità e lingua seguono la persona su tutti i suoi dispositivi.
-import type { Scelte } from './api';
+// Tema, modalità, lingua e disegno del grafico seguono la persona su tutti i suoi dispositivi.
+import type { Scelte, StileGrafico } from './api';
 
 const ATTESA = 'th-scelte';
+
+const GRAFICO = 'th-grafico';
+/** Il disegno del grafico scelto su questo dispositivo; `null` se non è mai stato scelto. */
+export function graficoScelto(): StileGrafico | null {
+  try { const v = localStorage.getItem(GRAFICO); return v === 'linea' || v === 'blocchi' ? v : null; } catch { return null; }
+}
+export const ricordaGrafico = (s: StileGrafico): void => { try { localStorage.setItem(GRAFICO, s); } catch { /* storage non disponibile */ } };
 
 /** Le scelte fatte qui e non ancora arrivate al server. */
 export function inAttesa(): Scelte {

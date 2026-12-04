@@ -145,6 +145,8 @@ struct Settings {
     theme: Option<String>,
     mode: Option<String>,
     language: Option<String>,
+    /// Come si disegna il grafico della settimana.
+    chart: Option<String>,
     /// La versione di cui la persona ha gia' letto le novita'.
     news: Option<String>,
 }
@@ -157,6 +159,7 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
     if req.theme.as_deref().is_some_and(|t| !plain(t))
         || req.language.as_deref().is_some_and(|l| !plain(l))
         || req.news.as_deref().is_some_and(|v| !(1..=16).contains(&v.len()) || !v.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+        || req.chart.as_deref().is_some_and(|g| !["linea", "blocchi"].contains(&g))
         || req.mode.as_deref().is_some_and(|m| !["chiaro", "scuro", "sistema", "orari"].contains(&m))
     {
         return Err(ApiError::BadRequest(BAD_SETTINGS));
@@ -166,7 +169,7 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
             let tx = c.transaction()?;
             let stored: Option<String> = tx.query_row("SELECT settings FROM users WHERE id = ?1", params![user.id], |r| r.get(0))?;
             let mut all: Map<String, Value> = stored.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-            for (key, value) in [("theme", req.theme), ("mode", req.mode), ("language", req.language), ("news", req.news)] {
+            for (key, value) in [("theme", req.theme), ("mode", req.mode), ("language", req.language), ("chart", req.chart), ("news", req.news)] {
                 if let Some(v) = value {
                     all.insert(key.into(), Value::String(v));
                 }

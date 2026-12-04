@@ -210,8 +210,8 @@
           <span class="dato">{t('Plugin · Carico della settimana')}</span>
           <span class="chiavi"><span><i class="quadratino grande pub"></i>{t('Pubblici')}</span><span><i class="quadratino grande priv"></i>{t('Privati')}</span></span>
         </div>
-        <!-- Rientrato quanto la colonna delle ore: ogni pallino cade a metà del suo giorno. -->
-        <div class="sotto-i-giorni"><Grafico {colonne} periodo="questa settimana" altezza={84} assi={false} /></div>
+        <!-- Rientrato quanto la colonna delle ore: ogni pallino o blocco cade a metà del suo giorno. -->
+        <div class="sotto-i-giorni"><Grafico {colonne} periodo="questa settimana" altezza={84} assi={false} blocchi={app.grafico === 'blocchi'} /></div>
       </section>
     {/snippet}
   {:else}
