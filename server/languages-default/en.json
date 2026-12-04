@@ -1,6 +1,22 @@
 {
  "nome": "English",
  "testi": {
+  "Le mie sezioni": "My sections",
+  "Nuova sezione personale": "New personal section",
+  "Le vedi solo tu, per i tuoi eventi privati: corsi, sport, altri impegni.": "Only you see them, for your private events: courses, sport, other commitments.",
+  "+ Nuova sezione": "+ New section",
+  "Sblocca con la password per vederle": "Unlock with your password to see them",
+  "Gli eventi restano, ma senza sezione. Non si può annullare.": "The events stay, without a section. This can’t be undone.",
+  "Elimina sezione…": "Delete section…",
+  "Solo tua": "Only yours",
+  "+ Sezione mia": "+ My section",
+  "Solo per me": "Just for me",
+  "Spento, la materia è di tutta la classe": "When off, the subject belongs to the whole class",
+  "Aggiungi sezione": "Add section",
+  "Scrivi un nome.": "Enter a name.",
+  "Hai già una sezione con questo nome.": "You already have a section with this name.",
+  "Puoi creare al massimo {n} sezioni.": "You can create at most {n} sections.",
+  "Puoi creare sezioni tue (un corso, uno sport) con nome e colore, per i tuoi eventi privati: le vedi solo tu.": "You can create your own sections (a course, a sport) with a name and colour, for your private events: only you see them.",
   "{n} date eliminate.": "{n} dates deleted.",
   "Ripetizione": "Repeats",
   "Evento ricorrente: {n} date dopo questa": "Recurring event: {n} dates after this one",
@@ -1172,7 +1188,6 @@
   "Mostra di più ({n} da vedere)": "Show more ({n} unseen)",
   "Novità": "What’s new",
   "Ho capito": "Got it",
-  "In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.": "On the Noticeboard unseen announcements have a coloured border; “Mark as seen” turns them grey.",
-  "Su computer le frecce della tastiera scorrono il calendario, e il trackpad è meno sensibile.": "On a computer the arrow keys move through the calendar, and the trackpad is less sensitive."
+  "In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.": "On the Noticeboard unseen announcements have a coloured border; “Mark as seen” turns them grey."
  }
 }

@@ -6,12 +6,12 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.26.1',
+  versione: '0.27.0',
   righe: (): string[] => [
+    t('Puoi creare sezioni tue (un corso, uno sport) con nome e colore, per i tuoi eventi privati: le vedi solo tu.'),
     t('Puoi creare eventi ricorrenti: scegli i giorni della settimana e fino a quando, anche più volte a settimana.'),
     t('Il grafico della settimana è ora una curva, colorata in modo diverso per pubblici e privati, e non conta rientri, stage, vacanze e «Altro».'),
     t('In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.'),
-    t('Su computer le frecce della tastiera scorrono il calendario, e il trackpad è meno sensibile.'),
   ],
 };
 

@@ -10,7 +10,7 @@
   import CampoOrario from '../ui/CampoOrario.svelte';
   import RigaCampo from '../ui/RigaCampo.svelte';
   import { api } from '../api';
-  import { app, avvisa, creaSerie, messaggio, salvaEvento, sincronizza } from '../store.svelte';
+  import { app, avvisa, creaSerie, messaggio, salvaEvento, salvaSezione, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
   import { AVVISI, MASSIMO_GIORNI, commuta, eProva, etichettaGruppo, giorniDi, impegniDel, interoGiorno, nomeModo, periodo, puoPubblicare, seguenti } from '../events';
   import { dirittoSu } from '../lavori';
@@ -214,10 +214,20 @@
   let nomeMateria = $state('');
   let coloreMateria = $state('#2A9D8F');
   let erroreMateria = $state('');
+  /** Una sezione personale vale solo per gli eventi privati; il rappresentante sceglie, gli altri creano solo quelle. */
+  let soloMia = $state(true);
+  const personale = $derived(privato && (!rappresentante || soloMia));
+  function apriMateria() {
+    if (privato && !rappresentante && !app.sbloccato) { sblocco = true; return; }
+    soloMia = true; erroreMateria = ''; nuovaMateria = true;
+  }
+  // Passando a pubblico una sezione personale non si può tenere.
+  $effect(() => { if (!privato && app.meta?.tags.find((x) => x.id === materia)?.mia) materia = null; });
   async function creaMateria(ev: SubmitEvent) {
     ev.preventDefault(); erroreMateria = '';
+    if (personale && !app.sbloccato) { sblocco = true; return; }
     try {
-      const { id } = await api.creaMateria(nomeMateria, coloreMateria);
+      const id = personale ? await salvaSezione({ name: nomeMateria, color: coloreMateria }) : (await api.creaMateria(nomeMateria, coloreMateria)).id;
       await sincronizza();
       materia = id; nomeMateria = ''; nuovaMateria = false;
     } catch (e) { erroreMateria = messaggio(e); }
@@ -261,13 +271,14 @@
       <fieldset>
         <legend class="nascosto">{t('Materia · tag')}</legend>
         <div role="radiogroup" aria-label={t('Materia')} class="scelte">
-          {#each app.meta?.tags ?? [] as m (m.id)}
+          {#each app.meta?.tags.filter((x) => privato || !x.mia) ?? [] as m (m.id)}
             <button type="button" role="radio" class="scelta materia" aria-checked={materia === m.id} onclick={() => (materia = materia === m.id ? null : m.id)}>
               <i class="quadratino grande" style:background={m.color}></i>{m.name}
+              {#if m.mia}<span class="mia" title={t('Solo tua')}><Icona nome="lucchetto" size={12} /></span>{/if}
             </button>
           {/each}
-          {#if rappresentante}
-            <button type="button" class="scelta nuova" onclick={() => (nuovaMateria = true)}>{t('+ Nuovo tag')}</button>
+          {#if rappresentante || privato}
+            <button type="button" class="scelta nuova" onclick={apriMateria}>{rappresentante ? t('+ Nuovo tag') : t('+ Sezione mia')}</button>
           {/if}
         </div>
       </fieldset>
@@ -436,12 +447,15 @@
 {/if}
 
 {#if nuovaMateria}
-  <Foglio titolo={t('Nuova materia')} onclose={() => (nuovaMateria = false)}>
+  <Foglio titolo={personale ? t('Nuova sezione personale') : t('Nuova materia')} onclose={() => (nuovaMateria = false)}>
     <form class="breve" onsubmit={creaMateria}>
       <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={nomeMateria} required maxlength="40" /></label>
       <label class="colore"><span class="dato">{t('Colore')}</span><input type="color" bind:value={coloreMateria} /></label>
+      {#if privato && rappresentante}
+        <Interruttore nome={t('Solo per me')} descrizione={t('Spento, la materia è di tutta la classe')} attivo={soloMia} onchange={(v) => (soloMia = v)} />
+      {/if}
       {#if erroreMateria}<p class="errore" role="alert">{erroreMateria}</p>{/if}
-      <button class="pulsante pieno grande">{t('Aggiungi materia')}</button>
+      <button class="pulsante pieno grande">{personale ? t('Aggiungi sezione') : t('Aggiungi materia')}</button>
     </form>
   </Foglio>
 {/if}
@@ -466,6 +480,7 @@
   .settimana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
   .settimana .scelta { padding: 0; justify-content: center; }
   .applica > * { min-height: 44px; font-size: 14px; }
+  .mia { display: inline-flex; color: var(--attenuato); }
   .durata { margin-bottom: 14px; }
   .durata > * { min-height: 40px; font-size: 14px; }
   .attenzione, .gia { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }

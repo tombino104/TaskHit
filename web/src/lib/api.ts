@@ -98,7 +98,8 @@ export interface NuovaPassword {
   wrapped_key: string; recovery_wrapped_key: string; recovery_proof: string;
 }
 
-export interface Materia { id: string; name: string; color: string }
+/** `mia`: una sezione personale, aggiunta sul dispositivo; il server non la conosce. */
+export interface Materia { id: string; name: string; color: string; mia?: boolean }
 export interface Tipo {
   id: string; name: string; subs: string[]; personal: boolean;
   /** Tipi ritirati: servono solo a leggere gli eventi vecchi. */

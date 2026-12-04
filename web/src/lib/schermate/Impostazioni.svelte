@@ -27,8 +27,8 @@
     {#if !admin && (rappresentante || gruppiDiLavoro(app.meta).length)}
       {@render riga('#/lavori', t('Gruppi di lavoro'), lavoriAperti ? lavoriAperti === 1 ? t('1 aperto') : t('{n} aperti', { n: lavoriAperti }) : t('Nessuno aperto'))}
     {/if}
-    {#if rappresentante}
-      {@render riga('#/materie', t('Materie e tipi'), t('Modifica'))}
+    {#if !admin}
+      {@render riga('#/materie', rappresentante ? t('Materie e tipi') : t('Le mie sezioni'), t('Modifica'))}
     {/if}
     {@render riga('#/plugin', t('Plugin'), !pluginAttivi ? t('Nessuno attivo') : pluginAttivi === 1 ? t('1 attivo') : t('{n} attivi', { n: pluginAttivi }))}
   </nav>

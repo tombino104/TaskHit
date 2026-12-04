@@ -18,7 +18,7 @@
   /** Una cella è «id della materia» oppure «id|aula». */
   const leggi = (c: string) => { const [idm = '', ...resto] = c.split('|'); return { id: idm, aula: resto.join('|') }; };
   const unisci = (idm: string, aula: string) => (idm ? (aula.trim() ? `${idm}|${aula.replaceAll('|', '').trim()}` : idm) : '');
-  const materie = $derived(app.meta?.tags ?? []);
+  const materie = $derived(app.meta?.tags.filter((x) => !x.mia) ?? []);
   const materia = (c: string) => materie.find((m) => m.id === leggi(c).id);
   /** Le ore uguali una sotto l'altra, nello stesso giorno, diventano un blocco solo (come le ore doppie). */
   const blocchi = $derived.by(() => {

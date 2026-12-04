@@ -80,7 +80,7 @@
       </label>
 
       <div role="radiogroup" aria-label={t('Materia')} class="scelte">
-        {#each app.meta?.tags ?? [] as m (m.id)}
+        {#each app.meta?.tags.filter((x) => !x.mia) ?? [] as m (m.id)}
           <button type="button" role="radio" class="scelta materia" aria-checked={materia === m.id} onclick={() => (materia = materia === m.id ? null : m.id)}>
             <i class="quadratino grande" style:background={m.color}></i>{m.name}
           </button>

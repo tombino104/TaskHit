@@ -14,6 +14,7 @@ import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
 import { questoDispositivo } from './dispositivi';
 import { daLeggere } from './letture';
+import { conLeMie, conSezione, type Sezione } from './sezioni';
 import { accoda, codaDi, raccogliInviati, riprovabile, rispecchiaCoda, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
 import { rotta } from './router.svelte';
 
@@ -161,6 +162,13 @@ interface Sblocco { username: string; kdf_salt: string; kdf: Kdf; wrapped_key: s
 /** Decifra gli eventi privati (se si può) e ricostruisce la lista mostrata. */
 async function componi(): Promise<void> {
   const inizio = epoca;
+  // `null` finché il profilo non si può leggere.
+  const mie = await leggiProfilo().then((p) => (p === null ? null : (p.sezioni ?? [])));
+  if (inizio !== epoca) return;
+  if (app.meta) app.meta.tags = conLeMie(app.meta.tags, mie ?? []);
+  const note = new Set(app.meta?.tags.map((m) => m.id));
+  /** Una sezione (o materia) eliminata lascia l'evento privato senza: il server non può farlo per noi. */
+  const materiaDiPrivato = (privato: boolean, id: string | null) => (privato && mie !== null && app.meta && id && !note.has(id) ? null : id);
   const pronti: Evento[] = [];
   let bloccati = 0;
   for (const g of grezzi) {
@@ -174,7 +182,7 @@ async function componi(): Promise<void> {
     }
     if (!campi) continue;
     pronti.push({
-      title: campi.title, description: campi.description ?? null, tag_id: campi.tag_id ?? null, label_id: campi.label_id ?? null,
+      title: campi.title, description: campi.description ?? null, tag_id: materiaDiPrivato(g.visibility === 'private', campi.tag_id ?? null), label_id: campi.label_id ?? null,
       sub_kind: campi.sub_kind ?? null, starts_at: campi.starts_at, ends_at: campi.ends_at ?? null, alerts: campi.alerts ?? [],
       id: g.id, privato: g.visibility === 'private', rev: g.rev, owner_id: g.owner_id,
       group_id: g.data?.group_id ?? null, subject_id: g.data?.subject_id ?? null,
@@ -193,7 +201,7 @@ async function componi(): Promise<void> {
     if (!campi) { bloccati++; continue; }
     const io = { id: utente!.id, name: utente!.display_name, role: utente!.role };
     pronti.push({
-      title: campi.title, description: campi.description, tag_id: campi.tag_id, label_id: campi.label_id,
+      title: campi.title, description: campi.description, tag_id: materiaDiPrivato(v.privato, campi.tag_id), label_id: campi.label_id,
       sub_kind: campi.sub_kind, starts_at: campi.starts_at, ends_at: campi.ends_at, alerts: campi.alerts,
       id: v.id, privato: v.privato, rev: 0, owner_id: io.id,
       group_id: v.privato ? null : v.dati.group_id, subject_id: v.privato ? null : v.dati.subject_id,
@@ -216,17 +224,20 @@ export async function sincronizza(): Promise<void> {
     if (inizio !== epoca) return;
     // Un altro utente sullo stesso dispositivo: la chiave in memoria non è la sua.
     if (app.utente && app.utente.id !== utente.id) blocca();
-    app.utente = utente; app.meta = meta; app.inbox = inbox; grezzi = ev.events;
+    // Le sezioni già lette restano al loro posto finché non si ricompone.
+    const mie = app.utente?.id === utente.id ? (app.meta?.tags.filter((m) => m.mia) ?? []) : [];
+    app.utente = utente; app.meta = { ...meta, tags: conLeMie(meta.tags, mie) }; app.inbox = inbox; grezzi = ev.events;
     app.orario = utente.role === 'admin' ? null : (orario ?? app.orario ?? leggi<Copia>(COPIA)?.orario ?? null);
-    // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
-    const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || meta.tags.some((m) => m.id === id));
-    app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
-    app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     app.ultimaSync = Date.now(); app.online = true;
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, orario: app.orario, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
     const spediti = await raccogliInviati();
     await componi();
+    if (inizio !== epoca) return;
+    // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
+    const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || app.meta?.tags.some((m) => m.id === id));
+    app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
+    app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     if (spediti && inizio === epoca) avvisaInviati(spediti);
     // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
     if (await inviaAttesa(utente.id)) return await sincronizza();
@@ -652,7 +663,7 @@ export async function eliminaPersona(id: string, password: string): Promise<void
 }
 
 // --- Profilo cifrato ---
-export interface Profilo { compleanno?: string }
+export interface Profilo { compleanno?: string; sezioni?: Sezione[] }
 export async function leggiProfilo(): Promise<Profilo | null> {
   const u = app.utente;
   if (!u?.profile_blob) return {};
@@ -666,6 +677,26 @@ export async function salvaProfilo(nome: { first_name?: string; last_name?: stri
   await api.salvaMe({ ...nome, profile_blob: blob });
   await dopoIlNome();
 }
+// --- Sezioni personali ---
+/** Si riparte sempre dal profilo sul server, per non cancellare quello scritto da un altro dispositivo. */
+async function cambiaSezioni(cambia: (lista: Sezione[]) => Sezione[]): Promise<void> {
+  if (!dek) throw new Error(t('Sblocca gli eventi privati con la tua password.'));
+  const u = await api.me();
+  const chi = `profile:${u.id}`;
+  // Se il profilo non si apre ci si ferma qui: riscriverlo lo perderebbe.
+  const profilo = u.profile_blob ? await C.decryptJson<Profilo>(dek, u.profile_blob, chi) : {};
+  await api.salvaMe({ profile_blob: await C.encryptJson(dek, { ...profilo, sezioni: cambia(profilo.sezioni ?? []) }, chi) });
+  await sincronizza();
+}
+/** Crea o modifica una sezione personale e ne restituisce l'id. */
+export async function salvaSezione(s: { id?: string | null; name: string; color: string }): Promise<string> {
+  const id = s.id || nuovoId();
+  await cambiaSezioni((l) => conSezione(l, { id, name: s.name, color: s.color }));
+  return id;
+}
+/** Gli eventi restano, senza sezione. */
+export const eliminaSezione = (id: string): Promise<void> => cambiaSezioni((l) => l.filter((s) => s.id !== id));
+
 export async function salvaNome(first_name: string, last_name: string): Promise<void> {
   await api.salvaMe({ first_name, last_name });
   await dopoIlNome();
