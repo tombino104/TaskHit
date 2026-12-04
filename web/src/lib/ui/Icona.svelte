@@ -1,6 +1,10 @@
 <script lang="ts" module>
   // Icone a linea, disegnate nel codice: nessuna dipendenza e nessuna richiesta esterna.
   const ICONE = {
+    nota: '<path d="M6 3.5h9l4 4v13H6zM15 3.5v4h4M9 12h7M9 16h5"/>',
+    cartella: '<path d="M3.5 6.5h6l2 2.500h9v9.500h-17z"/>',
+    indietro: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    rifai: '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>',
     cerca: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
     sinistra: '<path d="M15 5l-7 7 7 7"/>',
     destra: '<path d="M9 5l7 7-7 7"/>',

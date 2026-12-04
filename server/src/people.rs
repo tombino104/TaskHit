@@ -352,6 +352,10 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
     c.execute("UPDATE inbox SET diff = json_set(diff, '$.approver', ?2) WHERE json_extract(diff, '$.approver') = ?1", params![name, REMOVED_NAME])?;
     for sql in [
         "DELETE FROM events WHERE owner_id = ?1 AND visibility = 'private'",
+        "DELETE FROM personal_notes WHERE user_id = ?1",
+        // Le note gia' pubblicate restano alla classe; quelle mai approvate no.
+        "DELETE FROM class_notes WHERE author_id = ?1 AND published = 0",
+        "UPDATE class_notes SET draft = NULL, draft_status = NULL, draft_comment = NULL WHERE author_id = ?1",
         "DELETE FROM sessions WHERE user_id = ?1",
         "DELETE FROM inbox WHERE user_id = ?1",
         "DELETE FROM reminders WHERE user_id = ?1",
@@ -520,6 +524,10 @@ async fn delete_group(State(st): State<AppState>, user: AuthUser, Path(id): Path
             tx.execute(&format!("DELETE FROM proposals WHERE id IN ({proposals})"), params![id])?;
             tx.execute(
                 &format!("DELETE FROM inbox WHERE kind = 'announcement' AND json_extract(diff, '$.announcement_id') IN (SELECT id FROM announcements WHERE group_id IN ({WITH_CHILDREN}))"),
+                params![id],
+            )?;
+            tx.execute(
+                &format!("DELETE FROM inbox WHERE kind = 'note' AND json_extract(diff, '$.note.group_id') IN ({WITH_CHILDREN})"),
                 params![id],
             )?;
             // Chi aspettava di entrare passa alla classe, se c'e'; altrimenti resta all'admin.

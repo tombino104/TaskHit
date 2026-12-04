@@ -223,10 +223,13 @@ export type Fotografia = Pick<DatiPubblici, 'title' | 'tag_id' | 'label_id' | 's
   /** Assente nelle notifiche salvate prima della 0.8. */
   & { subject_id?: string | null };
 export type TipoProposta = 'create' | 'update' | 'delete';
+export type AzioneNota = 'review' | 'published' | 'updated' | 'approved' | 'changes' | 'deleted';
 export interface Notifica {
-  id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision'; event_id: string | null; at: number; read: boolean;
+  id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision' | 'note'; event_id: string | null; at: number; read: boolean;
   actor: string | null;
-  payload: { event: Fotografia; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected' };
+  payload: { event: Fotografia; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected';
+    /** Solo per le notizie sulle note, che non hanno `event`. */
+    note?: { id: string; group_id: string; title: string }; action?: AzioneNota; comment?: string | null };
 }
 export interface Annuncio {
   id: string; group_id: string; text: string; important: boolean; at: number; author: string; read: boolean;
@@ -272,7 +275,31 @@ export interface StatoPush { key: string; endpoint: string | null; wanted: boole
 type Ok = { ok: boolean };
 const id = encodeURIComponent;
 
+export interface BozzaNota { title: string; body: string; tag_id: string | null; folder_id: string | null }
+/** Una nota della classe. `draft` è la versione in attesa: la vedono l'autore e chi approva. */
+export interface NotaClasse extends BozzaNota {
+  id: string; group_id: string; author_id: string; author: string; published: boolean;
+  draft: (BozzaNota & { status: 'pending' | 'changes'; comment: string | null }) | null;
+  rev: number; created_at: number; updated_at: number; updated_by: string | null;
+  can_edit: boolean; can_review: boolean; can_delete: boolean;
+}
+export interface CartellaNote { id: string; group_id: string; tag_id: string | null; parent_id: string | null; name: string }
+export interface NoteClasse { notes: NotaClasse[]; folders: CartellaNote[] }
+
 export const api = {
+  note: () => letta<NoteClasse>('/api/notes'),
+  creaNota: (n: BozzaNota & { group_id: string }) => call<{ id: string; published: boolean }>('POST', '/api/notes', n),
+  salvaNota: (id: string, n: BozzaNota & { rev: number }) => call<{ published: boolean }>('PUT', `/api/notes/${id}`, n),
+  decidiNota: (id: string, rev: number, approve: boolean, comment?: string) => call('POST', `/api/notes/${id}/review`, { rev, approve, comment }),
+  eliminaNota: (id: string) => call('POST', `/api/notes/${id}/delete`, {}),
+  notaLetta: (id: string) => call('POST', `/api/inbox/notes/${id}/read`, {}),
+  creaCartellaNote: (c: { group_id: string; tag_id: string | null; parent_id: string | null; name: string }) => call<{ id: string }>('POST', '/api/note-folders', c),
+  rinominaCartellaNote: (id: string, name: string) => call('PUT', `/api/note-folders/${id}`, { name }),
+  eliminaCartellaNote: (id: string) => call('POST', `/api/note-folders/${id}/delete`, {}),
+  notePersonali: () => call<{ notes: { id: string; payload: string; rev: number }[] }>('GET', '/api/personal-notes'),
+  salvaNotaPersonale: (id: string, payload: string, rev: number) => call<{ rev: number }>('PUT', `/api/personal-notes/${id}`, { payload, rev }, false, 15_000),
+  eliminaNotaPersonale: (id: string, rev: number) => call('POST', `/api/personal-notes/${id}/delete`, { rev }),
+
   setupStatus: () => call<SetupStatus>('GET', '/api/setup/status'),
   setup: (b: NuovoAccount) => call<{ user: User }>('POST', '/api/setup', b),
   join: (b: NuovoAccount & { code: string }) => call<Ok>('POST', '/api/join', b),

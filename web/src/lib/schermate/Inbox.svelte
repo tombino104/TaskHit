@@ -18,6 +18,15 @@
   const decide = $derived(!!app.utente && decideProposte(app.utente, app.meta));
 
   function azione(n: Notifica): { testo: string; tono: 'accento' | 'pieno' | 'tenue' } {
+    if (n.kind === 'note') {
+      const a = n.payload.action;
+      if (a === 'review') return { testo: t('? Nota da approvare'), tono: 'accento' };
+      if (a === 'published') return { testo: t('+ Nuova nota'), tono: 'accento' };
+      if (a === 'updated') return { testo: t('→ Nota aggiornata'), tono: 'pieno' };
+      if (a === 'approved') return { testo: t('✓ Nota approvata'), tono: 'pieno' };
+      if (a === 'changes') return { testo: t('→ Modifiche richieste'), tono: 'accento' };
+      return { testo: t('× Nota eliminata'), tono: 'tenue' };
+    }
     if (n.payload.turns) return { testo: t('+ Turni aperti'), tono: 'accento' };
     if (n.kind === 'added') return { testo: t('+ Aggiunto'), tono: 'accento' };
     if (n.kind === 'modified') return { testo: t('→ Modificato'), tono: 'pieno' };
@@ -26,12 +35,14 @@
     return n.payload.outcome === 'approved' ? { testo: t('✓ Proposta approvata'), tono: 'pieno' } : { testo: t('× Proposta rifiutata'), tono: 'tenue' };
   }
   const chi = (n: Notifica): string => {
+    if (n.kind === 'note') return t('da {chi}', { chi: n.actor ?? t('qualcuno') });
     if (n.kind === 'proposal') return t('proposta di {chi}', { chi: n.actor ?? t('qualcuno') });
     if (n.kind === 'decision') return t('da {chi}', { chi: n.actor ?? t('qualcuno') });
     return n.payload.approver ? t('proposta da {chi} · approvata da {approvatore}', { chi: n.actor, approvatore: n.payload.approver }) : t('da {chi}', { chi: n.actor ?? t('qualcuno') });
   };
   /** Dove porta la notifica: l'approvazione, l'evento se esiste ancora, altrimenti niente. */
   const destinazione = (n: Notifica): string | undefined =>
+    n.kind === 'note' ? (n.payload.action === 'deleted' ? undefined : `#/nota/${n.payload.note!.id}`) :
     n.kind === 'proposal' ? '#/inbox/approvazioni' : n.event_id && app.eventi.some((e) => e.id === n.event_id) ? `#/evento/${n.event_id}` : undefined;
 
   const gruppi = $derived.by(() => {
@@ -152,6 +163,10 @@
               <span class={a.tono}>{a.testo}</span>
               <span class="tenue">{ora(n.at)}{#if !n.read}<i><span class="nascosto">{t('Non letta')}</span></i>{/if}</span>
             </span>
+            {#if n.kind === 'note'}
+              <span class="nome">{n.payload.note!.title}</span>
+              {#if n.payload.comment}<span class="riga">{n.payload.comment}</span>{/if}
+            {:else}
             <span class="nome">{n.payload.event.title}</span>
             <span class="riga"><i class="quadratino" style:background={colore(app.meta, n.payload.event.tag_id)}></i>{metaNotifica(app.meta, n.payload.event)}</span>
             {#if nomeSoggetto(app.meta, n.payload.event)}
@@ -165,6 +180,7 @@
                 <span class="dato tenue">{riga.campo}</span>
                 <span><s>{riga.prima}</s> → <strong>{riga.dopo}</strong></span>
               </span>
+            {/if}
             {/if}
             <span class="chi">{chi(n)}</span>
           </a>

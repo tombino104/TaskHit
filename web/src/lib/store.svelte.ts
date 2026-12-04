@@ -117,7 +117,7 @@ function allineaScelte(server: Scelte): void {
   if (valgono.chart && valgono.chart !== app.grafico) usaGrafico(valgono.chart);
   const nuova = valgono.language;
   // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
-  if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica'].includes(rotta.nome)) scegliLingua(nuova);
+  if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica', 'nota'].includes(rotta.nome)) scegliLingua(nuova);
 }
 
 /** Per chi ha già fatto presente al server che dispositivo è. */
@@ -234,6 +234,20 @@ async function componi(): Promise<void> {
   app.bloccati = bloccati;
 }
 
+// --- Note: la loro parte sta in note/, che si aggancia qui ---
+const dopoSync: (() => void)[] = [];
+export const quandoSincronizzato = (f: () => void): void => { dopoSync.push(f); };
+const alDimenticare: ((utente: string, uscita: boolean) => Promise<void>)[] = [];
+export const quandoSiDimentica = (f: (utente: string, uscita: boolean) => Promise<void>): void => { alDimenticare.push(f); };
+export async function cifraNota(id: string, campi: unknown): Promise<string> {
+  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
+  return C.encryptJson(dek, campi, `note:${id}`);
+}
+export async function apriNota<T>(id: string, payload: string): Promise<T | null> {
+  if (!dek) return null;
+  try { return await C.decryptJson<T>(dek, payload, `note:${id}`); } catch { return null; }
+}
+
 /** Scarica tutto dal server. Se il server non risponde restano i dati già presenti. */
 export async function sincronizza(): Promise<void> {
   const inizio = epoca;
@@ -261,6 +275,7 @@ export async function sincronizza(): Promise<void> {
     const spediti = await raccogliInviati();
     await componi();
     if (inizio !== epoca) return;
+    for (const f of dopoSync) f();
     // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
     const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || app.meta?.tags.some((m) => m.id === id));
     app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
@@ -399,7 +414,8 @@ export async function sblocca(password: string): Promise<void> {
 function blocca(): void { dek = null; salvataPer = ''; app.sbloccato = false; }
 
 /** Toglie dal dispositivo tutto ciò che appartiene all'utente. */
-async function dimentica(): Promise<void> {
+async function dimentica(uscita = false): Promise<void> {
+  const chi = app.utente?.id ?? '';
   epoca++;
   blocca();
   sospendiNotifiche();
@@ -409,14 +425,14 @@ async function dimentica(): Promise<void> {
   app.filtri = { ...SENZA_FILTRI };
   cancella(COPIA); cancella(SBLOCCO);
   scordaViste();
-  await scordaChiave();
+  await Promise.all([scordaChiave(), ...alDimenticare.map((f) => f(chi, uscita).catch(() => {}))]);
 }
 
 export async function esci(): Promise<void> {
   const chi = app.utente?.id;
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
   await esciDalleNotifiche();
-  await dimentica();
+  await dimentica(true);
   // Solo uscendo apposta: la lingua scelta nella pagina di accesso deve arrivare al server.
   scordaAttesa();
   if (chi) svuotaCoda(chi);

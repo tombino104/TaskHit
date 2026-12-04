@@ -6,10 +6,10 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.30.0',
+  versione: '0.31.0',
   righe: (): string[] => [
-    t('Impostazioni più chiare: la classe, compagni compresi, sta in «Impostazioni classe»; il resto nel tuo profilo.'),
-    t('Nel grafico i corsi hanno un colore tutto loro, preso dal tema.'),
+    t('Ci sono le Note: appunti della classe per materia, scritti in markdown con un editor a pulsanti.'),
+    t('Le note «Solo per me» sono cifrate e si leggono e scrivono anche senza collegamento.'),
   ],
 };
 

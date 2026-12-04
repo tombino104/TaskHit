@@ -60,7 +60,7 @@ DEK  ──AES-256-GCM(chiave di recupero)──► recovery_wrapped_key  → al
 
 ### Cosa resta sul dispositivo
 
-Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo sbloccato, con l'accesso ancora attivo, **legge anche gli eventi privati**: la protezione è il blocco schermo del dispositivo. La chiave salvata si può usare ma non esportare dall'app (chi copia l'intero profilo del browser può comunque usarla). Tutto viene cancellato con «Esci» o quando la sessione scade.
+Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e, in IndexedDB, le note (quelle della classe in chiaro, le personali **cifrate**), più in `localStorage` la bozza non ancora inviata di una nota della classe, e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo sbloccato, con l'accesso ancora attivo, **legge anche gli eventi privati**: la protezione è il blocco schermo del dispositivo. La chiave salvata si può usare ma non esportare dall'app (chi copia l'intero profilo del browser può comunque usarla). Tutto viene cancellato con «Esci» o quando la sessione scade; in quest'ultimo caso restano, cifrate, solo le note personali non ancora arrivate al server, che partono al nuovo accesso (con «Esci» si perdono anche quelle).
 
 ### Limiti dichiarati (leggere prima di fidarsi)
 
@@ -85,6 +85,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `tags`, `labels` | materie con colore esadecimale; tipi testuali (interrogazione, ed. Civica, verifica, verifica di recupero, corso scolastico/extrascolastico, rientro, stage FSL, vacanze, altro), con sotto-tipo opzionale; `days_off` segna quelli che occupano giorni interi senza verifiche |
 | `events` | pubblici: campi in chiaro; privati: **solo** `payload` cifrato. Un `CHECK` del database impone la separazione. Creatore/modificatore e timestamp registrati dal server, `rev` per la concorrenza, cancellazione logica |
 | `reminders` | promemoria opzionali per evento |
+| `class_notes`, `note_folders` | note della classe in markdown, in chiaro: versione pubblicata, modifica in attesa (`draft`) con stato e commento, `rev`; cartelle annidate (fino a 5 livelli) dentro le materie |
+| `personal_notes` | note personali: per ognuna un solo `payload` cifrato dal dispositivo e la `rev` |
 | `proposals` | modifiche dei «Nerd» in attesa di approvazione (`create`/`update`/`delete`, stato) |
 | `inbox` | notifiche per utente: aggiunto, modificato, eliminato, proposta, decisione |
 | `changes` | registro ordinato (`seq`) per la sincronizzazione |
@@ -102,6 +104,15 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 - **Aggiornamenti**: il service worker nuovo si attiva subito; l'app lo cerca all'apertura, al ritorno in primo piano e ogni 15 minuti (`web/src/lib/aggiornamento.ts`) e si ricarica quando non fa perdere nulla (le schermate delicate hanno `data-non-ricaricare`). `web/public/sw-aggiorna.js` ricarica le versioni fino alla 0.12.0, che non lo sanno fare. `sw.js` è servito con `no-store`.
 
 **Da fare**: lettura incrementale `GET /api/sync?since=<seq>` sul registro `changes` (già compilato dal server), canale SSE, coda delle modifiche offline.
+
+## Note
+
+- Il testo è **markdown** compatibile con Obsidian. L'editor (ProseMirror) lo mostra già formattato; gli evidenziatori di altri colori si salvano come `<mark class="verde">`, il testo colorato come `<span class="rosso">`. Il file scaricato trasforma ogni evidenziazione in `==testo==` e il testo colorato in testo normale. Nessun altro HTML viene interpretato.
+- **Della classe**: stanno nei gruppi stabili (non nei gruppi di lavoro), in chiaro sul server, ordinate per materia e cartelle. Rappresentanti e nerd del gruppo pubblicano subito; le note degli altri aspettano la loro approvazione, con possibile richiesta di modifiche. Mentre una modifica aspetta, la classe continua a leggere la versione di prima. Offline si leggono soltanto.
+- **Personali**: cifrate con la DEK (dato aggiuntivo `note:<id>`), con materia e cartella dentro il blob. Si leggono e si scrivono anche offline: il dispositivo le tiene in IndexedDB e le manda quando può. Se la stessa nota è cambiata su due dispositivi, la versione del server resta e l'altra diventa una copia: non si perde testo.
+- Le richieste di approvazione arrivano nell'Inbox di chi approva; pubblicazioni, modifiche ed eliminazioni a tutto il gruppo; richieste di modifiche e decisioni all'autore.
+- Limiti: 60.000 caratteri per nota, 1.000 note della classe per autore (30 in attesa), 2.000 note personali, 300 cartelle per gruppo.
+- Non ci sono ancora: allegati, legame con gli eventi, disegni e diagrammi, pagine a quadretti o righe, condivisione tra singole persone.
 
 ## Notifiche push
 
@@ -124,6 +135,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 |---|---|
 | `GET /api/events`, `POST /api/events`, `PUT /api/events/{id}`, `POST …/delete`, `GET …/history` | eventi; per un nerd le scritture pubbliche diventano proposte |
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
+| `GET /api/notes`, `POST /api/notes`, `PUT /api/notes/{id}`, `POST …/review`, `…/delete`, `POST /api/note-folders`, `PUT …/{id}`, `POST …/delete`, `POST /api/inbox/notes/{id}/read` | note della classe e cartelle |
+| `GET /api/personal-notes`, `PUT …/{id}`, `POST …/delete` | note personali (blob cifrati) |
 | `GET /api/inbox`, `POST /api/inbox/read` | notifiche e annunci |
 | `POST /api/announcements`, `POST …/{id}/delete` | annunci (rappresentanti) |
 | `GET /api/push`, `PUT …/subscription`, `POST …/subscription/delete`, `PUT …/prefs`, `POST …/test`, `PUT /api/events/{id}/reminders` | notifiche push e promemoria degli eventi privati |
@@ -156,6 +169,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | Fare parte della classe e vedere il calendario | — | ✓ | ✓ | ✓ |
 | Materie e tipi di evento | — | ✓ | — | — |
 | Approvare/rifiutare proposte | — | ✓ | — | — |
+| Note della classe: pubblicare, approvare, gestire le cartelle | — | ✓ | ✓ | — |
+| Note della classe da far approvare, note personali | — | ✓ | ✓ | ✓ |
 | Modificare eventi pubblici direttamente | — | ✓ | proposta da approvare | — |
 | Interrogazioni ed eventi personali | — | ✓ | ✓ | ✓ |
 | Proporre modifiche agli eventi pubblici | — | — | ✓ | non può |

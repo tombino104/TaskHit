@@ -2272,3 +2272,100 @@ async fn only_what_changed_is_sent_again() {
     let (s, h, b) = send(&c.app, Method::GET, "/api/events", None, &[("cookie", &anna)]).await;
     assert_eq!((s, h.get("x-versione"), b["events"].as_array().unwrap().len()), (StatusCode::OK, None, 3));
 }
+
+#[tokio::test]
+async fn class_notes_wait_for_approval_and_tell_who_must_know() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
+    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
+    let notes = |b: &Value| b["notes"].as_array().unwrap().clone();
+    let news = |b: &Value| -> Vec<String> {
+        b["items"].as_array().unwrap().iter().filter(|i| i["kind"] == "note" && i["read"] == false).map(|i| i["payload"]["action"].as_str().unwrap().to_owned()).collect()
+    };
+
+    let (s, b) = c.post("/api/notes", json!({"group_id": c.group, "title": "Limiti", "body": "# Uno"}), &anna).await;
+    assert_eq!((s, b["published"].clone()), (StatusCode::OK, json!(false)), "{b}");
+    let id = b["id"].as_str().unwrap().to_owned();
+    assert_eq!(notes(&c.get("/api/notes", &luca).await.1).len(), 0, "in attesa: gli altri alunni non la vedono");
+    assert_eq!(notes(&c.get("/api/notes", &nerd).await.1)[0]["draft"]["status"], "pending");
+    assert_eq!(news(&c.get("/api/inbox", &nerd).await.1), ["review"]);
+    assert_eq!(news(&c.get("/api/inbox", &luca).await.1).len(), 0);
+    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":true}), &luca).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":true}), &anna).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Il nerd chiede modifiche, spiegando quali.
+    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":false}), &nerd).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, b) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":false,"comment":"aggiungi un esempio"}), &nerd).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let inbox = c.get("/api/inbox", &anna).await.1;
+    assert_eq!(news(&inbox), ["changes"]);
+    assert_eq!(news(&c.get("/api/inbox", &rap).await.1).len(), 0, "la richiesta e' evasa per tutti");
+
+    let (s, _, b) = send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":2,"title":"Limiti","body":"con esempio"})), &[("cookie", &anna)]).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, b) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":3,"approve":true}), &rap).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let seen = notes(&c.get("/api/notes", &luca).await.1);
+    assert_eq!((seen[0]["body"].clone(), seen[0]["draft"].clone()), (json!("con esempio"), Value::Null));
+    assert_eq!(news(&c.get("/api/inbox", &luca).await.1), ["published"]);
+    assert_eq!(news(&c.get("/api/inbox", &anna).await.1), ["approved", "changes"]);
+
+    // Una nuova modifica dell'autrice aspetta; intanto la classe legge quella di prima.
+    send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":4,"title":"Limiti 2","body":"nuovo"})), &[("cookie", &anna)]).await;
+    let seen = notes(&c.get("/api/notes", &luca).await.1);
+    assert_eq!((seen[0]["title"].clone(), seen[0]["draft"].clone()), (json!("Limiti"), Value::Null));
+    let (s, _, _) = send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":4,"title":"x"})), &[("cookie", &rap)]).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    let (s, _) = c.post(&format!("/api/notes/{id}/delete"), json!({}), &anna).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "pubblicata: l'autrice non la toglie alla classe");
+
+    // Cartelle: le fanno rappresentanti e nerd, e una nota dentro ne prende la materia.
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    let tag = meta["tags"][0]["id"].clone();
+    let (s, _) = c.post("/api/note-folders", json!({"group_id": c.group, "tag_id": tag, "name": "Analisi"}), &anna).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, f) = c.post("/api/note-folders", json!({"group_id": c.group, "tag_id": tag, "name": "Analisi"}), &nerd).await;
+    assert_eq!(s, StatusCode::OK, "{f}");
+    let (s, b) = c.post("/api/notes", json!({"group_id": c.group, "folder_id": f["id"], "title": "Derivate"}), &rap).await;
+    assert_eq!((s, b["published"].clone()), (StatusCode::OK, json!(true)), "{b}");
+    let in_folder = notes(&c.get("/api/notes", &luca).await.1).into_iter().find(|n| n["title"] == "Derivate").unwrap();
+    assert_eq!(in_folder["tag_id"], tag);
+    c.post(&format!("/api/note-folders/{}/delete", f["id"].as_str().unwrap()), json!({}), &rap).await;
+    let after = notes(&c.get("/api/notes", &luca).await.1);
+    assert!(after.iter().any(|n| n["title"] == "Derivate" && n["folder_id"] == Value::Null), "la nota resta");
+
+    // L'admin sta fuori.
+    assert_eq!(c.get("/api/notes", &c.admin).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn personal_notes_are_blobs_of_their_owner_only() {
+    let c = Classe::nuova().await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
+    let id = "0123456789abcdef0123456789abcdef";
+    let put = |cookie: String, body: Value| {
+        let app = c.app.clone();
+        async move {
+            let (s, _, b) = send(&app, Method::PUT, &format!("/api/personal-notes/{id}"), Some(body), &[("cookie", &cookie)]).await;
+            (s, b)
+        }
+    };
+    let (s, b) = put(anna.clone(), json!({"payload": B64.encode([1u8; 40]), "rev": 0})).await;
+    assert_eq!((s, b["rev"].clone()), (StatusCode::OK, json!(1)), "{b}");
+    // Ripetuta, non cambia niente; da una revisione vecchia e diversa, e' un conflitto.
+    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([1u8; 40]), "rev": 0})).await.1["rev"], 1);
+    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([2u8; 40]), "rev": 0})).await.0, StatusCode::CONFLICT);
+    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([2u8; 40]), "rev": 1})).await.1["rev"], 2);
+    assert_eq!(c.get("/api/personal-notes", &rap).await.1["notes"], json!([]));
+    c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 2}), &rap).await;
+    assert_eq!(c.get("/api/personal-notes", &anna).await.1["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 1}), &anna).await.0, StatusCode::CONFLICT);
+    assert_eq!(c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 2}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/personal-notes", &anna).await.1["notes"], json!([]));
+}

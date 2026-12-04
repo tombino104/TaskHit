@@ -474,6 +474,9 @@ fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message,
         return Ok(announcement_message(n, a, lang));
     }
     let en = english(lang);
+    if n.kind == "note" {
+        return Ok(note_message(n, en));
+    }
     let event = &n.payload["event"];
     let line = event_line(c, event["title"].as_str().unwrap_or(""), event["tag_id"].as_str(), event["starts_at"].as_i64().unwrap_or(0), tz, lang)?;
     let page = n.event_id.as_deref().map(|id| format!("/#/evento/{id}"));
@@ -501,6 +504,27 @@ fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message,
         }
     };
     Ok(Message { title: title.into(), body, url: url.unwrap_or_else(|| "/#/inbox".into()), tag: n.id.clone(), urgent: false })
+}
+
+fn note_message(n: &News, en: bool) -> Message {
+    let (it_title, en_title) = match n.payload["action"].as_str().unwrap_or("") {
+        "review" => ("Nota da approvare", "Note waiting for approval"),
+        "published" => ("Nuova nota", "New note"),
+        "updated" => ("Nota aggiornata", "Note updated"),
+        "approved" => ("Nota approvata", "Note approved"),
+        "changes" => ("Modifiche richieste alla nota", "Changes requested on your note"),
+        _ => ("Nota eliminata", "Note deleted"),
+    };
+    let title = n.payload["note"]["title"].as_str().unwrap_or("");
+    let body = match &n.actor {
+        Some(a) => format!("{a}: {}", excerpt(title)),
+        None => excerpt(title),
+    };
+    let url = match (n.payload["action"].as_str(), n.payload["note"]["id"].as_str()) {
+        (Some("deleted"), _) | (_, None) => "/#/inbox".to_owned(),
+        (_, Some(id)) => format!("/#/nota/{id}"),
+    };
+    Message { title: (if en { en_title } else { it_title }).into(), body, url, tag: n.id.clone(), urgent: false }
 }
 
 /// Le voci dell'Inbox ancora da notificare. Chi non vuole essere disturbato le riceve al mattino.
@@ -539,12 +563,17 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
             "added" => want.added,
             "modified" | "deleted" => want.changed,
             "announcement" => news.announcement.as_ref().is_some_and(|a| a.important || a.mentioned || want.announcements),
+            "note" => match news.payload["action"].as_str() {
+                Some("published") => want.added,
+                Some("updated") | Some("deleted") => want.changed,
+                _ => want.proposals,
+            },
             _ => want.proposals,
         };
         // Chi nel frattempo e' uscito dal gruppo non ne riceve le notizie.
         let group = match &news.announcement {
             Some(a) => a.group_id.as_str(),
-            None => news.payload["event"]["group_id"].as_str().unwrap_or(""),
+            None => news.payload["event"]["group_id"].as_str().or_else(|| news.payload["note"]["group_id"].as_str()).unwrap_or(""),
         };
         let member = news.kind == "decision"
             || c.prepare("SELECT 1 FROM group_members WHERE user_id = ?1 AND group_id = ?2")?.exists(params![user, group])?;

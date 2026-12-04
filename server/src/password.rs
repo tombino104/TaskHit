@@ -313,6 +313,7 @@ async fn reset(
                 return Err(ApiError::Forbidden(WRONG));
             }
             tx.execute("DELETE FROM events WHERE owner_id = ?1 AND visibility = 'private'", params![id])?;
+            tx.execute("DELETE FROM personal_notes WHERE user_id = ?1", params![id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?1", params![id])?;
             common::audit(&tx, &id, "password_reset", None)?;
             tx.commit()?;

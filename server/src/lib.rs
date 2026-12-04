@@ -10,6 +10,7 @@ pub mod error;
 pub mod events;
 pub mod meta;
 pub mod moderation;
+pub mod notes;
 pub mod password;
 pub mod people;
 pub mod photos;
