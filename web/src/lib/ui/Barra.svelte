@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
-  // Colonna laterale su schermi larghi: logo in cima, utente in fondo, sezioni e materie visibili al centro.
-  // Si può comprimere alle sole icone, e l'elenco delle materie si può chiudere.
+  // Colonna laterale su schermi larghi: logo in cima, utente in fondo, in mezzo sezioni e filtri.
+  // Si può comprimere alle sole icone. I filtri prendono lo spazio che resta e scorrono per conto loro.
   import { slide } from 'svelte/transition';
   import { DURATA, ridotte } from '../anima';
   import Avatar from './Avatar.svelte';
@@ -9,13 +9,15 @@
   import { gruppiPerAnnunci } from '../annunci';
   import { stato } from '../schermate/vistaCalendario.svelte';
   import Icona, { type NomeIcona } from './Icona.svelte';
-  import { barraCompressa, materieChiuse } from '../barra';
+  import { barraCompressa, filtriChiusi } from '../barra';
+  import Spunte from './Spunte.svelte';
+  import { frecce } from '../frecce';
   import { ricaricaApp } from '../ricarica';
-  import { app } from '../store.svelte';
+  import { app, scegliFiltri } from '../store.svelte';
   import { note } from '../note/note.svelte';
   import { daApprovare } from '../note/cartelle';
   import { rotta } from '../router.svelte';
-  import { NOMI_RUOLO, spuntaMateria } from '../events';
+  import { filtriAttivi, NOMI_RUOLO, SENZA_FILTRI } from '../events';
   import { gruppiDiLavoro } from '../lavori';
 
   const admin = $derived(app.utente?.role === 'admin');
@@ -42,13 +44,17 @@
   /** Le pagine che si aprono dal profilo. */
   const nelProfilo = $derived(['profilo', 'aspetto', 'notifiche', 'dispositivi'].includes(rotta.nome));
 
-  const tutte = $derived(app.meta?.tags.map((t) => t.id) ?? []);
-  const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);
-  const commutaMateria = (id: string) => (app.filtri.materie = spuntaMateria(app.filtri.materie, id, tutte));
   const gruppo = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
-  /** In tutte le pagine, così le voci centrate non si spostano passando dall'una all'altra. */
-  const conMaterie = $derived(!admin && !!app.meta);
-  const quanteVisibili = $derived(tutte.filter(visibile).length);
+  /** In tutte le pagine, così le voci non si spostano passando dall'una all'altra. */
+  const conFiltri = $derived(!admin && !!app.meta);
+  const attivi = $derived(filtriAttivi(app.filtri, app.meta));
+  /** Materie e tipi si alternano nello stesso spazio. */
+  let scheda = $state<'materie' | 'tipi'>('materie');
+  const SCHEDE = [['materie', t('Materie')], ['tipi', t('Tipi')]] as const;
+  const nascoste = $derived({
+    materie: filtriAttivi({ ...SENZA_FILTRI, materie: app.filtri.materie }, app.meta),
+    tipi: filtriAttivi({ ...SENZA_FILTRI, tipi: app.filtri.tipi }, app.meta),
+  });
 
   /** Come il «+» del telefono: dal calendario l'evento nasce nel giorno scelto. */
   const nuovo = $derived(rotta.nome === 'calendario' && stato.giorno ? `nuovo/${stato.giorno}` : 'nuovo');
@@ -60,14 +66,14 @@
     compressa = !compressa;
     barraCompressa.scrivi(compressa);
   }
-  let chiuse = $state(materieChiuse.leggi());
+  let chiusi = $state(filtriChiusi.leggi());
   function commutaElenco() {
-    chiuse = !chiuse;
-    materieChiuse.scrivi(chiuse);
+    chiusi = !chiusi;
+    filtriChiusi.scrivi(chiusi);
   }
 </script>
 
-<aside class:compressa>
+<aside class:compressa class:distesa={conFiltri && !compressa}>
   <div class="testa">
     <a href={admin ? '#/persone' : '#/oggi'} class="casa" aria-label="TaskHit" title={compressa ? 'TaskHit' : undefined}>
       <span class="logo" aria-hidden="true">Th<i></i></span>
@@ -98,33 +104,30 @@
       {/each}
     </nav>
 
-    {#if conMaterie && compressa && app.filtri.materie.length}
-      <!-- Con il menù stretto le materie non si vedono: si ricorda che alcune sono nascoste. -->
-      <button type="button" class="tondo filtrate" aria-label={t('Alcune materie sono nascoste: espandi il menù')} title={t('Alcune materie sono nascoste: espandi il menù')} onclick={commuta}><Icona nome="filtro" size={20} /></button>
+    {#if conFiltri && compressa && attivi}
+      <!-- Con il menù stretto i filtri non si vedono: si ricorda che qualcosa è nascosto. -->
+      <button type="button" class="tondo filtrate" aria-label={t('Alcuni eventi sono nascosti: espandi il menù')} title={t('Alcuni eventi sono nascosti: espandi il menù')} onclick={commuta}><Icona nome="filtro" size={20} /></button>
     {/if}
 
-    {#if conMaterie && !compressa && app.meta}
-      <div class="materie">
-        <button type="button" class="intesta dato" aria-expanded={!chiuse} aria-controls="elenco-materie" onclick={commutaElenco}>
-          <span>{t('Materie')}</span>
-          {#if app.filtri.materie.length}<span class="quante">{quanteVisibili}/{tutte.length}</span>{/if}
-          <span class="verso" aria-hidden="true"><Icona nome="giu" size={16} /></span>
-        </button>
-        <div id="elenco-materie">
-          {#if !chiuse}
-            <div transition:slide={{ duration: ridotte() ? 0 : DURATA }}>
-            <fieldset>
-              <legend class="nascosto">{t('Materie')}</legend>
-              {#each app.meta.tags as t (t.id)}
-                <label>
-                  <input type="checkbox" checked={visibile(t.id)} onchange={() => commutaMateria(t.id)} />
-                  <i class="quadratino grande" style:background={t.color}></i>{t.name}
-                </label>
-              {/each}
-            </fieldset>
+    {#if conFiltri && !compressa}
+      <div class="filtri" class:chiusi>
+        <div class="intesta">
+          <div role="tablist" {@attach frecce} aria-label={t('Filtri')} class="linguette">
+            {#each SCHEDE as [id, nome] (id)}
+              <button type="button" role="tab" class="dato" id="scheda-{id}" aria-selected={scheda === id} aria-controls="elenco-filtri"
+                onclick={() => { scheda = id; if (chiusi) commutaElenco(); }}>{nome}{#if nascoste[id]}<span class="quante" aria-label={t('{n} nascoste', { n: nascoste[id] })}>−{nascoste[id]}</span>{/if}</button>
+            {/each}
+          </div>
+          <button type="button" class="verso" aria-expanded={!chiusi} aria-controls="elenco-filtri" aria-label={t('Filtri')} onclick={commutaElenco}><Icona nome="giu" size={16} /></button>
+        </div>
+        <div class="corpo" id="elenco-filtri" role="tabpanel" aria-labelledby="scheda-{scheda}" hidden={chiusi}>
+          {#if !chiusi}
+            <div class="lista">
+              {#key scheda}<Spunte quali={scheda} />{/key}
             </div>
           {/if}
         </div>
+        {#if attivi}<button type="button" class="collegamento tutto" onclick={() => scegliFiltri(SENZA_FILTRI)}>{t('Mostra tutto')}</button>{/if}
       </div>
     {/if}
   </div>
@@ -170,18 +173,32 @@
   /* Una sola riga spessa separa le impostazioni dalle pagine di tutti i giorni. */
   nav a:has(+ .divisore) { border-bottom: 0; }
   .divisore { height: 4px; margin: 16px 0 8px; background: var(--inchiostro); }
-  .intesta { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; }
-  .intesta:hover { color: var(--inchiostro); }
-  .verso { display: inline-flex; margin-left: auto; }
-  .intesta[aria-expanded='false'] .verso { transform: rotate(-90deg); }
+  /* Con i filtri la colonna si distende: sezioni in alto, profilo in fondo e in mezzo l'elenco, che scorre. */
+  @media (min-width: 900px) {
+    aside.distesa { display: flex; flex-direction: column; }
+  }
+  .distesa .testa, .distesa .utente { align-self: stretch; }
+  .distesa .centro { flex: 1 0 auto; }
+  .filtri { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .filtri.chiusi { flex-grow: 0; }
+  .intesta { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--filetto); }
+  .linguette { display: flex; gap: 16px; }
+  .linguette button { display: flex; align-items: center; gap: 4px; min-height: 36px; margin-bottom: -1px; border-bottom: 2px solid transparent; }
+  .linguette [aria-selected='true'] { color: var(--inchiostro); border-bottom-color: var(--inchiostro); }
+  .linguette button:hover, .verso:hover { color: var(--inchiostro); }
+  .verso { display: inline-flex; align-items: center; justify-content: flex-end; width: 36px; min-height: 36px; color: var(--attenuato); }
+  .verso[aria-expanded='false'] { transform: rotate(-90deg); justify-content: center; }
+  /* L'elenco sta dentro il riquadro senza allungarlo: così non spinge fuori il profilo. */
+  .corpo { flex: 1 0 128px; position: relative; }
+  .corpo[hidden] { display: none; }
+  .lista { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; --riga: 32px; --bordo: 0; --misura: var(--t-m); --casella: 16px; }
+  .tutto { align-self: flex-start; min-height: 32px; }
   @media (prefers-reduced-motion: no-preference) {
     aside { transition: width .24s ease, padding .24s ease; }
     .verso { transition: transform .22s ease; }
   }
   aside { overflow-x: hidden; }
   .etichetta, .marchio { white-space: nowrap; }
-  label { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--t-m); cursor: pointer; }
-  label input { width: 16px; height: 16px; }
   .utente { align-self: end; display: flex; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--filetto); }
   .utente[aria-current='page'] { border-top-color: var(--inchiostro); }
   .utente[aria-current='page'] .nome { font-weight: 600; }
@@ -204,6 +221,6 @@
     .centro { gap: 16px; }
     nav a { min-height: 36px; }
     .divisore { margin: 8px 0 4px; }
-    label { min-height: 30px; }
+    .lista { --riga: 28px; }
   }
 </style>

@@ -149,6 +149,18 @@ struct Settings {
     chart: Option<String>,
     /// La versione di cui la persona ha gia' letto le novita'.
     news: Option<String>,
+    /// Ciò che la persona non vuole vedere nel calendario.
+    filters: Option<Filters>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Filters {
+    /// Tipi di evento nascosti.
+    tipi: Vec<String>,
+    /// Materie nascoste.
+    materie: Vec<String>,
+    visibilita: String,
 }
 
 const BAD_SETTINGS: &str = "impostazioni non valide";
@@ -161,6 +173,10 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
         || req.news.as_deref().is_some_and(|v| !(1..=16).contains(&v.len()) || !v.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
         || req.chart.as_deref().is_some_and(|g| !["linea", "blocchi"].contains(&g))
         || req.mode.as_deref().is_some_and(|m| !["chiaro", "scuro", "sistema", "orari"].contains(&m))
+        || req.filters.as_ref().is_some_and(|f| {
+            !["tutti", "pubblici", "privati"].contains(&f.visibilita.as_str())
+                || [&f.tipi, &f.materie].iter().any(|l| l.len() > 500 || !l.iter().all(|id| plain(id)))
+        })
     {
         return Err(ApiError::BadRequest(BAD_SETTINGS));
     }
@@ -173,6 +189,9 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
                 if let Some(v) = value {
                     all.insert(key.into(), Value::String(v));
                 }
+            }
+            if let Some(f) = req.filters {
+                all.insert("filters".into(), json!(f));
             }
             tx.execute("UPDATE users SET settings = ?2 WHERE id = ?1", params![user.id, Value::Object(all).to_string()])?;
             tx.commit()?;

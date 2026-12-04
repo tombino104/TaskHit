@@ -1,5 +1,7 @@
 // Client HTTP minimo. Il cookie di sessione è HttpOnly: da qui non si legge e non serve.
+import type { Filtri } from './events';
 import { t } from './i18n';
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public retryAfter?: number, public blocco?: Blocco) { super(message); }
 }
@@ -283,7 +285,7 @@ export interface Dispositivo {
 }
 /** Le impostazioni che seguono la persona su tutti i dispositivi. */
 export type StileGrafico = 'linea' | 'blocchi';
-export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; /** La versione di cui si sono già lette le novità. */ news?: string }
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; filters?: Filtri; /** La versione di cui si sono già lette le novità. */ news?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }

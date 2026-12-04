@@ -1905,6 +1905,19 @@ async fn settings_follow_the_account() {
     assert_eq!(c.get("/api/me", &anna).await.1["settings"]["chart"], "blocchi");
     assert_eq!(c.put("/api/me/settings", json!({"news":"0.25.0"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"]["news"], "0.25.0");
+    let filtri = json!({"tipi":["a1b2"],"materie":["c3-d4","e5"],"visibilita":"pubblici"});
+    assert_eq!(c.put("/api/me/settings", json!({"filters":filtri}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"]["filters"], filtri);
+    assert_eq!(c.get("/api/me", &anna).await.1["settings"]["news"], "0.25.0");
+    for bad in [
+        json!({"tipi":[],"materie":[],"visibilita":"nessuno"}),
+        json!({"tipi":["<x>"],"materie":[],"visibilita":"tutti"}),
+        json!({"tipi":[],"materie":vec!["a"; 501],"visibilita":"tutti"}),
+        json!({"tipi":[],"materie":[]}),
+        json!({"tipi":[],"materie":[],"visibilita":"tutti","altro":1}),
+    ] {
+        assert!(c.put("/api/me/settings", json!({"filters":bad}), &anna).await.0.is_client_error(), "{bad}");
+    }
     for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"}), json!({"chart":"torta"})] {
         let (s, _) = c.put("/api/me/settings", bad.clone(), &anna).await;
         assert!(s.is_client_error(), "{bad}");

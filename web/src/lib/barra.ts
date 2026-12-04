@@ -1,4 +1,4 @@
-// Menù laterale compresso o no, ed elenco delle materie aperto o chiuso: comodità di questo dispositivo.
+// Menù laterale compresso o no, e filtri aperti o chiusi: comodità di questo dispositivo.
 function ricorda(chiave: string) {
   return {
     leggi(): boolean {
@@ -11,4 +11,4 @@ function ricorda(chiave: string) {
 }
 
 export const barraCompressa = ricorda('taskhit.barra-compressa');
-export const materieChiuse = ricorda('taskhit.materie-chiuse');
+export const filtriChiusi = ricorda('taskhit.materie-chiuse');

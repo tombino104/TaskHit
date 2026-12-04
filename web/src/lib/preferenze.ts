@@ -1,5 +1,6 @@
-// Tema, modalità, lingua e disegno del grafico seguono la persona su tutti i suoi dispositivi.
+// Tema, modalità, lingua, disegno del grafico e filtri seguono la persona su tutti i suoi dispositivi.
 import type { Scelte, StileGrafico } from './api';
+import type { Filtri } from './events';
 
 const ATTESA = 'th-scelte';
 
@@ -9,6 +10,22 @@ export function graficoScelto(): StileGrafico | null {
   try { const v = localStorage.getItem(GRAFICO); return v === 'linea' || v === 'blocchi' ? v : null; } catch { return null; }
 }
 export const ricordaGrafico = (s: StileGrafico): void => { try { localStorage.setItem(GRAFICO, s); } catch { /* storage non disponibile */ } };
+
+const FILTRI = 'th-filtri';
+/** I filtri salvati su questo dispositivo, per ritrovarli subito anche senza rete; `null` se non ce ne sono. */
+export function filtriScelti(): Filtri | null {
+  try {
+    const f = JSON.parse(localStorage.getItem(FILTRI) ?? 'null') as Filtri | null;
+    return f && Array.isArray(f.tipi) && Array.isArray(f.materie) && ['tutti', 'pubblici', 'privati'].includes(f.visibilita) ? f : null;
+  } catch { return null; }
+}
+export const ricordaFiltri = (f: Filtri): void => { try { localStorage.setItem(FILTRI, JSON.stringify(f)); } catch { /* storage non disponibile */ } };
+/** I filtri sono dell'account: uscendo non restano sul dispositivo, né in attesa per chi entra dopo. */
+export function scordaFiltri(): void {
+  try { localStorage.removeItem(FILTRI); } catch { /* ignora */ }
+  const { filters: _, ...resto } = inAttesa();
+  salva(resto);
+}
 
 /** Le scelte fatte qui e non ancora arrivate al server. */
 export function inAttesa(): Scelte {
@@ -20,7 +37,7 @@ const salva = (s: Scelte) => {
 export const daInviare = (s: Scelte): void => salva({ ...inAttesa(), ...s });
 /** Toglie dall'attesa ciò che il server ha ricevuto, se nel frattempo non è cambiato di nuovo. */
 export const inviate = (s: Scelte): void =>
-  salva(Object.fromEntries(Object.entries(inAttesa()).filter(([k, v]) => s[k as keyof Scelte] !== v)));
+  salva(Object.fromEntries(Object.entries(inAttesa()).filter(([k, v]) => JSON.stringify(s[k as keyof Scelte]) !== JSON.stringify(v))));
 export const scordaAttesa = (): void => salva({});
 
 /**

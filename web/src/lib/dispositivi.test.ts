@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { descrivi, nomeDispositivo } from './dispositivi';
-import { concilia } from './preferenze';
+import { concilia, daInviare, filtriScelti, inAttesa, inviate, ricordaFiltri, scordaFiltri } from './preferenze';
 
 const nome = (ua: string, extra = {}) => { const d = descrivi({ ua, ...extra }); return [d.kind, nomeDispositivo(d), d.browser]; };
 
@@ -30,5 +30,19 @@ describe('scelte tra dispositivi', () => {
   it('il server impara quello che non sa solo da chi ha scelto', () => {
     expect(concilia({}, {}, { theme: 'lavagna', language: 'en' }).invia).toEqual({ theme: 'lavagna', language: 'en' });
     expect(concilia({}, {}, {})).toEqual({ valgono: {}, invia: {} });
+  });
+  it('i filtri non restano in attesa dopo l’invio, e uscendo si dimenticano', () => {
+    const memoria = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => void memoria.set(k, v), removeItem: (k: string) => void memoria.delete(k) });
+    const filters = { tipi: ['ver'], materie: [], visibilita: 'tutti' as const };
+    ricordaFiltri(filters);
+    daInviare({ filters, mode: 'scuro' });
+    inviate({ filters });
+    expect(inAttesa()).toEqual({ mode: 'scuro' });
+    expect(filtriScelti()).toEqual(filters);
+    daInviare({ filters });
+    scordaFiltri();
+    expect([filtriScelti(), inAttesa()]).toEqual([null, { mode: 'scuro' }]);
+    vi.unstubAllGlobals();
   });
 });

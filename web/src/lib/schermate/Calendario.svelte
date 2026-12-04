@@ -151,7 +151,7 @@
       {/each}
     </div>
     <button type="button" class="filtra" onclick={() => (stato.filtriAperti = true)}>
-      <Icona nome="filtro" size={18} />{t('Filtra')}{#if filtriAttivi(app.filtri)}<span class="pallino">{filtriAttivi(app.filtri)}</span>{/if}
+      <Icona nome="filtro" size={18} />{t('Filtra')}{#if filtriAttivi(app.filtri, app.meta)}<span class="pallino">{filtriAttivi(app.filtri, app.meta)}</span>{/if}
     </button>
   </div>
   </div>

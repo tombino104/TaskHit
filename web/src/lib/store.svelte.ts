@@ -8,10 +8,10 @@ import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
 import { api, ApiError, ascoltaRete, riprendiVista, scordaViste, versioneDi, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type StileGrafico, type Theme, type Orario } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
-import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
+import { SENZA_FILTRI, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
-import { concilia, daInviare, graficoScelto, inAttesa, inviate, ricordaGrafico, scordaAttesa } from './preferenze';
+import { concilia, daInviare, filtriScelti, graficoScelto, inAttesa, inviate, ricordaFiltri, ricordaGrafico, scordaAttesa, scordaFiltri } from './preferenze';
 import { questoDispositivo } from './dispositivi';
 import { daLeggere } from './letture';
 import { conLeMie, conSezione, type Sezione } from './sezioni';
@@ -35,7 +35,8 @@ export const app = $state({
   temi: [] as Theme[],
   preferenze: getPrefs(),
   grafico: (graficoScelto() ?? 'linea') as StileGrafico,
-  filtri: { ...SENZA_FILTRI } as Filtri,
+  /** Ciò che la persona non vuole vedere: resta nel suo account. */
+  filtri: (filtriScelti() ?? { ...SENZA_FILTRI }) as Filtri,
   /** Il server risponde: senza, si guarda la copia salvata e si possono solo creare eventi nuovi. */
   online: navigator.onLine,
   /** Il dispositivo ha una rete: distingue «sei offline» da «il server non risponde». */
@@ -89,6 +90,21 @@ export function scegliGrafico(s: StileGrafico): void {
   if (app.utente) void invia({ chart: s });
 }
 
+function usaFiltri(f: Filtri): void {
+  app.filtri = f;
+  ricordaFiltri(f);
+}
+
+/** I filtri cambiano a raffica: si mandano uno alla volta, così al server resta l'ultimo. */
+let invioFiltri: Promise<void> = Promise.resolve();
+export function scegliFiltri(f: Filtri): void {
+  scelteFatte++;
+  const filtri: Filtri = { tipi: [...f.tipi], materie: [...f.materie], visibilita: f.visibilita };
+  usaFiltri(filtri);
+  daInviare({ filters: filtri });
+  if (app.utente) invioFiltri = invioFiltri.then(() => invia({ filters: filtri }));
+}
+
 export async function cambiaLingua(id: string): Promise<void> {
   if (id === linguaAttiva()) return;
   scelteFatte++;
@@ -107,14 +123,16 @@ function allineaScelte(server: Scelte): void {
   const qui = prefsScelte();
   const lingua = linguaScelta();
   const grafico = graficoScelto();
+  const filtri = filtriScelti();
   const { valgono, invia: daMandare } = concilia(server, inAttesa(), {
-    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}), ...(grafico ? { chart: grafico } : {}),
+    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}), ...(grafico ? { chart: grafico } : {}), ...(filtri ? { filters: filtri } : {}),
   });
   if (Object.keys(daMandare).length) void invia(daMandare);
   const tema = valgono.theme ?? app.preferenze.tema;
   const modo = valgono.mode ?? app.preferenze.modo;
   if (tema !== app.preferenze.tema || modo !== app.preferenze.modo) usaPreferenze({ tema, modo });
   if (valgono.chart && valgono.chart !== app.grafico) usaGrafico(valgono.chart);
+  if (valgono.filters && JSON.stringify(valgono.filters) !== JSON.stringify(app.filtri)) usaFiltri(valgono.filters);
   const nuova = valgono.language;
   // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
   if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica', 'nota'].includes(rotta.nome)) scegliLingua(nuova);
@@ -285,10 +303,6 @@ export async function sincronizza(): Promise<void> {
     await componi();
     if (inizio !== epoca) return;
     for (const f of dopoSync) f();
-    // Un filtro su una materia o un tipo eliminati nasconderebbe tutto.
-    const materie = app.filtri.materie.filter((id) => id === SENZA_MATERIA || app.meta?.tags.some((m) => m.id === id));
-    app.filtri.materie = materie.some((id) => id !== SENZA_MATERIA) ? materie : [];
-    app.filtri.tipi = app.filtri.tipi.filter((id) => meta.labels.some((l) => l.id === id));
     if (spediti && inizio === epoca) avvisaInviati(spediti);
     // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
     if (await inviaAttesa(utente.id)) return await sincronizza();
@@ -432,6 +446,7 @@ async function dimentica(uscita = false): Promise<void> {
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA; app.orario = null;
   app.filtri = { ...SENZA_FILTRI };
+  scordaFiltri();
   cancella(COPIA); cancella(SBLOCCO);
   scordaViste();
   await Promise.all([scordaChiave(), ...alDimenticare.map((f) => f(chi, uscita).catch(() => {}))]);

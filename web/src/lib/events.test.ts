@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { accanto, aFascia, filtriAttivi, spuntaMateria, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { accanto, aFascia, filtriAttivi, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
@@ -53,20 +53,17 @@ describe('date', () => {
 describe('eventi', () => {
   const lista = [evento('b', '2026-11-26'), evento('a', '2026-11-24', { label_id: 'int', privato: true }), evento('c', '2026-11-26', { tag_id: null })];
 
-  it('filtra per tipo, materia e visibilità; liste vuote non filtrano', () => {
+  it('nasconde tipi, materie e visibilità tolti; liste vuote non nascondono niente', () => {
     expect(filtra(lista, SENZA_FILTRI)).toHaveLength(3);
-    expect(filtra(lista, { ...SENZA_FILTRI, tipi: ['int'] }).map((e) => e.id)).toEqual(['a']);
-    expect(filtra(lista, { ...SENZA_FILTRI, materie: ['mat'] }).map((e) => e.id)).toEqual(['b', 'a']);
+    expect(filtra(lista, { ...SENZA_FILTRI, tipi: ['int'] }).map((e) => e.id)).toEqual(['b', 'c']);
+    expect(filtra(lista, { ...SENZA_FILTRI, materie: ['mat'] }).map((e) => e.id)).toEqual(['c']);
     expect(filtra(lista, { ...SENZA_FILTRI, visibilita: 'pubblici' }).map((e) => e.id)).toEqual(['b', 'c']);
   });
-  it('togliendo una materia dalla colonna restano gli eventi senza materia', () => {
-    const tutte = ['mat', 'ita'];
-    const senzaMat = spuntaMateria([], 'mat', tutte);
-    expect(filtra(lista, { ...SENZA_FILTRI, materie: senzaMat }).map((e) => e.id)).toEqual(['c']);
-    expect(filtra(lista, { ...SENZA_FILTRI, materie: spuntaMateria([], 'ita', tutte) }).map((e) => e.id)).toEqual(['b', 'a', 'c']);
-    expect(filtriAttivi({ ...SENZA_FILTRI, materie: senzaMat })).toBe(1);
-    expect(spuntaMateria(senzaMat, 'mat', tutte)).toEqual([]);
-    expect(spuntaMateria(senzaMat, 'ita', tutte)).toEqual([]);
+  it('conta quello che si sta nascondendo, ignorando le voci che non esistono più', () => {
+    const f = { tipi: ['int', 'sparito'], materie: ['mat'], visibilita: 'privati' as const };
+    expect(filtriAttivi(f)).toBe(4);
+    expect(filtriAttivi(f, { tags: [{ id: 'mat' }], labels: [{ id: 'int' }] } as never)).toBe(3);
+    expect(filtriAttivi(SENZA_FILTRI)).toBe(0);
   });
   it('raggruppa per giorno', () => {
     expect([...perGiorno(lista)].map(([k, l]) => [k, l.length])).toEqual([['2026-11-24', 1], ['2026-11-26', 2]]);
@@ -180,7 +177,7 @@ describe('linee del calendario', () => {
     const ids = (r: ReturnType<typeof accanto>) => [r.prima?.id, r.dopo?.id];
     expect(ids(accanto(tutti, SENZA_FILTRI, 'b'))).toEqual(['a', 'c']);
     expect(ids(accanto(tutti, SENZA_FILTRI, 'a'))).toEqual([undefined, 'b']);
-    const solo = { ...SENZA_FILTRI, materie: ['mat'] };
+    const solo = { ...SENZA_FILTRI, materie: ['ita'] };
     expect(ids(accanto(tutti, solo, 'c'))).toEqual(['a', 'd']);
     expect(ids(accanto(tutti, solo, 'b'))).toEqual(['a', 'c']); // quello aperto resta al suo posto
     expect(ids(accanto(tutti, SENZA_FILTRI, 'nessuno'))).toEqual([undefined, undefined]);

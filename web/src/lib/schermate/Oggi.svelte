@@ -6,7 +6,8 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import TurniAperti from '../ui/TurniAperti.svelte';
   import { app } from '../store.svelte';
-  import { aCasa, fasce, filtra, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import { aCasa, fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import { stato } from './vistaCalendario.svelte';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, settimana, dataLunga, daChiave } from '../dates';
   import { orologio } from '../orologio.svelte';
@@ -49,6 +50,10 @@
     <h1>{maiuscola(nomeGiorno(adesso))}</h1>
     <p class="data">{adesso.getDate()} {mese(adesso)}</p>
     <p class="frase">{fraseOggi(app.eventi, app.meta, adesso)}</p>
+    <!-- I filtri restano nell'account: qui si ricorda che qualcosa non si vede. -->
+    {#if filtriAttivi(app.filtri, app.meta)}
+      <a href="#/calendario" class="collegamento nascosti" onclick={() => (stato.filtriAperti = true)}><Icona nome="filtro" size={16} />{t('Alcuni eventi sono nascosti dai filtri')}</a>
+    {/if}
   </section>
 
   <div class="striscia-settimana" style:--linee={righe}>
@@ -93,6 +98,7 @@
 </div>
 
 <style>
+  .nascosti { gap: 8px; }
   header { display: flex; flex-direction: column; gap: 8px; }
   .alto { display: flex; align-items: center; justify-content: space-between; }
   .azioni { display: flex; align-items: center; gap: 4px; }
