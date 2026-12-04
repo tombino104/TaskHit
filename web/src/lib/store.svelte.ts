@@ -8,7 +8,7 @@ import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
 import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme, type Orario } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
-import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type Evento, type Filtri } from './events';
+import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
 import { concilia, daInviare, inAttesa, inviate, scordaAttesa } from './preferenze';
@@ -180,6 +180,7 @@ async function componi(): Promise<void> {
       group_id: g.data?.group_id ?? null, subject_id: g.data?.subject_id ?? null,
       created_at: g.created_at, updated_at: g.updated_at, created_by: g.created_by, updated_by: g.updated_by,
       approved_by: g.approved_by, proposed: g.proposed, publish_at: g.publish_at ?? null, turns: g.turns ?? null,
+      serie: g.visibility === 'private' ? ((campi as CampiPrivati).serie ?? null) : (g.series_id ?? null),
     });
   }
   const utente = app.utente;
@@ -197,7 +198,7 @@ async function componi(): Promise<void> {
       id: v.id, privato: v.privato, rev: 0, owner_id: io.id,
       group_id: v.privato ? null : v.dati.group_id, subject_id: v.privato ? null : v.dati.subject_id,
       created_at: v.creato, updated_at: v.creato, created_by: io, updated_by: io, approved_by: null, proposed: false,
-      publish_at: v.privato ? null : (v.publish_at ?? null), attesa: { errore: v.errore ?? null },
+      publish_at: v.privato ? null : (v.publish_at ?? null), serie: v.privato ? ((campi as CampiPrivati).serie ?? null) : (v.serie ?? null), attesa: { errore: v.errore ?? null },
     });
   }
   if (inizio !== epoca) return;
@@ -449,14 +450,14 @@ export type Destinazione =
 
 const nuovoId = () => [...C.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-async function cifra(id: string, campi: Campi): Promise<string> {
+async function cifra(id: string, campi: CampiPrivati): Promise<string> {
   if (!dek) throw new Error(t('Sblocca gli eventi privati con la tua password.'));
   return C.encryptJson(dek, campi, `event:${id}`);
 }
 
 /** Manda al server un evento creato qui. Ripeterlo non crea doppioni. */
 async function spedisci(v: InCoda) {
-  if (!v.privato) return api.creaPubblico(v.id, v.dati, v.nota, v.publish_at);
+  if (!v.privato) return api.creaPubblico(v.id, v.dati, v.nota, v.publish_at, v.serie);
   const esito = await api.creaPrivato(v.id, v.payload);
   // Il server non può leggere l'evento: le ore degli avvisi gliele dice il dispositivo.
   if (v.promemoria.length) await api.promemoria(v.id, v.promemoria).catch((e) => { if (riprovabile(e)) throw e; });
@@ -480,16 +481,22 @@ async function inviaAttesa(utente: string): Promise<number> {
   } finally { inInvio = false; }
 }
 
-/** Un evento nuovo, o ancora in attesa: parte subito se il server risponde, altrimenti resta sul dispositivo. */
-async function crea(id: string, campi: Campi, destinazione: Destinazione) {
-  const utente = app.utente!.id;
-  const comune = { id, utente, creato: Math.floor(Date.now() / 1000) };
-  const voce: InCoda = destinazione.privato
-    ? { ...comune, privato: true, payload: await cifra(id, campi), promemoria: orariAvvisi(campi.starts_at, campi.alerts) }
+/** La voce da mettere in coda per un evento nuovo, o ancora in attesa. */
+async function voceDi(id: string, campi: Campi, destinazione: Destinazione, serie?: string | null): Promise<InCoda> {
+  const comune = { id, utente: app.utente!.id, creato: Math.floor(Date.now() / 1000) };
+  return destinazione.privato
+    ? { ...comune, privato: true, payload: await cifra(id, serie ? { ...campi, serie } : campi), promemoria: orariAvvisi(campi.starts_at, campi.alerts) }
     : {
-        ...comune, privato: false, nota: destinazione.nota, publish_at: destinazione.publish_at || undefined,
+        ...comune, privato: false, nota: destinazione.nota, publish_at: destinazione.publish_at || undefined, serie: serie ?? undefined,
         dati: { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id },
       };
+}
+
+const PIENO = () => new Error(t('Il dispositivo non riesce a salvare l’evento: libera un po’ di spazio.'));
+
+/** Un evento nuovo, o ancora in attesa: parte subito se il server risponde, altrimenti resta sul dispositivo. */
+async function crea(id: string, campi: Campi, destinazione: Destinazione, serie?: string | null) {
+  const voce = await voceDi(id, campi, destinazione, serie);
   if (app.online) {
     try {
       const esito = await spedisci(voce);
@@ -500,38 +507,108 @@ async function crea(id: string, campi: Campi, destinazione: Destinazione) {
       if (!(e instanceof ApiError && e.status === 0)) throw e;
     }
   }
-  if (!accoda(voce)) throw new Error(t('Il dispositivo non riesce a salvare l’evento: libera un po’ di spazio.'));
+  if (!accoda(voce)) throw PIENO();
   await componi();
   return 'queued' as const;
 }
 
-export async function salvaEvento(esistente: Evento | null, campi: Campi, destinazione: Destinazione) {
+export type Orari = Pick<Campi, 'starts_at' | 'ends_at'>;
+
+/**
+ * Un evento ricorrente: tutte le date passano dalla coda, così se il server smette di rispondere a metà
+ * le altre partono più tardi.
+ */
+export async function creaSerie(date: Orari[], campi: Campi, destinazione: Destinazione) {
+  const utente = app.utente!.id, serie = nuovoId(), ids: string[] = [];
+  const annulla = () => ids.forEach(togliDallaCoda);
+  for (const d of date) {
+    const voce = await voceDi(nuovoId(), { ...campi, ...d }, destinazione, serie);
+    if (!accoda(voce)) { annulla(); throw PIENO(); }
+    ids.push(voce.id);
+  }
+  if (app.online && !inInvio) {
+    inInvio = true;
+    const inizio = epoca;
+    try { await spedisciCoda(utente, spedisci, messaggio, () => inizio === epoca); } finally { inInvio = false; }
+  }
+  const restano = codaDi(utente).filter((v) => ids.includes(v.id));
+  // Rifiutate tutte: il motivo si dice subito, nel modulo ancora aperto.
+  if (restano.length === ids.length && restano.every((v) => v.errore !== undefined)) {
+    annulla();
+    await componi();
+    throw new Error(restano[0]!.errore);
+  }
+  if (app.online) await sincronizza().catch(() => {});
+  await componi();
+  return restano.length ? 'queued' as const : destinazione.privato ? 'saved' as const : 'published' as const;
+}
+
+/** I campi di un evento già mostrato. */
+const campiDi = (e: Evento): Campi => ({
+  title: e.title, description: e.description, tag_id: e.tag_id, label_id: e.label_id, sub_kind: e.sub_kind,
+  starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts),
+});
+
+/** Quello che è cambiato fra `prima` e `dopo`, date escluse: è ciò che passa alle date successive. */
+function cambiati(prima: Campi, dopo: Campi): Partial<Campi> {
+  const chiavi = ['title', 'description', 'tag_id', 'label_id', 'sub_kind', 'alerts'] as const;
+  return Object.fromEntries(chiavi.filter((k) => JSON.stringify(prima[k]) !== JSON.stringify(dopo[k])).map((k) => [k, dopo[k]]));
+}
+
+async function aggiornaPrivato(e: Evento, campi: Campi) {
+  const esito = await api.modifica(e.id, { rev: e.rev, payload: await cifra(e.id, e.serie ? { ...campi, serie: e.serie } : campi) });
+  if (campi.alerts.length || e.alerts.length) {
+    await api.promemoria(e.id, orariAvvisi(campi.starts_at, campi.alerts)).catch(() => { /* l'evento è salvato comunque */ });
+  }
+  return esito;
+}
+
+/** `date`: le date successive di un evento ricorrente che prendono le stesse modifiche, con i loro nuovi orari. */
+export async function salvaEvento(esistente: Evento | null, campi: Campi, destinazione: Destinazione, date: ({ evento: Evento } & Orari)[] = []) {
   if (!esistente) return crea(nuovoId(), campi, destinazione);
+  const modifiche = cambiati(campiDi(esistente), campi);
+  const successive = date.map((d) => ({ evento: d.evento, campi: { ...campiDi(d.evento), ...modifiche, starts_at: d.starts_at, ends_at: d.ends_at } }));
+  /** Quelle ancora sul dispositivo si riscrivono in coda. */
+  const inAttesa = async () => {
+    for (const s of successive) if (s.evento.attesa) await crea(s.evento.id, s.campi, destinazione, s.evento.serie);
+  };
+  const arrivate = successive.filter((s) => !s.evento.attesa);
   if (esistente.attesa) {
     if (!codaDi(app.utente!.id).some((v) => v.id === esistente.id)) throw new Error(t('Nel frattempo l’evento è stato inviato: riaprilo per modificarlo.'));
-    return crea(esistente.id, campi, destinazione);
+    const stato = await crea(esistente.id, campi, destinazione, esistente.serie);
+    await inAttesa();
+    return stato;
   }
   let esito;
   if (destinazione.privato) {
-    const id = esistente.id;
-    esito = await api.modifica(id, { rev: esistente.rev, payload: await cifra(id, campi) });
-    if (campi.alerts.length || esistente.alerts.length) {
-      await api.promemoria(id, orariAvvisi(campi.starts_at, campi.alerts)).catch(() => { /* l'evento è salvato comunque */ });
-    }
+    esito = await aggiornaPrivato(esistente, campi);
+    for (const s of arrivate) await aggiornaPrivato(s.evento, s.campi);
   } else {
     const data: DatiPubblici = { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id };
-    esito = await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota, publish_at: destinazione.publish_at });
+    const following = arrivate.map((s) => ({ id: s.evento.id, starts_at: s.campi.starts_at, ends_at: s.campi.ends_at }));
+    esito = await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota, publish_at: destinazione.publish_at, following: following.length ? following : undefined });
   }
+  await inAttesa();
   await sincronizza();
   return esito.status;
 }
 
-export async function eliminaEvento(e: Evento, nota?: string) {
-  // Mai arrivato al server: sparisce solo da qui.
-  if (e.attesa) { togliDallaCoda(e.id); await componi(); return 'saved' as const; }
-  const esito = await api.elimina(e.id, e.rev, nota);
+/** `successive`: le altre date di un evento ricorrente da eliminare insieme a questa. */
+export async function eliminaEvento(e: Evento, nota?: string, successive: Evento[] = []) {
+  const tutte = [e, ...successive];
+  // Mai arrivati al server: spariscono solo da qui.
+  for (const x of tutte) if (x.attesa) togliDallaCoda(x.id);
+  const arrivate = tutte.filter((x) => !x.attesa);
+  if (!arrivate.length) { await componi(); return 'saved' as const; }
+  let esito;
+  if (e.privato) {
+    for (const x of arrivate) esito = await api.elimina(x.id, x.rev);
+  } else {
+    // Delle pubbliche basta la prima: il server toglie anche quelle dopo, con una sola notizia.
+    esito = await api.elimina(arrivate[0]!.id, arrivate[0]!.rev, nota, successive.length ? true : undefined);
+  }
   await sincronizza();
-  return esito.status;
+  return esito!.status;
 }
 
 /** Pubblica subito un evento programmato. */

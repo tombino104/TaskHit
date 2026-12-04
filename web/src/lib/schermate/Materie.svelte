@@ -7,15 +7,15 @@
   import { api } from '../api';
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
 
-  type Voce = { genere: 'materia' | 'tipo'; id: string | null; nome: string; colore: string; casa: boolean };
+  type Voce = { genere: 'materia' | 'tipo'; id: string | null; nome: string; colore: string; casa: boolean; grafico: boolean };
   let voce = $state<Voce | null>(null);
   let conferma = $state(false);
   let errore = $state('');
   let occupato = $state(false);
   const tipi = $derived(app.meta?.labels.filter((x) => !x.hidden) ?? []);
 
-  function apri(genere: Voce['genere'], x?: { id: string; name: string; color?: string; days_off?: boolean }) {
-    voce = { genere, id: x?.id ?? null, nome: x?.name ?? '', colore: x?.color ?? '#2A9D8F', casa: x?.days_off ?? false };
+  function apri(genere: Voce['genere'], x?: { id: string; name: string; color?: string; days_off?: boolean; in_chart?: boolean }) {
+    voce = { genere, id: x?.id ?? null, nome: x?.name ?? '', colore: x?.color ?? '#2A9D8F', casa: x?.days_off ?? false, grafico: x?.in_chart ?? true };
     conferma = false; errore = '';
   }
   async function esegui(op: () => Promise<unknown>, fatto: string) {
@@ -28,7 +28,7 @@
     const v = voce!;
     void esegui(() => v.genere === 'materia'
       ? v.id ? api.salvaMateria(v.id, v.nome, v.colore) : api.creaMateria(v.nome, v.colore)
-      : v.id ? api.salvaTipo(v.id, v.nome, v.casa) : api.creaTipo(v.nome, v.casa), t('Salvato.'));
+      : v.id ? api.salvaTipo(v.id, v.nome, v.casa, v.grafico) : api.creaTipo(v.nome, v.casa, v.grafico), t('Salvato.'));
   }
   function elimina() {
     const v = voce!;
@@ -86,6 +86,7 @@
           <label class="campo"><span class="dato">{t('Colore')}</span><input type="color" bind:value={voce.colore} /></label>
         {:else}
           <Interruttore nome={t('Giorni senza verifiche')} descrizione={t('Vacanze, ponti, stage: durano giorni interi e il calendario li segna')} attivo={voce.casa} onchange={(v) => (voce!.casa = v)} />
+          <Interruttore nome={t('Conta nel grafico')} descrizione={voce.casa ? t('I giorni senza verifiche non contano mai') : t('I suoi eventi pesano nel grafico della settimana')} attivo={voce.grafico && !voce.casa} disabilitato={voce.casa} onchange={(v) => (voce!.grafico = v)} />
         {/if}
         {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
         <button class="pulsante pieno grande" disabled={occupato || !app.online} aria-busy={occupato}>{t('Salva')}</button>

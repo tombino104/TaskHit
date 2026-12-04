@@ -10,10 +10,21 @@ export interface Evento extends Campi {
   approved_by: string | null; proposed: boolean;
   /** Quando sarà pubblicato: finché c'è, l'evento lo vedono solo i rappresentanti. */
   publish_at?: number | null;
+  /** Lega le date di un evento ricorrente. */
+  serie?: string | null;
   turns?: Turni | null;
   /** Creato sul dispositivo e non ancora arrivato al server; `errore` se il server l'ha rifiutato. */
   attesa?: { errore: string | null };
 }
+
+/** Dentro il contenuto cifrato di un evento privato ci può stare anche la serie. */
+export type CampiPrivati = Campi & { serie?: string };
+
+/** Le altre date di un evento ricorrente che vengono dopo questa, in ordine. */
+export const seguenti = (eventi: Evento[], e: Evento): Evento[] => (e.serie
+  ? eventi.filter((x) => x.serie === e.serie && x.id !== e.id && x.privato === e.privato && x.group_id === e.group_id && x.starts_at >= e.starts_at)
+    .sort((a, b) => a.starts_at - b.starts_at)
+  : []);
 
 /** Un evento che la classe non vede ancora, e perché; vuoto per tutti gli altri. */
 export function statoEvento(e: Pick<Evento, 'attesa' | 'publish_at'>): string {
@@ -132,6 +143,9 @@ export function fasce(eventi: Evento[], settimana: string[]): Fascia[] {
 /** Vacanze, ponti, stage: giorni in cui non si mettono verifiche. */
 export const aCasa = (meta: Meta | null, e: { label_id: string | null }): boolean => !!tipoDi(meta, e.label_id)?.days_off;
 /** I giorni occupati da vacanze e simili, per segnarli sul calendario. */
+/** Carico di studio: vacanze e stage no, e nemmeno i tipi che la classe ha tolto dal grafico. */
+export const pesaNelGrafico = (meta: Meta | null, e: { label_id: string | null }): boolean =>
+  !aCasa(meta, e) && tipoDi(meta, e.label_id)?.in_chart !== false;
 export const giorniACasa = (eventi: Evento[], meta: Meta | null): Set<string> => new Set(eventi.filter((e) => aCasa(meta, e)).flatMap(giorniDi));
 /** Verifiche e interrogazioni: quelle per cui conta trovare un giorno libero. */
 export const eProva = (meta: Meta | null, labelId: string | null): boolean => /^(Verifica|Interrogazione)/.test(tipoDi(meta, labelId)?.name ?? '');

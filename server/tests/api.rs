@@ -2055,3 +2055,68 @@ async fn oral_test_slots_go_to_whoever_books_first() {
     assert!(c.eventi(&anna).await[0]["turns"].is_null());
     assert_eq!(c.post(&book(0), json!({}), &bruno).await.0, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn recurring_events_notify_once_and_change_together() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
+    let (_, nerd) = c.iscrivi("nico", "nerd", 4).await;
+    let serie = "0123456789abcdef0123456789abcdef";
+    let data = |giorno: i64| {
+        let mut e = c.evento("Rientro");
+        e["data"]["starts_at"] = json!(1_795_500_000 + giorno * 86_400);
+        e["data"]["ends_at"] = Value::Null;
+        e["series"] = json!(serie);
+        e
+    };
+    assert_eq!(c.post("/api/events", data(0), &nerd).await.0, StatusCode::BAD_REQUEST, "niente serie in proposta");
+    for giorno in [0, 7, 14] {
+        let (s, b) = c.post("/api/events", data(giorno), &rap).await;
+        assert_eq!((s, b["status"].clone()), (StatusCode::OK, json!("published")), "{b}");
+    }
+    let eventi = c.eventi(&anna).await;
+    assert_eq!(eventi.len(), 3);
+    assert!(eventi.iter().all(|e| e["series_id"] == serie));
+    assert_eq!(c.get("/api/inbox", &anna).await.1["unread"], 1, "una notizia per tutta la serie");
+
+    // La seconda data cambia titolo e lo passa alla terza, che tiene il suo giorno.
+    let (secondo, terzo) = (&eventi[1], &eventi[2]);
+    let mut nuovo = secondo["data"].clone();
+    nuovo["title"] = json!("Rientro in laboratorio");
+    let body = json!({"rev": 1, "data": nuovo, "following": [{"id": terzo["id"], "starts_at": terzo["data"]["starts_at"], "ends_at": null}]});
+    let uri = format!("/api/events/{}", secondo["id"].as_str().unwrap());
+    let (s, b) = c.put(&uri, body, &rap).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let dopo = c.eventi(&anna).await;
+    let titoli: Vec<_> = dopo.iter().map(|e| e["data"]["title"].as_str().unwrap()).collect();
+    assert_eq!(titoli, ["Rientro", "Rientro in laboratorio", "Rientro in laboratorio"]);
+    assert_eq!(dopo[2]["data"]["starts_at"], terzo["data"]["starts_at"]);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["unread"], 2);
+
+    // Eliminando la seconda con le successive resta la prima.
+    assert_eq!(c.post(&format!("{uri}/delete"), json!({"rev": 2, "following": true}), &rap).await.0, StatusCode::OK);
+    let rimasti = c.eventi(&anna).await;
+    assert_eq!(rimasti.len(), 1);
+    assert_eq!(rimasti[0]["id"], eventi[0]["id"]);
+    assert_eq!(c.get("/api/inbox", &anna).await.1["unread"], 3);
+}
+
+#[tokio::test]
+async fn representatives_choose_which_types_count_in_the_chart() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let tipi = |meta: &Value| -> Vec<(String, bool)> {
+        meta["labels"].as_array().unwrap().iter().map(|l| (l["name"].as_str().unwrap().to_owned(), l["in_chart"].as_bool().unwrap())).collect()
+    };
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    for (nome, conta) in tipi(&meta) {
+        assert_eq!(conta, !["Rientro", "Stage FSL", "Vacanze", "Altro"].contains(&nome.as_str()), "{nome}");
+    }
+    let (_, l) = c.post("/api/labels", json!({"name":"Elezioni","in_chart":false}), &rap).await;
+    let uri = format!("/api/labels/{}", l["id"].as_str().unwrap());
+    send(&c.app, Method::PATCH, &uri, Some(json!({"name":"Assemblea"})), &[("cookie", &rap)]).await;
+    assert!(tipi(&c.get("/api/meta", &rap).await.1).contains(&("Assemblea".into(), false)));
+    send(&c.app, Method::PATCH, &uri, Some(json!({"name":"Assemblea","in_chart":true})), &[("cookie", &rap)]).await;
+    assert!(tipi(&c.get("/api/meta", &rap).await.1).contains(&("Assemblea".into(), true)));
+}

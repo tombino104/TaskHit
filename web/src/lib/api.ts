@@ -105,6 +105,8 @@ export interface Tipo {
   hidden: boolean;
   /** Giorni interi in cui non si mettono verifiche: vacanze, ponti, stage. */
   days_off: boolean;
+  /** Se i suoi eventi pesano nel grafico. Manca nelle copie salvate prima della 0.26. */
+  in_chart?: boolean;
 }
 export interface Membro { id: string; name: string; role: Ruolo; photo: number | null }
 export interface Gruppo {
@@ -156,6 +158,8 @@ export interface EventoServer {
   id: string; visibility: 'public' | 'private'; owner_id: string; rev: number; created_at: number; updated_at: number;
   created_by: { id: string; name: string; role: Ruolo }; updated_by: { name: string; role: Ruolo };
   approved_by: string | null; proposed: boolean; payload: string | null; data: DatiPubblici | null;
+  /** La serie di un evento ricorrente pubblico. Manca nelle copie salvate prima della 0.26. */
+  series_id?: string | null;
   /** Quando sarà pubblicato un evento programmato. Manca nelle copie salvate prima della 0.18. */
   publish_at?: number | null;
   /** Solo per le interrogazioni a turno. */
@@ -247,10 +251,10 @@ export const api = {
 
   meta: () => call<Meta>('GET', '/api/meta'),
   creaMateria: (name: string, color: string) => call<{ id: string }>('POST', '/api/tags', { name, color }),
-  creaTipo: (name: string, days_off?: boolean) => call<{ id: string }>('POST', '/api/labels', { name, days_off }),
+  creaTipo: (name: string, days_off?: boolean, in_chart?: boolean) => call<{ id: string }>('POST', '/api/labels', { name, days_off, in_chart }),
   salvaMateria: (tagId: string, name: string, color: string) => call<Ok>('PATCH', `/api/tags/${id(tagId)}`, { name, color }),
   eliminaMateria: (tagId: string) => call<Ok>('DELETE', `/api/tags/${id(tagId)}`),
-  salvaTipo: (labelId: string, name: string, days_off?: boolean) => call<Ok>('PATCH', `/api/labels/${id(labelId)}`, { name, days_off }),
+  salvaTipo: (labelId: string, name: string, days_off?: boolean, in_chart?: boolean) => call<Ok>('PATCH', `/api/labels/${id(labelId)}`, { name, days_off, in_chart }),
   eliminaTipo: (labelId: string) => call<Ok>('DELETE', `/api/labels/${id(labelId)}`),
   salvaImpostazioni: (b: Partial<Impostazioni>) => call<Ok>('PUT', '/api/settings', b),
   salvaPlugin: (plugin: IdPlugin, scope: 'user' | 'class' | 'instance', enabled: boolean, group_id?: string) => call<Ok>('PUT', `/api/plugins/${id(plugin)}`, { scope, enabled, group_id }),
@@ -271,15 +275,16 @@ export const api = {
   ripristinaAlPrimoAvvio: (file: Blob) => call<Ok>('POST', '/api/setup/restore', file),
 
   eventi: () => call<{ events: EventoServer[] }>('GET', '/api/events'),
-  creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number) =>
-    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'public', id: eventId, data, note, publish_at }, false, ATTESA_INVIO),
+  creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number, series?: string) =>
+    call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'public', id: eventId, data, note, publish_at, series }, false, ATTESA_INVIO),
   creaPrivato: (eventId: string, payload: string) =>
     call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'private', id: eventId, payload }, false, ATTESA_INVIO),
   /** `publish_at` vale solo per un evento programmato: una nuova ora, oppure 0 per pubblicarlo subito. */
-  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string; publish_at?: number }) =>
+  /** `following`: le date successive di un evento ricorrente a cui portare le stesse modifiche. */
+  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string; publish_at?: number; following?: { id: string; starts_at: number; ends_at: number | null }[] }) =>
     call<{ status: EsitoScrittura }>('PUT', `/api/events/${id(eventId)}`, b),
-  elimina: (eventId: string, rev: number, note?: string) =>
-    call<{ status: EsitoScrittura }>('POST', `/api/events/${id(eventId)}/delete`, { rev, note }),
+  elimina: (eventId: string, rev: number, note?: string, following?: boolean) =>
+    call<{ status: EsitoScrittura }>('POST', `/api/events/${id(eventId)}/delete`, { rev, note, following }),
   storia: (eventId: string) => call<{ history: VoceStoria[] }>('GET', `/api/events/${id(eventId)}/history`),
 
   statoPush: () => call<StatoPush>('GET', '/api/push'),

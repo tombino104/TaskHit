@@ -38,7 +38,7 @@ async function spedisci() {
     if (!v || v.utente !== utente || v.errore !== undefined) continue;
     const esito = await chiedi('POST', '/api/events', v.privato
       ? { visibility: 'private', id, payload: v.payload }
-      : { visibility: 'public', id, data: v.dati, note: v.nota, publish_at: v.publish_at });
+      : { visibility: 'public', id, data: v.dati, note: v.nota, publish_at: v.publish_at, series: v.serie });
     if (passeggero(esito.status)) throw new Error('server');
     if (!esito.ok) continue;
     // Una pagina al posto della risposta (rete con accesso, intermediario) non vale come arrivato.

@@ -3,17 +3,19 @@
   import { t } from '../i18n';
   import { untrack } from 'svelte';
   import Foglio from '../ui/Foglio.svelte';
+  import Interruttore from '../ui/Interruttore.svelte';
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import CampoData from '../ui/CampoData.svelte';
   import CampoOrario from '../ui/CampoOrario.svelte';
   import RigaCampo from '../ui/RigaCampo.svelte';
   import { api } from '../api';
-  import { app, avvisa, messaggio, salvaEvento, sincronizza } from '../store.svelte';
+  import { app, avvisa, creaSerie, messaggio, salvaEvento, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
-  import { AVVISI, MASSIMO_GIORNI, commuta, eProva, etichettaGruppo, giorniDi, impegniDel, interoGiorno, nomeModo, periodo, puoPubblicare } from '../events';
+  import { AVVISI, MASSIMO_GIORNI, commuta, eProva, etichettaGruppo, giorniDi, impegniDel, interoGiorno, nomeModo, periodo, puoPubblicare, seguenti } from '../events';
   import { dirittoSu } from '../lavori';
-  import { aSecondi, chiave, chiaveDi, chiaveValida, daChiave, dataBreve, ora, piuGiorni } from '../dates';
+  import { GIORNI, aSecondi, chiave, chiaveDi, chiaveValida, daChiave, dataBreve, indiceGiorno, maiuscola, ora, piuGiorni } from '../dates';
+  import { MASSIMO_DATE, dateRicorrenti, distanza } from '../serie';
 
   // Il componente viene ricreato a ogni indirizzo (vedi App.svelte): i valori iniziali si leggono una volta.
   const { modo, arg } = untrack(() => ({ modo: rotta.nome, arg: rotta.arg }));
@@ -91,8 +93,24 @@
   $effect(() => {
     if (privato && alunno && untrack(() => app.meta?.labels.find((t) => t.id === tipo))?.personal === false) untrack(() => scegliTipo(predefinito?.id ?? ''));
   });
+  // Ricorrenza: solo per un evento nuovo di un giorno che esce senza approvazione.
+  let ripete = $state<'no' | 'si'>('no');
+  let giorniScelti = $state<number[]>([]);
+  let fineSerie = $state('');
+  const ripetibile = $derived(!esistente && durata === 'uno' && !proposta);
+  const ricorrente = $derived(ripetibile && ripete === 'si');
+  const date = $derived(ricorrente ? dateRicorrenti(giorno, fineSerie, giorniScelti) : []);
+  function scegliRipete(v: 'no' | 'si') {
+    ripete = v;
+    if (v === 'no' || !giorno) return;
+    if (!giorniScelti.length) giorniScelti = [indiceGiorno(daChiave(giorno))];
+    if (fineSerie <= giorno) fineSerie = chiave(piuGiorni(daChiave(giorno), 28));
+  }
+  // Modificando una data di una serie si può portare il cambiamento anche sulle successive.
+  const dopo = $derived(esistente && !esistente.publish_at && durata === 'uno' && !proposta ? seguenti(app.eventi, esistente) : []);
+  let applica = $state<'una' | 'seguenti'>('una');
   /** Solo i rappresentanti, per gli eventi pubblici della classe non ancora pubblicati. */
-  const programmabile = $derived(!privato && rappresentante && !!destinazione && !destinazione.work && (rimandabile || !!esistente?.publish_at));
+  const programmabile = $derived(!ricorrente && !privato && rappresentante && !!destinazione && !destinazione.work && (rimandabile || !!esistente?.publish_at));
   const programmato = $derived(programmabile && esce === 'poi');
   const testi = $derived(
     programmato ? { nota: t('Fino ad allora lo vedono solo i rappresentanti. La notifica parte alla pubblicazione.'), cta: t('Programma pubblicazione') }
@@ -103,8 +121,11 @@
   const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && !esistente.attesa && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
 
   // La scheda mostra aperti titolo, tipo e materia; il resto sta su righe che dicono già il valore.
-  let aperte = $state({ quando: false, per: false, visibilita: false, avvisi: false, descrizione: false, uscita: false });
+  let aperte = $state({ quando: false, ripete: false, per: false, visibilita: false, avvisi: false, descrizione: false, uscita: false });
   const giornoScritto = (k: string) => (k ? dataBreve(daChiave(k)) : t('Scegli'));
+  const nomeCorto = (i: number) => maiuscola(GIORNI[i]!.slice(0, 3));
+  const testoRipete = $derived(ripete === 'no' ? t('No')
+    : `${[...giorniScelti].sort().map(nomeCorto).join(', ') || t('Scegli')} · ${t('fino al {data}', { data: giornoScritto(fineSerie).toLowerCase() })}`);
   const testoQuando = $derived(durata === 'piu' ? `${giornoScritto(giorno)} → ${giornoScritto(ultimo)}`
     : intero || !dalle ? giornoScritto(giorno) : `${giornoScritto(giorno)}, ${dalle}${alle ? `–${alle}` : ''}`);
   const testoPer = $derived.by(() => {
@@ -148,16 +169,29 @@
       publish_at = aSecondi(giornoUscita, oraUscita);
       if (publish_at !== uscita && publish_at * 1000 <= Date.now()) return ferma(t('Scegli un momento futuro per la pubblicazione.'), 'uscita');
     } else if (programmabile && uscita) publish_at = 0;
+    if (ricorrente) {
+      if (!giorniScelti.length) return ferma(t('Scegli in quali giorni si ripete.'), 'ripete');
+      if (!date.length) return ferma(t('Fino a quella data non cade nessuno dei giorni scelti.'), 'ripete');
+      if (date.length > MASSIMO_DATE) return ferma(t('Un evento ricorrente ha al massimo {n} date: anticipa la fine.', { n: MASSIMO_DATE }), 'ripete');
+    }
+    const elenco = date, serie = ricorrente;
     occupato = true;
     try {
-      const esito = await salvaEvento(
-        esistente,
-        { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi) },
-        privato ? { privato: true } : { privato: false, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined, publish_at },
-      );
-      avvisa(esito === 'queued' ? (invioAdAppChiusa() ? t('Salvato sul dispositivo: partirà quando torna il server.') : t('Salvato sul dispositivo: riapri l’app quando torna il server.')) : esito === 'scheduled' ? t('Pubblicazione programmata.')
+      const campi = { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi) };
+      const destinatari = privato ? { privato: true as const } : { privato: false as const, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined, publish_at };
+      /** Gli stessi orari in un altro giorno. */
+      const nelGiorno = (k: string) => ({ starts_at: aSecondi(k, intero ? '00:00' : dalle), ends_at: intero ? aSecondi(k, '23:59') : alle ? aSecondi(k, alle) : null });
+      // Se data e orari non cambiano, ogni data successiva tiene i suoi.
+      const spostato = !!esistente && (inizio !== esistente.starts_at || fine !== esistente.ends_at);
+      const salto = esistente ? distanza(chiaveDi(esistente.starts_at), giorno) : 0;
+      const successive = applica === 'seguenti' ? dopo.map((e) => ({
+        evento: e,
+        ...(spostato ? nelGiorno(chiave(piuGiorni(daChiave(chiaveDi(e.starts_at)), salto))) : { starts_at: e.starts_at, ends_at: e.ends_at }),
+      })) : [];
+      const esito = serie ? await creaSerie(elenco.map(nelGiorno), campi, destinatari) : await salvaEvento(esistente, campi, destinatari, successive);
+      avvisa(serie && esito !== 'queued' ? t('{n} date aggiunte.', { n: elenco.length }) : esito === 'queued' ? (invioAdAppChiusa() ? t('Salvato sul dispositivo: partirà quando torna il server.') : t('Salvato sul dispositivo: riapri l’app quando torna il server.')) : esito === 'scheduled' ? t('Pubblicazione programmata.')
         : esito === 'proposed' ? t('Proposta inviata.') : esito === 'published' ? t('Evento pubblicato.') : t('Evento salvato.'));
-      if (modo === 'modifica') indietro('oggi'); else sostituisci(`calendario/${giorno}`);
+      if (modo === 'modifica') indietro('oggi'); else sostituisci(`calendario/${serie ? elenco[0] : giorno}`);
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }
 
@@ -165,10 +199,11 @@
   let nuovoTipo = $state(false);
   let nomeTipo = $state('');
   let erroreTipo = $state('');
+  let tipoNelGrafico = $state(true);
   async function creaTipo(ev: SubmitEvent) {
     ev.preventDefault(); erroreTipo = '';
     try {
-      const { id } = await api.creaTipo(nomeTipo);
+      const { id } = await api.creaTipo(nomeTipo, false, tipoNelGrafico);
       await sincronizza();
       scegliTipo(id); nomeTipo = ''; nuovoTipo = false;
     } catch (e) { erroreTipo = messaggio(e); }
@@ -253,6 +288,26 @@
           {/if}
         </div>
         </RigaCampo>
+        {#if ripetibile}
+          <RigaCampo nome={t('Ripeti')} valore={testoRipete} bind:aperta={aperte.ripete}>
+          <div role="radiogroup" aria-label={t('Ripeti')} class="segmenti durata">
+            <button type="button" role="radio" aria-checked={ripete === 'no'} onclick={() => scegliRipete('no')}>{t('No')}</button>
+            <button type="button" role="radio" aria-checked={ripete === 'si'} onclick={() => scegliRipete('si')}>{t('Ogni settimana')}</button>
+          </div>
+          {#if ripete === 'si'}
+            <div class="settimana" role="group" aria-label={t('Giorni della settimana')}>
+              {#each GIORNI as g, i (i)}
+                <button type="button" class="scelta" aria-label={maiuscola(g)} aria-pressed={giorniScelti.includes(i)} onclick={() => (giorniScelti = commuta(giorniScelti, i))}>{nomeCorto(i)}</button>
+              {/each}
+            </div>
+            <div class="quando intero">
+              <CampoData etichetta={t('Fino al')} tipo="date" bind:valore={fineSerie} testo={fineSerie ? dataBreve(daChiave(fineSerie)) : t('Scegli')} />
+            </div>
+            <p class="spiegazione" role="status"><Icona nome="info" size={16} /><span>{date.length > MASSIMO_DATE ? t('Un evento ricorrente ha al massimo {n} date: anticipa la fine.', { n: MASSIMO_DATE })
+              : t('Date in calendario: {n}. Il gruppo riceve una sola notifica.', { n: date.length })}</span></p>
+          {/if}
+          </RigaCampo>
+        {/if}
         {#if giaPreso?.casa.length}
           <p class="attenzione" role="status">
             <strong>{t('Attenzione: quel giorno non è libero.')}</strong>
@@ -341,6 +396,13 @@
         {/if}
       </div>
 
+      {#if dopo.length}
+        <div role="radiogroup" aria-label={t('Evento ricorrente')} class="segmenti applica">
+          <button type="button" role="radio" aria-checked={applica === 'una'} onclick={() => (applica = 'una')}>{t('Solo questa data')}</button>
+          <button type="button" role="radio" aria-checked={applica === 'seguenti'} onclick={() => (applica = 'seguenti')}>{t('Anche le successive ({n})', { n: dopo.length })}</button>
+        </div>
+      {/if}
+
       {#if proposta}
         <label class="campo"><span class="dato">{t('Nota per chi approva')} <span class="facoltativo">{t('· facoltativa')}</span></span><input bind:value={nota} maxlength="300" placeholder={t('Perché questa modifica?')} /></label>
       {/if}
@@ -366,6 +428,7 @@
   <Foglio titolo={t('Nuovo tipo')} onclose={() => (nuovoTipo = false)}>
     <form class="breve" onsubmit={creaTipo}>
       <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={nomeTipo} required maxlength="40" /></label>
+      <Interruttore nome={t('Conta nel grafico')} descrizione={t('I suoi eventi pesano nel grafico della settimana')} attivo={tipoNelGrafico} onchange={(v) => (tipoNelGrafico = v)} />
       {#if erroreTipo}<p class="errore" role="alert">{erroreTipo}</p>{/if}
       <button class="pulsante pieno grande">{t('Aggiungi tipo')}</button>
     </form>
@@ -400,6 +463,9 @@
   .quando:not(.date) > :global(:first-child) { grid-column: 1 / -1; }
   .quando.intero { grid-template-columns: minmax(0, 1fr); }
   .quando.date { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settimana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+  .settimana .scelta { padding: 0; justify-content: center; }
+  .applica > * { min-height: 44px; font-size: 14px; }
   .durata { margin-bottom: 14px; }
   .durata > * { min-height: 40px; font-size: 14px; }
   .attenzione, .gia { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }

@@ -6,11 +6,11 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.25.1',
+  versione: '0.26.0',
   righe: (): string[] => [
+    t('Puoi creare eventi ricorrenti: scegli i giorni della settimana e fino a quando, anche più volte a settimana.'),
+    t('Il grafico della settimana ha una linea che unisce i giorni e non conta rientri, stage, vacanze e «Altro».'),
     t('In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.'),
-    t('Nell’Inbox puoi svuotare le notifiche, e «Da approvare» è una scheda della stessa pagina.'),
-    t('Aprendo un evento le sue notifiche risultano lette.'),
     t('Su computer le frecce della tastiera scorrono il calendario, e il trackpad è meno sensibile.'),
   ],
 };

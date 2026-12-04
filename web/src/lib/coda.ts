@@ -13,7 +13,8 @@ interface Comune {
   errore?: string;
 }
 export type InCoda = Comune & (
-  | { privato: false; dati: DatiPubblici; nota?: string; publish_at?: number }
+  /** `serie`: le date di un evento ricorrente; per i privati sta dentro il contenuto cifrato. */
+  | { privato: false; dati: DatiPubblici; nota?: string; publish_at?: number; serie?: string }
   /** `promemoria`: le ore degli avvisi, che il server deve conoscere senza leggere l'evento. */
   | { privato: true; payload: string; promemoria: number[] }
 );

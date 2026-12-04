@@ -32,6 +32,8 @@ const MAX_PRIVATE_EVENTS: i64 = 2_000;
 const MAX_TIME: i64 = 4_102_444_800;
 /// Un evento di piu' giorni (vacanze, stage) dura al massimo questo.
 const MAX_LENGTH: i64 = 120 * 86_400;
+/// Le date di un evento ricorrente al massimo.
+const MAX_SERIES: i64 = 60;
 const ALERTS: [&str; 4] = ["g1", "g2", "sera", "sett"];
 
 pub fn routes() -> Router<AppState> {
@@ -178,8 +180,8 @@ pub struct Actor<'a> {
     pub approver: Option<&'a str>,
 }
 
-/// Scrive la voce di cronologia, quella di sincronizzazione e le notifiche nell'Inbox dei membri.
-fn record(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data, old_group: Option<&str>, changes: Option<&Map<String, Value>>, rev: i64) -> Result<(), ApiError> {
+/// Scrive la voce di cronologia e quella di sincronizzazione, senza avvisare nessuno.
+fn note_change(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data, old_group: Option<&str>, changes: Option<&Map<String, Value>>, rev: i64) -> Result<(), ApiError> {
     let changes_json = changes.map(|m| Value::Object(m.clone()).to_string());
     c.execute(
         "INSERT INTO event_history (event_id, at, actor_id, approver_id, kind, changes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -190,7 +192,12 @@ fn record(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data,
     if let Some(old) = old_group.filter(|g| *g != d.group_id) {
         common::log_change(c, "event", event_id, "delete", Some(old), None, rev)?;
     }
+    Ok(())
+}
 
+/// Come `note_change`, piu' le notifiche nell'Inbox dei membri.
+fn record(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data, old_group: Option<&str>, changes: Option<&Map<String, Value>>, rev: i64) -> Result<(), ApiError> {
+    note_change(c, kind, event_id, who, d, old_group, changes, rev)?;
     let approver_name: Option<String> = match who.approver {
         Some(a) => c.query_row("SELECT display_name FROM users WHERE id = ?1", params![a], |r| r.get(0)).optional()?,
         None => None,
@@ -220,7 +227,8 @@ pub fn insert_public(c: &Connection, id: &str, d: &Data, who: &Actor<'_>) -> Res
     record(c, "added", id, who, d, None, None, 1)
 }
 
-/// Un evento pubblico che non entra da solo nell'Inbox: chi lo crea avvisa a modo suo (un giro di turni).
+/// Un evento pubblico che non entra da solo nell'Inbox: chi lo crea avvisa a modo suo (un giro di turni,
+/// le date successive di un evento ricorrente).
 pub fn insert_silent(c: &Connection, id: &str, d: &Data, author: &str) -> Result<(), ApiError> {
     insert_row(c, id, d, author, None)?;
     c.execute("INSERT INTO event_history (event_id, at, actor_id, kind) VALUES (?1, ?2, ?3, 'added')", params![id, now(), author])?;
@@ -256,6 +264,10 @@ pub async fn publish_due(st: &AppState) -> Result<usize, ApiError> {
 
 /// Restituisce `false` se non cambia nulla (in quel caso non scrive niente).
 pub fn update_public(c: &Connection, id: &str, rev: i64, old: &Data, d: &Data, who: &Actor<'_>) -> Result<bool, ApiError> {
+    write_update(c, id, rev, old, d, who, true)
+}
+
+fn write_update(c: &Connection, id: &str, rev: i64, old: &Data, d: &Data, who: &Actor<'_>, notify: bool) -> Result<bool, ApiError> {
     let changes = diff(old, d);
     if changes.is_empty() {
         return Ok(false);
@@ -269,11 +281,16 @@ pub fn update_public(c: &Connection, id: &str, rev: i64, old: &Data, d: &Data, w
     if old.group_id != d.group_id {
         c.execute("DELETE FROM turn_slots WHERE event_id = ?1", params![id])?;
     }
-    record(c, "modified", id, who, d, Some(&old.group_id), Some(&changes), rev + 1)?;
+    let write = if notify { record } else { note_change };
+    write(c, "modified", id, who, d, Some(&old.group_id), Some(&changes), rev + 1)?;
     Ok(true)
 }
 
 pub fn delete_public(c: &Connection, id: &str, rev: i64, d: &Data, who: &Actor<'_>) -> Result<(), ApiError> {
+    write_delete(c, id, rev, d, who, true)
+}
+
+fn write_delete(c: &Connection, id: &str, rev: i64, d: &Data, who: &Actor<'_>, notify: bool) -> Result<(), ApiError> {
     c.execute(
         "UPDATE events SET deleted_at = ?2, updated_by = ?3, updated_at = ?2, rev = rev + 1 WHERE id = ?1",
         params![id, now(), who.id],
@@ -285,7 +302,72 @@ pub fn delete_public(c: &Connection, id: &str, rev: i64, d: &Data, who: &Actor<'
         "UPDATE proposals SET status = 'rejected', decided_by = ?2, decided_at = ?3 WHERE event_id = ?1 AND status = 'pending'",
         params![id, who.approver.unwrap_or(who.id), now()],
     )?;
-    record(c, "deleted", id, who, d, None, None, rev + 1)
+    let write = if notify { record } else { note_change };
+    write(c, "deleted", id, who, d, None, None, rev + 1)
+}
+
+/// Una data di un evento ricorrente. Entra nell'Inbox solo la prima: le altre della stessa serie, dallo
+/// stesso autore e arrivate entro un giorno, si aggiungono in silenzio.
+fn insert_in_series(c: &Connection, id: &str, d: &Data, series: &str, who: &str) -> Result<(), ApiError> {
+    let (total, foreign): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), ifnull(SUM(created_by <> ?2 OR ifnull(group_id, '') <> ?3), 0) FROM events WHERE series_id = ?1",
+        params![series, who, d.group_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if foreign > 0 {
+        return Err(ApiError::Conflict(TAKEN));
+    }
+    if total >= MAX_SERIES {
+        return Err(ApiError::Conflict("un evento ricorrente ha al massimo 60 date"));
+    }
+    let announced = c
+        .prepare("SELECT 1 FROM events WHERE series_id = ?1 AND deleted_at IS NULL AND title = ?2 AND label_id IS ?3 AND created_at > ?4")?
+        .exists(params![series, d.title, d.label_id, now() - 86_400])?;
+    if announced {
+        insert_silent(c, id, d, who)?;
+    } else {
+        insert_public(c, id, d, &Actor { id: who, approver: None })?;
+    }
+    c.execute("UPDATE events SET series_id = ?2 WHERE id = ?1", params![id, series])?;
+    Ok(())
+}
+
+/// Le altre date della stessa serie e dello stesso gruppo, tra quelle indicate, ancora pubblicate.
+fn sibling(c: &Connection, main: &str, id: &str, group_id: &str) -> Result<Option<Stored>, ApiError> {
+    let same = c
+        .prepare("SELECT 1 FROM events a JOIN events b ON b.series_id = a.series_id WHERE a.id = ?1 AND b.id = ?2 AND b.id <> a.id AND b.group_id = ?3")?
+        .exists(params![main, id, group_id])?;
+    if !same {
+        return Ok(None);
+    }
+    Ok(load(c, id)?.filter(|e| !e.deleted && e.publish_at.is_none()))
+}
+
+/// Porta sulle date indicate quello che e' cambiato in `main`, ognuna con il suo giorno e orario.
+fn follow(c: &Connection, main: &str, old: &Data, new: &Data, following: Vec<Follower>, who: &str) -> Result<(), ApiError> {
+    let changes = diff(old, new);
+    for f in following {
+        let Some(Stored { rev, data: Some(before), .. }) = sibling(c, main, &f.id, &old.group_id)? else { continue };
+        let mut fields = json!(before);
+        for (key, pair) in &changes {
+            fields[key] = pair[1].clone();
+        }
+        fields["starts_at"] = json!(f.starts_at);
+        fields["ends_at"] = json!(f.ends_at);
+        let after = clean(c, serde_json::from_value(fields).map_err(|e| ApiError::Internal(e.to_string()))?)?;
+        write_update(c, &f.id, rev, &before, &after, &Actor { id: who, approver: None }, false)?;
+    }
+    Ok(())
+}
+
+/// Le date della serie che vengono dopo questa.
+fn later_in_series(c: &Connection, id: &str, d: &Data) -> Result<Vec<String>, ApiError> {
+    Ok(c.prepare(
+        "SELECT b.id FROM events a JOIN events b ON b.series_id = a.series_id
+          WHERE a.id = ?1 AND b.id <> a.id AND b.group_id = ?2 AND b.starts_at >= ?3 AND b.deleted_at IS NULL AND b.publish_at IS NULL",
+    )?
+    .query_map(params![id, d.group_id, d.starts_at], |r| r.get(0))?
+    .collect::<Result<_, _>>()?)
 }
 
 /// Registra una proposta e avvisa chi puo' approvarla: i rappresentanti, o il capogruppo.
@@ -329,7 +411,7 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                         (SELECT a.display_name FROM users a WHERE a.id =
                             (SELECT h.approver_id FROM event_history h WHERE h.event_id = e.id ORDER BY h.id DESC LIMIT 1)),
                         EXISTS (SELECT 1 FROM proposals p WHERE p.event_id = e.id AND p.status = 'pending' AND p.proposed_by = ?1),
-                        e.payload, e.publish_at, {DATA_COLUMNS}
+                        e.payload, e.publish_at, e.series_id, {DATA_COLUMNS}
                    FROM events e
                    JOIN users cu ON cu.id = e.created_by
                    JOIN users uu ON uu.id = e.updated_by
@@ -354,7 +436,8 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                     "proposed": r.get::<_, bool>(12)?,
                     "payload": r.get::<_, Option<String>>(13)?,
                     "publish_at": r.get::<_, Option<i64>>(14)?,
-                    "data": data_from_row(r, 15)?,
+                    "series_id": r.get::<_, Option<String>>(15)?,
+                    "data": data_from_row(r, 16)?,
                 }))
             })?;
             let mut found = rows.collect::<Result<Vec<_>, _>>()?;
@@ -376,6 +459,8 @@ struct CreateReq {
     data: Option<Data>,
     payload: Option<String>,
     note: Option<String>,
+    /// Solo eventi pubblici che si pubblicano subito: lega le date di un evento ricorrente.
+    series: Option<String>,
 }
 
 fn check_payload(payload: Option<String>) -> Result<String, ApiError> {
@@ -392,7 +477,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
             let tx = c.transaction()?;
             let out = match req.visibility.as_str() {
                 "private" => {
-                    if req.data.is_some() {
+                    if req.data.is_some() || req.series.is_some() {
                         return Err(ApiError::BadRequest("un evento privato non accetta campi in chiaro"));
                     }
                     let id = req.id.filter(|i| common::valid_id(i)).ok_or(ApiError::BadRequest("identificativo non valido"))?;
@@ -442,7 +527,16 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                         return Err(ApiError::Forbidden(refusal(&tx, &data.group_id)?));
                     }
                     let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
-                    if let Some(at) = scheduled_time(&tx, &user, &data.group_id, req.publish_at)? {
+                    if let Some(series) = req.series {
+                        if !common::valid_id(&series) {
+                            return Err(ApiError::BadRequest("identificativo non valido"));
+                        }
+                        if right != Publish::Direct || req.publish_at.is_some() {
+                            return Err(ApiError::BadRequest("un evento ricorrente si pubblica solo subito, senza approvazione"));
+                        }
+                        insert_in_series(&tx, &id, &data, &series, &user.id)?;
+                        json!({ "status": "published", "id": id })
+                    } else if let Some(at) = scheduled_time(&tx, &user, &data.group_id, req.publish_at)? {
                         insert_row(&tx, &id, &data, &user.id, Some(at))?;
                         json!({ "status": "scheduled", "id": id })
                     } else if right == Publish::Direct {
@@ -472,6 +566,16 @@ struct UpdateReq {
     /// Solo per un evento non ancora pubblicato: la nuova ora (passata, per esempio 0, vale subito).
     /// Assente, resta quella di prima.
     publish_at: Option<i64>,
+    /// Evento ricorrente: le date successive a cui portare le stesse modifiche.
+    #[serde(default)]
+    following: Vec<Follower>,
+}
+
+#[derive(Deserialize)]
+struct Follower {
+    id: String,
+    starts_at: i64,
+    ends_at: Option<i64>,
 }
 
 /// Una creazione con questo id e' gia' arrivata da questa persona: con che esito.
@@ -600,7 +704,12 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 } else if req.publish_at.is_some_and(|t| t > now()) {
                     return Err(ApiError::BadRequest("un evento gia' pubblicato non si puo' riprogrammare"));
                 } else if right == Publish::Direct {
+                    if req.following.len() as i64 > MAX_SERIES {
+                        return Err(ApiError::BadRequest("un evento ricorrente ha al massimo 60 date"));
+                    }
+                    // Si avvisa una volta sola, con la notizia di questa data.
                     update_public(&tx, &id, ev.rev, old, &data, &Actor { id: &user.id, approver: None })?;
+                    follow(&tx, &id, old, &data, req.following, &user.id)?;
                     "published"
                 } else {
                     if *old == data {
@@ -621,6 +730,9 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
 struct DeleteReq {
     rev: i64,
     note: Option<String>,
+    /// Evento ricorrente: elimina anche le date successive.
+    #[serde(default)]
+    following: bool,
 }
 
 async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<DeleteReq>) -> Result<Json<Value>, ApiError> {
@@ -662,7 +774,15 @@ async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     "saved"
                 }
                 Some(d) if right == Publish::Direct => {
-                    delete_public(&tx, &id, ev.rev, d, &Actor { id: &user.id, approver: None })?;
+                    let who = Actor { id: &user.id, approver: None };
+                    if req.following {
+                        for other in later_in_series(&tx, &id, d)? {
+                            if let Some(Stored { rev, data: Some(od), .. }) = load(&tx, &other)? {
+                                write_delete(&tx, &other, rev, &od, &who, false)?;
+                            }
+                        }
+                    }
+                    delete_public(&tx, &id, ev.rev, d, &who)?;
                     "published"
                 }
                 Some(d) => {

@@ -13,7 +13,7 @@
   import { scivola, sfuma } from '../anima';
   import { untrack } from 'svelte';
   import {
-    accanto, etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, statoEvento, testoAvvisi, testoSu, tipoDi,
+    accanto, etichettaGruppo, fraseStoria, gruppoDi, interoGiorno, periodo, quandoOrario, materiaDi, NOMI_RUOLO, seguenti, statoEvento, testoAvvisi, testoSu, tipoDi,
   } from '../events';
   import { dirittoSu } from '../lavori';
   import { daSecondi, dataLunga, maiuscola, meseBreve, momento, nomeGiorno, ora } from '../dates';
@@ -100,13 +100,20 @@
     if (verso) passa(verso);
   }
 
+  // Le date successive di un evento ricorrente: eliminando si sceglie se toglierle insieme.
+  const dopo = $derived(evento ? seguenti(app.eventi, evento) : []);
+  const scegliQuante = $derived(dopo.length > 0 && diritto === 'diretto' && !evento?.publish_at);
+  let quante = $state<'una' | 'seguenti'>('una');
+  $effect(() => { if (foglio !== 'elimina') quante = 'una'; });
+
   async function elimina() {
     if (!evento) return;
     errore = ''; occupato = true;
     try {
-      const esito = await eliminaEvento(evento, nota.trim() || undefined);
+      const insieme = scegliQuante && quante === 'seguenti' ? [...dopo] : [];
+      const esito = await eliminaEvento(evento, nota.trim() || undefined, insieme);
       foglio = '';
-      avvisa(esito === 'proposed' ? t('Proposta di eliminazione inviata.') : t('Evento eliminato.'));
+      avvisa(esito === 'proposed' ? t('Proposta di eliminazione inviata.') : insieme.length ? t('{n} date eliminate.', { n: insieme.length + 1 }) : t('Evento eliminato.'));
       indietro('oggi');
     } catch (e) { errore = messaggio(e); } finally { occupato = false; }
   }
@@ -201,6 +208,10 @@
           {#if giorni && evento.ends_at}{t('Da {da} a {a}', { da: dataLunga(inizio), a: dataLunga(daSecondi(evento.ends_at)) })}
           {:else}{dataLunga(inizio)}, {quandoOrario(evento)}{/if}
         </dd>
+        {#if evento.serie}
+          <dt>{t('Ripetizione')}</dt>
+          <dd>{dopo.length ? t('Evento ricorrente: {n} date dopo questa', { n: dopo.length }) : t('Evento ricorrente: questa è l’ultima data')}</dd>
+        {/if}
         <dt>{t('Per')}</dt>
         <dd>{evento.privato ? t('Solo tu') : alunno ? `${alunno} · ${etichettaGruppo(gruppo)}` : etichettaGruppo(gruppo)}</dd>
         <dt>{t('Visibilità')}</dt>
@@ -279,6 +290,12 @@
       {#if diritto === 'proposta'}
         <label class="campo"><span class="dato">{t('Nota per chi approva · facoltativa')}</span><input bind:value={nota} maxlength="300" placeholder={maiuscola(t('perché va eliminato?'))} /></label>
       {/if}
+      {#if scegliQuante}
+        <div role="radiogroup" aria-label={t('Evento ricorrente')} class="segmenti quante">
+          <button type="button" role="radio" aria-checked={quante === 'una'} onclick={() => (quante = 'una')}>{t('Solo questa data')}</button>
+          <button type="button" role="radio" aria-checked={quante === 'seguenti'} onclick={() => (quante = 'seguenti')}>{t('Anche le successive ({n})', { n: dopo.length })}</button>
+        </div>
+      {/if}
       {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
       <button type="button" class="pulsante pieno grande" disabled={occupato || (!app.online && !evento.attesa)} aria-busy={occupato} onclick={elimina}>
         {diritto === 'proposta' ? t('Invia per approvazione') : t('Elimina evento')}
@@ -288,6 +305,7 @@
 {/if}
 
 <style>
+  :global(.quante > *) { min-height: 44px; font-size: 14px; }
   .dettaglio { overflow-x: clip; line-height: 1.5; min-height: 100dvh; padding-bottom: calc(120px + var(--basso)); touch-action: pan-y pinch-zoom; }
   .freccia { display: none; }
   header { min-height: 318px; display: flex; }

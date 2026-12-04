@@ -14,7 +14,7 @@
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
   import { rotta, scambia } from '../router.svelte';
-  import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno } from '../events';
+  import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno, pesaNelGrafico } from '../events';
   import { scorrimento, versoFreccia } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
   import {
@@ -75,7 +75,7 @@
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const graficoAttivo = $derived(!!app.meta?.plugins.grafico.user && !!app.meta.plugins.grafico.instance);
   const colonne = $derived(sett.map((d) => {
-    const l = (giorni.get(chiave(d)) ?? []).filter((e) => !aCasa(app.meta, e));
+    const l = (giorni.get(chiave(d)) ?? []).filter((e) => pesaNelGrafico(app.meta, e));
     return { etichetta: giornoBreve(d), nome: dataLunga(d), privati: l.filter((e) => e.privato).length, pubblici: l.filter((e) => !e.privato).length };
   }));
 
