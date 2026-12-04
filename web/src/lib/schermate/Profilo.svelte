@@ -9,7 +9,7 @@
   import ChiaveRecupero from '../ui/ChiaveRecupero.svelte';
   import { api } from '../api';
   import { app, avvisa, cambiaPassword, esci, leggiProfilo, nonInviati, nuovaChiaveRecupero, messaggio, salvaProfilo, sincronizza, type Profilo } from '../store.svelte';
-  import { NOMI_RUOLO } from '../events';
+  import { nomeImpostazioni, NOMI_RUOLO } from '../events';
   import { riduciFoto } from '../foto';
   import { daChiave, mese, momento } from '../dates';
 
@@ -132,16 +132,20 @@
     {/if}
   </dl>
 
-  <nav aria-label={t('Impostazioni')}>
-    {#snippet riga(href: string, titolo: string, valore: string)}
-      <a {href}><span class="serif">{titolo}</span><span class="valore">{valore}<Icona nome="destra" size={16} /></span></a>
-    {/snippet}
+  {#snippet riga(href: string, titolo: string, valore: string)}
+    <a {href}><span class="serif">{titolo}</span><span class="valore">{valore}<Icona nome="destra" size={16} /></span></a>
+  {/snippet}
+
+  <!-- Su schermo largo le impostazioni della classe sono già nella barra laterale. -->
+  <nav class="solo-telefono" aria-label={nomeImpostazioni(utente.role)}>
+    {@render riga('#/impostazioni', nomeImpostazioni(utente.role), app.meta?.pending && utente.role === 'rappresentante' ? t('{n} in attesa', { n: app.meta.pending }) : '')}
+  </nav>
+
+  <h2 class="dato">{t('Impostazioni profilo')}</h2>
+  <nav class="personali" aria-label={t('Impostazioni profilo')}>
     {@render riga('#/aspetto', t('Aspetto e tema'), nomeTema)}
-    {#if !admin && classe}{@render riga('#/classe', t('Compagni di classe'), t('{n} persone', { n: mieiGruppi.find((g) => g.kind === 'classe')!.members.length }))}{/if}
     {#if !admin}{@render riga('#/notifiche', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
     {@render riga('#/dispositivi', t('Dispositivi collegati'), utente.sessions === 1 ? t('1 dispositivo') : t('{n} dispositivi', { n: utente.sessions }))}
-    <!-- Su schermo largo Impostazioni è già nella barra laterale. -->
-    <div class="solo-telefono">{@render riga('#/impostazioni', t('Impostazioni'), app.meta?.pending && utente.role === 'rappresentante' ? t('{n} in attesa', { n: app.meta.pending }) : '')}</div>
     <button type="button" class="voce-menu" onclick={() => (foglio = 'privacy')}>
       <span class="serif">{t('Privacy e sicurezza')}</span>
       <span class="valore"><Icona nome="destra" size={16} /></span>
@@ -237,8 +241,8 @@
   nav a, .voce-menu { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--filetto); text-align: left; }
   nav .serif { font-size: var(--t-2xl); }
   .valore { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--attenuato); }
-  .solo-telefono { display: flex; flex-direction: column; }
-  @media (min-width: 900px) { .solo-telefono { display: none; } }
+  h2 { margin-bottom: -12px; }
+  @media (min-width: 900px) { nav.solo-telefono { display: none; } }
   .piede { font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .04em; color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
   form { display: flex; flex-direction: column; gap: 16px; }
 </style>

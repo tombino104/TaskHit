@@ -130,6 +130,8 @@ export interface ThemeColors {
   attenuato: string; filetto: string; accento: string; suAccento: string;
   /** Il pastello degli annunci da vedere; facoltativo. */
   nuovo?: string;
+  /** I corsi nel grafico; facoltativo. */
+  corsi?: string;
 }
 export interface Theme {
   id: string; nome: string;

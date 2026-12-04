@@ -71,8 +71,10 @@ export function applyTheme(t: Theme, tipo: Tipo): void {
     '--accento': colori.accento, '--su-accento': colori.suAccento,
   };
   for (const [k, v] of Object.entries(map)) if (/^#[0-9a-fA-F]{6}$/.test(v)) root.setProperty(k, v);
-  // Facoltativo: senza, vale quello di app.css, non quello del tema scelto prima.
-  if (/^#[0-9a-fA-F]{6}$/.test(colori.nuovo ?? '')) root.setProperty('--nuovo', colori.nuovo!); else root.removeProperty('--nuovo');
+  // Facoltativi: senza, vale quello di app.css, non quello del tema scelto prima.
+  for (const [k, v] of [['--nuovo', colori.nuovo], ['--corsi', colori.corsi]] as const) {
+    if (v && /^#[0-9a-fA-F]{6}$/.test(v)) root.setProperty(k, v); else root.removeProperty(k);
+  }
   const font = (v: string | undefined, fallback: string) => (v && SAFE_FONT.test(v) ? `'${v}', ${fallback}` : undefined);
   const f = {
     '--font-titoli': font(t.font?.titoli, 'Georgia, serif'),

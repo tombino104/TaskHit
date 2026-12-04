@@ -11,7 +11,7 @@
   import { orologio } from '../orologio.svelte';
   import { largo } from '../schermo.svelte';
   import { rotta, scambia } from '../router.svelte';
-  import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno, pesaNelGrafico } from '../events';
+  import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, parti, perGiorno, pesaNelGrafico } from '../events';
   import { scorrimento, versoFreccia } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
   import {
@@ -73,7 +73,7 @@
   const graficoAttivo = $derived(!!app.meta?.plugins.grafico.user && !!app.meta.plugins.grafico.instance);
   const colonne = $derived(sett.map((d) => {
     const l = (giorni.get(chiave(d)) ?? []).filter((e) => pesaNelGrafico(app.meta, e));
-    return { etichetta: giornoBreve(d), nome: dataLunga(d), privati: l.filter((e) => e.privato).length, pubblici: l.filter((e) => !e.privato).length };
+    return { etichetta: giornoBreve(d), nome: dataLunga(d), ...parti(app.meta, l) };
   }));
 
   function scorri(verso: number) {
@@ -208,7 +208,7 @@
       <section class="carico" aria-label={t('Plugin: carico della settimana')}>
         <div class="legenda">
           <span class="dato">{t('Plugin · Carico della settimana')}</span>
-          <span class="chiavi"><span><i class="quadratino grande pub"></i>{t('Pubblici')}</span><span><i class="quadratino grande priv"></i>{t('Privati')}</span></span>
+          <span class="chiavi"><span><i class="quadratino grande pub"></i>{t('Pubblici')}</span><span><i class="quadratino grande priv"></i>{t('Privati')}</span><span><i class="quadratino grande cor"></i>{t('Corsi')}</span></span>
         </div>
         <!-- Rientrato quanto la colonna delle ore: ogni pallino o blocco cade a metà del suo giorno. -->
         <div class="sotto-i-giorni"><Grafico {colonne} periodo="questa settimana" altezza={84} assi={false} blocchi={app.grafico === 'blocchi'} /></div>
@@ -318,4 +318,5 @@
   .chiavi > span { display: flex; align-items: center; gap: 6px; }
   .pub { background: var(--accento); }
   .priv { background: var(--attenuato); }
+  .cor { background: var(--corsi); }
 </style>

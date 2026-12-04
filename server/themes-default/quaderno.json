@@ -9,7 +9,8 @@
     "filetto": "#D3DAE8",
     "accento": "#B83246",
     "suAccento": "#FFFFFF",
-    "nuovo": "#FF8C9C"
+    "nuovo": "#FF8C9C",
+    "corsi": "#2A66AD"
   },
   "scuro": {
     "sfondo": "#101624",
@@ -20,7 +21,8 @@
     "filetto": "#2A3550",
     "accento": "#FF8A9A",
     "suAccento": "#101624",
-    "nuovo": "#FFADB8"
+    "nuovo": "#FFADB8",
+    "corsi": "#7FB2F0"
   },
   "font": { "titoli": "Instrument Serif", "testo": "Geist", "dati": "Geist Mono" }
 }

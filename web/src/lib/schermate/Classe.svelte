@@ -35,7 +35,7 @@
 </script>
 
 <div class="schermata con-menu classe">
-  <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
+  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni classe')}</a>
   <h1 class="titolo sottolineato">{t('Compagni di classe')}</h1>
   {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
 

@@ -6,9 +6,10 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.29.0',
+  versione: '0.30.0',
   righe: (): string[] => [
-    t('Il grafico della settimana puoi vederlo a linea o a blocchi: lo scegli in Impostazioni, alla voce Plugin.'),
+    t('Impostazioni più chiare: la classe, compagni compresi, sta in «Impostazioni classe»; il resto nel tuo profilo.'),
+    t('Nel grafico i corsi hanno un colore tutto loro, preso dal tema.'),
   ],
 };
 

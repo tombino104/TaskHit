@@ -32,12 +32,12 @@
         { id: 'cerca', icona: 'cerca', nome: t('Cerca') },
         { id: 'inbox', icona: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve) },
         ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', icona: 'persone' as const, nome: t('Gruppi di lavoro') }] : []),
-        { id: 'impostazioni', icona: 'ingranaggio', nome: t('Impostazioni'), anche: ['persone', 'materie', 'plugin'], stacca: true,
+        { id: 'impostazioni', icona: 'ingranaggio', nome: t('Impostazioni classe'), anche: ['persone', 'classe', 'materie', 'plugin'], stacca: true,
           pallino: app.utente?.role === 'rappresentante' ? app.meta?.pending : 0 },
       ]);
   const qui = (s: Sezione) => rotta.nome === s.id || !!s.anche?.includes(rotta.nome);
   /** Le pagine che si aprono dal profilo. */
-  const nelProfilo = $derived(['profilo', 'aspetto', 'notifiche', 'dispositivi', 'classe'].includes(rotta.nome));
+  const nelProfilo = $derived(['profilo', 'aspetto', 'notifiche', 'dispositivi'].includes(rotta.nome));
 
   const tutte = $derived(app.meta?.tags.map((t) => t.id) ?? []);
   const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);

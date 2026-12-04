@@ -9,13 +9,14 @@
   import { accesoIn, disponibile, visibile } from '../plugins';
   import { app, avvisa, messaggio, scegliGrafico, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
-  import { etichettaGruppo, perGiorno, pesaNelGrafico } from '../events';
+  import { etichettaGruppo, nomeImpostazioni, parti, perGiorno, pesaNelGrafico } from '../events';
   import { chiave, dataLunga, giornoBreve, grigliaMese, mese, meseBreve, piuGiorni, settimana } from '../dates';
 
   type Periodo = 'prossimi' | 'settimana' | 'mese';
   let periodo = $state<Periodo>('settimana');
   let pubblici = $state(true);
   let privati = $state(true);
+  let corsi = $state(true);
   const PERIODI: [Periodo, string][] = [['prossimi', t('Prossimi 7 gg')], ['settimana', t('Settimana')], ['mese', t('Mese')]];
 
   const DISEGNI: [StileGrafico, string][] = [['linea', t('Linea')], ['blocchi', t('Blocchi')]];
@@ -35,16 +36,18 @@
   const giorni = $derived(perGiorno(app.eventi.filter((e) => pesaNelGrafico(app.meta, e))));
   const colonne = $derived(date.map((d, i) => {
     const l = giorni.get(chiave(d)) ?? [];
+    const n = parti(app.meta, l);
     return {
       etichetta: periodo === 'mese' ? (i === 0 || d.getDate() % 5 === 0 ? String(d.getDate()) : '') : giornoBreve(d).charAt(0).toUpperCase(),
       nome: linguaAttiva() === 'it' ? dataLunga(d).toLowerCase() : dataLunga(d), // in italiano i giorni a metà frase sono minuscoli
-      pubblici: pubblici ? l.filter((e) => !e.privato).length : 0,
-      privati: privati ? l.filter((e) => e.privato).length : 0,
+      pubblici: pubblici ? n.pubblici : 0,
+      privati: privati ? n.privati : 0,
+      corsi: corsi ? n.corsi : 0,
       oggi: chiave(d) === chiave(adesso),
     };
   }));
   const titolo = $derived.by(() => {
-    const totali = colonne.map((c) => c.pubblici + c.privati);
+    const totali = colonne.map((c) => c.pubblici + c.privati + c.corsi);
     const somma = totali.reduce((a, b) => a + b, 0);
     if (!somma) return t('Niente in programma. Respira.');
     const pieno = colonne[totali.indexOf(Math.max(...totali))]!;
@@ -65,7 +68,7 @@
 </script>
 
 <div class="schermata con-menu plugin">
-  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni')}</a>
+  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{nomeImpostazioni(app.utente!.role)}</a>
   <h1 class="titolo sottolineato">{t('Plugin')}</h1>
 
   {#if admin}
@@ -84,6 +87,7 @@
       <div role="group" aria-label={t('Mostra')} class="scelte">
         <button type="button" class="scelta contorno" aria-pressed={pubblici} onclick={() => (pubblici = !pubblici)}><i class="quadratino grande pub"></i>{t('Pubblici')}</button>
         <button type="button" class="scelta contorno" aria-pressed={privati} onclick={() => (privati = !privati)}><i class="quadratino grande priv"></i>{t('Privati')}</button>
+        <button type="button" class="scelta contorno" aria-pressed={corsi} onclick={() => (corsi = !corsi)}><i class="quadratino grande cor"></i>{t('Corsi')}</button>
       </div>
     </section>
   {/if}
@@ -143,6 +147,7 @@
   .scelta[aria-pressed='false'] { border-color: var(--filetto); color: var(--attenuato); }
   .pub { background: var(--accento); }
   .priv { background: var(--attenuato); }
+  .cor { background: var(--corsi); }
   section h2 { margin-bottom: 4px; }
   .voce-plugin { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--filetto); font-size: var(--t-s); color: var(--inchiostro-2); }
   .riga { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--inchiostro); }

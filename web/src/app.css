@@ -4,6 +4,8 @@
   --attenuato: #6B6B73; --filetto: #D8D7D0; --accento: #2C3FD1; --su-accento: #FFFFFF;
   /* Il pastello che chiama l'occhio sugli annunci da vedere, e il testo che ci sta sopra. */
   --nuovo: color-mix(in srgb, var(--accento) 50%, #FFFFFF); --su-nuovo: #17171B;
+  /* I corsi nel grafico, per i temi che non lo dicono. */
+  --corsi: #1F7A63;
   --font-titoli: 'Instrument Serif', 'Times New Roman', serif;
   --font-testo: 'Geist', system-ui, sans-serif;
   --font-dati: 'Geist Mono', ui-monospace, Menlo, monospace;
@@ -15,7 +17,7 @@
   --alto: max(20px, calc(env(safe-area-inset-top) + 12px));
   --basso: env(safe-area-inset-bottom);
 }
-:root[data-tipo='scuro'] { --accento-tenue: color-mix(in srgb, var(--accento) 16%, var(--sfondo)); }
+:root[data-tipo='scuro'] { --accento-tenue: color-mix(in srgb, var(--accento) 16%, var(--sfondo)); --corsi: #8FD9C0; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--sfondo); -webkit-text-size-adjust: 100%; }

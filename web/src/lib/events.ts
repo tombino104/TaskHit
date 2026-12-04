@@ -140,6 +140,15 @@ export function fasce(eventi: Evento[], settimana: string[]): Fascia[] {
   });
 }
 
+/** Corsi, a scuola o fuori: nel grafico hanno un colore loro. */
+export const eCorso = (meta: Meta | null, e: { label_id: string | null }): boolean => /^Corso/.test(tipoDi(meta, e.label_id)?.name ?? '');
+/** Le tre parti di una colonna del grafico: i corsi a sé, il resto diviso tra pubblici e privati. */
+export function parti(meta: Meta | null, eventi: Pick<Evento, 'label_id' | 'privato'>[]): { pubblici: number; privati: number; corsi: number } {
+  const altri = eventi.filter((e) => !eCorso(meta, e));
+  const privati = altri.filter((e) => e.privato).length;
+  return { pubblici: altri.length - privati, privati, corsi: eventi.length - altri.length };
+}
+
 /** Vacanze, ponti, stage: giorni in cui non si mettono verifiche. */
 export const aCasa = (meta: Meta | null, e: { label_id: string | null }): boolean => !!tipoDi(meta, e.label_id)?.days_off;
 /** I giorni occupati da vacanze e simili, per segnarli sul calendario. */
@@ -189,6 +198,9 @@ export const etichettaGruppo = (g: Gruppo | undefined): string => (!g ? t('Grupp
 /** La persona a cui si riferisce un evento pubblico; vuoto se vale per tutto il gruppo (o non è più nel gruppo). */
 export const nomeSoggetto = (meta: Meta | null, e: { group_id: string | null; subject_id?: string | null }): string =>
   (e.subject_id && gruppoDi(meta, e.group_id)?.members.find((m) => m.id === e.subject_id)?.name) || '';
+
+/** La gestione della classe; l'admin, che non ne fa parte, ha solo «Impostazioni». */
+export const nomeImpostazioni = (r: Ruolo): string => (r === 'admin' ? t('Impostazioni') : t('Impostazioni classe'));
 
 export const NOMI_RUOLO: Record<Ruolo, string> = { admin: t('Admin'), rappresentante: t('Rappresentante'), nerd: t('Nerd'), alunno: t('Alunno') };
 export const puoPubblicare = (r: Ruolo): 'diretto' | 'proposta' | 'no' =>

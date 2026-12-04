@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 pub const COLOR_KEYS: [&str; 8] = ["sfondo", "superficie", "inchiostro", "inchiostro2", "attenuato", "filetto", "accento", "suAccento"];
 /// Colori che un tema puo' non avere: l'app ne usa uno suo.
-const OPTIONAL_KEYS: [&str; 1] = ["nuovo"];
+const OPTIONAL_KEYS: [&str; 2] = ["nuovo", "corsi"];
 /// Il testo scritto sopra "nuovo" (le etichette degli annunci da vedere).
 const ON_NEW: &'static str = "#17171B";
 /// I pastelli (chiaro, scuro) usciti nella 0.25.1 e 0.25.2: chi li ha ricevuti passa a quelli del suo tema.
@@ -127,6 +127,13 @@ fn validate_palette(colors: &BTreeMap<String, String>) -> Result<(), String> {
             return Err(format!("'nuovo' deve essere un colore chiaro, da leggerci sopra ({ratio:.1}:1, minimo 4.5:1)"));
         }
     }
+    // "corsi" e' una superficie del grafico: deve staccare dallo sfondo.
+    if let Some(v) = colors.get("corsi") {
+        let ratio = contrast(v, &colors["sfondo"]).ok_or("il colore 'corsi' deve essere #RRGGBB")?;
+        if ratio < 3.0 {
+            return Err(format!("contrasto troppo basso tra 'corsi' e 'sfondo' ({ratio:.1}:1, minimo 3:1)"));
+        }
+    }
     if let Some(extra) = colors.keys().find(|k| !COLOR_KEYS.contains(&k.as_str()) && !OPTIONAL_KEYS.contains(&k.as_str())) {
         return Err(format!("colore sconosciuto '{extra}'"));
     }
@@ -169,17 +176,20 @@ pub fn prepare_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Un predefinito mai toccato (senza colori facoltativi, o con quelli usciti prima) riceve quelli di adesso;
-/// uno modificato non si tocca.
+/// Un predefinito mai toccato (senza i colori facoltativi arrivati dopo, o con quelli usciti prima)
+/// riceve quelli di adesso; uno modificato non si tocca.
 fn add_optional_colors(dir: &Path) -> std::io::Result<()> {
     for (id, body) in DEFAULTS {
         let path = dir.join(format!("{id}.json"));
         let Ok(text) = fs::read_to_string(&path) else { continue };
         let (Ok(mut found), Ok(mut now)) = (serde_json::from_str::<Value>(&text), serde_json::from_str::<Value>(body)) else { continue };
-        let theirs = take_new(&mut found);
-        take_new(&mut now);
-        let shipped = theirs == (None, None)
-            || EARLIER_NEW.iter().any(|(d, light, dark)| *d == id && theirs == (Some((*light).into()), Some((*dark).into())));
+        let (new_theirs, new_now) = (take(&mut found, "nuovo"), take(&mut now, "nuovo"));
+        let courses_theirs = take(&mut found, "corsi");
+        take(&mut now, "corsi");
+        let shipped = courses_theirs == (None, None)
+            && (new_theirs == (None, None)
+                || new_theirs == new_now
+                || EARLIER_NEW.iter().any(|(d, light, dark)| *d == id && new_theirs == (Some((*light).into()), Some((*dark).into()))));
         if shipped && found == now {
             fs::write(path, body)?;
         }
@@ -187,10 +197,10 @@ fn add_optional_colors(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Toglie "nuovo" dalle due versioni di un tema e dice cosa c'era.
-fn take_new(theme: &mut Value) -> (Option<Value>, Option<Value>) {
-    let mut take = |side: &str| theme.get_mut(side)?.as_object_mut()?.remove("nuovo");
-    (take("chiaro"), take("scuro"))
+/// Toglie un colore dalle due versioni di un tema e dice cosa c'era.
+fn take(theme: &mut Value, key: &str) -> (Option<Value>, Option<Value>) {
+    let mut from = |side: &str| theme.get_mut(side)?.as_object_mut()?.remove(key);
+    (from("chiaro"), from("scuro"))
 }
 
 /// Un segnaposto ricorda i temi gia' aggiunti: quello che l'admin cancella non ricompare.

@@ -47,7 +47,7 @@
 </script>
 
 <div class="schermata con-menu materie">
-  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni')}</a>
+  <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni classe')}</a>
   <h1 class="titolo sottolineato">{rappresentante ? t('Materie e tipi') : t('Le mie sezioni')}</h1>
 
   <section aria-label={t('Le mie sezioni')}>
