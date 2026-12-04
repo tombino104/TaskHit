@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 const SETTINGS: [&str; 4] = ["instance_name", "public_url", "school_year", "timezone"];
-pub const NAME_TAKEN: &str = "esiste gia' un account con questo nome: aggiungi per esempio il secondo nome";
+pub const NAME_TAKEN: &str = "esiste già un account con questo nome: aggiungi per esempio il secondo nome";
 const MAX_PROFILE_CHARS: usize = 100_000;
 
 pub fn routes() -> Router<AppState> {
@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/labels/{id}", patch(update_label).delete(delete_label))
         .route("/settings", put(save_settings))
         .route("/me", get(me).patch(update_me))
+        .route("/me/name-notice", post(name_notice_seen))
         .route("/admin/status", get(admin_status))
 }
 
@@ -133,7 +134,7 @@ async fn create_tag(State(st): State<AppState>, user: AuthUser, Json(req): Json<
     st.db
         .run(move |c| {
             if common::exists(c, "SELECT 1 FROM tags WHERE name = ?1", &name)? {
-                return Err(ApiError::Conflict("esiste gia' una materia con questo nome"));
+                return Err(ApiError::Conflict("esiste già una materia con questo nome"));
             }
             c.execute("INSERT INTO tags (id, name, color, sort) VALUES (?1, ?2, ?3, 50)", params![tid, name, req.color])?;
             common::log_change(c, "tag", &tid, "upsert", None, None, 1)
@@ -159,7 +160,7 @@ async fn create_label(State(st): State<AppState>, user: AuthUser, Json(req): Jso
     st.db
         .run(move |c| {
             if common::exists(c, "SELECT 1 FROM labels WHERE name = ?1", &name)? {
-                return Err(ApiError::Conflict("esiste gia' un tipo con questo nome"));
+                return Err(ApiError::Conflict("esiste già un tipo con questo nome"));
             }
             c.execute("INSERT INTO labels (id, name, sort, days_off, in_chart) VALUES (?1, ?2, 50, ?3, ?4)", params![lid, name, req.days_off.unwrap_or(false), req.in_chart.unwrap_or(true)])?;
             common::log_change(c, "label", &lid, "upsert", None, None, 1)
@@ -177,7 +178,7 @@ async fn update_tag(State(st): State<AppState>, user: AuthUser, Path(id): Path<S
     st.db
         .run(move |c| {
             if c.prepare("SELECT 1 FROM tags WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
-                return Err(ApiError::Conflict("esiste gia' una materia con questo nome"));
+                return Err(ApiError::Conflict("esiste già una materia con questo nome"));
             }
             if c.execute("UPDATE tags SET name = ?2, color = ?3 WHERE id = ?1", params![id, name, req.color])? == 0 {
                 return Err(ApiError::NotFound);
@@ -216,7 +217,7 @@ async fn update_label(State(st): State<AppState>, user: AuthUser, Path(id): Path
     st.db
         .run(move |c| {
             if c.prepare("SELECT 1 FROM labels WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
-                return Err(ApiError::Conflict("esiste gia' un tipo con questo nome"));
+                return Err(ApiError::Conflict("esiste già un tipo con questo nome"));
             }
             if c.execute("UPDATE labels SET name = ?2, days_off = coalesce(?3, days_off), in_chart = coalesce(?4, in_chart) WHERE id = ?1 AND hidden = 0", params![id, name, req.days_off, req.in_chart])? == 0 {
                 return Err(ApiError::NotFound);
@@ -298,15 +299,15 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
 
 async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
     let uid = user.id.clone();
-    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64, bool, Option<String>);
-    let (profile, first, last, rename, photo, sessions, recovery, settings): Own = st
+    type Own = (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, i64, bool, Option<String>, Option<String>);
+    let (profile, first, last, rename, photo, sessions, recovery, settings, renamed_from): Own = st
         .db
         .run(move |c| {
             let sessions: i64 = c.query_row("SELECT COUNT(*) FROM sessions WHERE user_id = ?1 AND expires_at > ?2", params![uid, now()], |r| r.get(0))?;
             Ok(c.query_row(
-                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1), recovery_proof IS NOT NULL AND recovery_wrapped_key IS NOT NULL, settings FROM users WHERE id = ?1",
+                "SELECT profile_blob, first_name, last_name, rename_request, (SELECT updated_at FROM avatars WHERE user_id = ?1), recovery_proof IS NOT NULL AND recovery_wrapped_key IS NOT NULL, settings, renamed_from FROM users WHERE id = ?1",
                 params![uid],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions, r.get(5)?, r.get(6)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, sessions, r.get(5)?, r.get(6)?, r.get(7)?)),
             )?)
         })
         .await?;
@@ -314,6 +315,7 @@ async fn me(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, A
         "id": user.id, "username": user.username, "display_name": user.display_name, "role": user.role,
         "first_name": first, "last_name": last, "photo": photo,
         "rename_request": rename.and_then(|r| serde_json::from_str::<Value>(&r).ok()),
+        "renamed_from": renamed_from,
         "profile_blob": profile, "sessions": sessions, "recovery_ready": recovery,
         "settings": settings.and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or_else(|| json!({})),
     })))
@@ -366,9 +368,10 @@ async fn update_me(State(st): State<AppState>, user: AuthUser, Json(req): Json<M
                     return Err(ApiError::BadRequest("scegli un nome diverso da quello di prima"));
                 }
                 tx.execute(
-                    "UPDATE users SET username = ?2, display_name = ?3, first_name = ?4, last_name = ?5, rename_request = NULL WHERE id = ?1",
+                    "UPDATE users SET username = ?2, display_name = ?3, first_name = ?4, last_name = ?5, rename_request = NULL, renamed_from = NULL WHERE id = ?1",
                     params![user.id, key, full, first, last],
                 )?;
+                crate::push::withdraw(&tx, &format!("nome-{}", user.id))?;
             }
             tx.execute(
                 "UPDATE users SET profile_blob = coalesce(?2, profile_blob), updated_at = ?3 WHERE id = ?1",
@@ -378,6 +381,12 @@ async fn update_me(State(st): State<AppState>, user: AuthUser, Json(req): Json<M
             Ok(())
         })
         .await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// L'avviso «il tuo nome è cambiato» è stato letto.
+async fn name_notice_seen(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
+    st.db.run(move |c| Ok(c.execute("UPDATE users SET renamed_from = NULL WHERE id = ?1", params![user.id])?)).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

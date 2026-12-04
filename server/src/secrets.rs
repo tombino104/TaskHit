@@ -11,7 +11,7 @@ pub fn load_or_create(dir: &Path, name: &str) -> anyhow::Result<[u8; 32]> {
     let path = dir.join(name);
     if path.exists() {
         let text = fs::read_to_string(&path).with_context(|| format!("lettura di {}", path.display()))?;
-        let bytes = hex::decode(text.trim()).with_context(|| format!("{} non e' esadecimale", path.display()))?;
+        let bytes = hex::decode(text.trim()).with_context(|| format!("{} non è esadecimale", path.display()))?;
         let Ok(key) = <[u8; 32]>::try_from(bytes.as_slice()) else {
             bail!("{} deve contenere 32 byte (64 caratteri esadecimali)", path.display());
         };

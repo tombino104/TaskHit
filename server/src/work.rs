@@ -132,7 +132,7 @@ fn manageable(c: &Connection, u: &AuthUser, id: &str) -> Result<Group, ApiError>
 }
 
 fn still_open(g: &Group) -> Result<(), ApiError> {
-    if g.expires_at <= now() { Err(ApiError::Conflict("il gruppo di lavoro e' chiuso")) } else { Ok(()) }
+    if g.expires_at <= now() { Err(ApiError::Conflict("il gruppo di lavoro è chiuso")) } else { Ok(()) }
 }
 
 /// Sostituisce i membri: solo compagni della classe, e il capogruppo deve essere uno di loro.
@@ -152,7 +152,7 @@ fn put_members(c: &Connection, class_id: &str, group_id: &str, members: &[String
             )?
             .exists(params![class_id, member])?;
         if !ok {
-            return Err(ApiError::BadRequest("nel gruppo puo' entrare solo chi fa parte della classe"));
+            return Err(ApiError::BadRequest("nel gruppo può entrare solo chi fa parte della classe"));
         }
         c.execute("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?1, ?2)", params![group_id, member])?;
     }
@@ -201,7 +201,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
     for g in &req.groups {
         for m in g.member_ids.iter().collect::<HashSet<_>>() {
             if !seen.insert(m.clone()) {
-                return Err(ApiError::BadRequest("una persona non puo' stare in due gruppi dello stesso lavoro"));
+                return Err(ApiError::BadRequest("una persona non può stare in due gruppi dello stesso lavoro"));
             }
         }
     }
@@ -322,7 +322,7 @@ async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
         .run(move |c| {
             let tx = c.transaction()?;
             if !manageable(&tx, &user, &id)?.representative {
-                return Err(ApiError::Forbidden("solo un rappresentante puo' eliminare un gruppo di lavoro"));
+                return Err(ApiError::Forbidden("solo un rappresentante può eliminare un gruppo di lavoro"));
             }
             remove(&tx, &id)?;
             common::audit(&tx, &user.id, "work_group_deleted", Some(&id))?;

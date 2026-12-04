@@ -133,7 +133,7 @@ export function avvisa(testo: string): void {
 export const messaggio = (e: unknown): string =>
   e instanceof ApiError && e.status === 429 ? t('Troppi tentativi. Riprova tra {n} secondi.', { n: e.retryAfter ?? 60 })
   : e instanceof Error ? maiuscolaFrase(t(e.message)) : t('Errore sconosciuto');
-const maiuscolaFrase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/e'/g, 'è');
+const maiuscolaFrase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // --- Memoria del dispositivo ---
 const leggi = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T; } catch { return null; } };
@@ -229,6 +229,7 @@ export async function sincronizza(): Promise<void> {
     app.utente = utente; app.meta = { ...meta, tags: conLeMie(meta.tags, mie) }; app.inbox = inbox; grezzi = ev.events;
     app.orario = utente.role === 'admin' ? null : (orario ?? app.orario ?? leggi<Copia>(COPIA)?.orario ?? null);
     app.ultimaSync = Date.now(); app.online = true;
+    allineaSblocco(utente);
     scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, orario: app.orario, at: app.ultimaSync } satisfies Copia);
     await allineaChiave(utente.id);
     const spediti = await raccogliInviati();
@@ -249,6 +250,13 @@ export async function sincronizza(): Promise<void> {
     if (e instanceof ApiError && e.status === 0) { app.online = false; return; }
     throw e;
   }
+}
+
+/** Se il nome è stato cambiato altrove, lo sblocco senza server deve riconoscere ancora la stessa persona. */
+function allineaSblocco(utente: Me): void {
+  const prima = leggi<Copia>(COPIA)?.utente;
+  const salvato = leggi<Sblocco>(SBLOCCO);
+  if (salvato && prima?.id === utente.id && salvato.username === prima.username && prima.username !== utente.username) scrivi(SBLOCCO, { ...salvato, username: utente.username });
 }
 
 /** Avvio: sessione valida, oppure copia sul dispositivo se il server non c'è. */
@@ -696,6 +704,12 @@ export async function salvaSezione(s: { id?: string | null; name: string; color:
 }
 /** Gli eventi restano, senza sezione. */
 export const eliminaSezione = (id: string): Promise<void> => cambiaSezioni((l) => l.filter((s) => s.id !== id));
+
+/** L'avviso sul nome cambiato si chiude subito; se il server non risponde ricompare alla prossima sincronizzazione. */
+export async function avvisoNomeLetto(): Promise<void> {
+  if (app.utente) app.utente.renamed_from = null;
+  try { await api.avvisoNomeLetto(); } catch { /* si riproporrà */ }
+}
 
 export async function salvaNome(first_name: string, last_name: string): Promise<void> {
   await api.salvaMe({ first_name, last_name });

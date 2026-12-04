@@ -155,7 +155,7 @@ async fn setup(
     let req = req.checked()?;
     let (username, display_name) = (req.username.clone(), req.display_name.clone());
     if user_count(&st).await? > 0 {
-        return Err(ApiError::Conflict("la configurazione iniziale e' gia' stata completata"));
+        return Err(ApiError::Conflict("la configurazione iniziale è già stata completata"));
     }
 
     let hash = hash_blocking(&st, req.auth_key.clone()).await?;
@@ -171,7 +171,7 @@ async fn setup(
             // Controllo e inserimento nella stessa transazione: due richieste insieme non creano due admin.
             let n: i64 = tx.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
             if n > 0 {
-                return Err(ApiError::Conflict("la configurazione iniziale e' gia' stata completata"));
+                return Err(ApiError::Conflict("la configurazione iniziale è già stata completata"));
             }
             tx.execute(
                 "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, recovery_wrapped_key, created_at, updated_at, first_name, last_name, recovery_proof)
@@ -200,7 +200,7 @@ async fn prelogin(
     Extension(ClientIp(ip)): Extension<ClientIp>,
     Json(req): Json<PreloginReq>,
 ) -> Result<Json<Value>, ApiError> {
-    if !st.limiter.hit(&format!("prelogin:{ip}"), 30, 60) {
+    if !st.limiter.hit(&format!("prelogin:{ip}"), 120, 60) {
         return Err(ApiError::TooManyRequests);
     }
     let username = auth::normalize_login(&req.username)?;
@@ -227,9 +227,10 @@ pub async fn verify_blocking(st: &AppState, auth_key: String, stored: String) ->
     tokio::task::spawn_blocking(move || auth::verify_auth_key(&auth_key, &stored)).await.map_err(ApiError::internal)
 }
 
-/// Tentativi sbagliati da un indirizzo: 10 in 5 minuti oppure 15 in 10, poi pausa fino a fine finestra.
-/// Breve, perche' a scuola molti condividono l'IP.
+/// Tentativi sbagliati su un nome da un indirizzo: 10 in 5 minuti oppure 15 in 10, poi pausa fino a fine finestra.
 const FAILED_LIMITS: [(&str, u32, u64); 2] = [("login-failed-5m", 10, 300), ("login-failed-10m", 15, 600)];
+/// Quelli di un indirizzo su tutti i nomi: a scuola molti condividono l'IP, e uno smemorato non deve fermare la classe.
+const FAILED_LIMITS_IP: [(&str, u32, u64); 2] = [("login-failed-ip-5m", 60, 300), ("login-failed-ip-10m", 90, 600)];
 const USER_ANY_IP_FACTOR: u32 = 10;
 
 async fn login(
@@ -247,7 +248,8 @@ async fn login(
     // Quello largo per solo nome ferma chi prova da molti indirizzi insieme.
     if !st.limiter.hit(&format!("login-user:{username}:{ip}"), sec.login_attempts_per_minute_user, 60)
         || !st.limiter.hit(&format!("login-user:{username}"), sec.login_attempts_per_minute_user.saturating_mul(USER_ANY_IP_FACTOR), 60)
-        || FAILED_LIMITS.iter().any(|(k, n, _)| st.limiter.exceeded(&format!("{k}:{ip}"), *n))
+        || FAILED_LIMITS.iter().any(|(k, n, _)| st.limiter.exceeded(&format!("{k}:{username}:{ip}"), *n))
+        || FAILED_LIMITS_IP.iter().any(|(k, n, _)| st.limiter.exceeded(&format!("{k}:{ip}"), *n))
     {
         return Err(ApiError::TooManyRequests);
     }
@@ -276,7 +278,8 @@ async fn login(
     let now = now_secs() as i64;
 
     let Some((id, display_name, role, _hash, kdf_salt, wrapped_key, disabled, pending)) = row.filter(|_| verified) else {
-        for (k, n, w) in FAILED_LIMITS { st.limiter.hit(&format!("{k}:{ip}"), n, w); }
+        for (k, n, w) in FAILED_LIMITS { st.limiter.hit(&format!("{k}:{username}:{ip}"), n, w); }
+        for (k, n, w) in FAILED_LIMITS_IP { st.limiter.hit(&format!("{k}:{ip}"), n, w); }
         let _ = st.db.run(move |c| { c.execute("INSERT INTO audit_log (at, action) VALUES (?1, 'login_failed')", params![now])?; Ok(()) }).await;
         return Err(ApiError::Unauthorized);
     };
@@ -290,10 +293,10 @@ async fn login(
                 })?)
             })
             .await?;
-        return Ok((StatusCode::FORBIDDEN, Json(json!({ "error": "il tuo account e' bloccato", "blocked": blocked }))).into_response());
+        return Ok((StatusCode::FORBIDDEN, Json(json!({ "error": "il tuo account è bloccato", "blocked": blocked }))).into_response());
     }
     if pending {
-        return Err(ApiError::Forbidden("la tua richiesta e' in attesa di conferma dell'admin"));
+        return Err(ApiError::Forbidden("la tua richiesta è in attesa di conferma dell'admin"));
     }
 
     let token = create_session(&st, id.clone(), &headers).await?;

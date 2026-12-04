@@ -70,7 +70,7 @@ pub struct Data {
 /// Controlla i campi e li normalizza. Si usa sia in ingresso sia quando si approva una proposta.
 pub fn clean(c: &Connection, mut d: Data) -> Result<Data, ApiError> {
     d.title = common::required_text(&d.title, 120, "il titolo deve avere da 1 a 120 caratteri")?;
-    d.description = common::optional_text(d.description, 4000, "la descrizione e' troppo lunga")?;
+    d.description = common::optional_text(d.description, 4000, "la descrizione è troppo lunga")?;
     if !(0..MAX_TIME).contains(&d.starts_at) || d.ends_at.is_some_and(|e| e <= d.starts_at || e - d.starts_at > MAX_LENGTH) {
         return Err(ApiError::BadRequest("data o orario non validi: la fine deve seguire l'inizio"));
     }
@@ -92,7 +92,7 @@ pub fn clean(c: &Connection, mut d: Data) -> Result<Data, ApiError> {
     };
     if let Some(s) = &d.sub_kind {
         if !subs.as_deref().unwrap_or("").split(',').any(|x| !x.is_empty() && x == s) {
-            return Err(ApiError::BadRequest("modalita' non valida per questo tipo"));
+            return Err(ApiError::BadRequest("modalità non valida per questo tipo"));
         }
     }
     if let Some(user) = &d.subject_id {
@@ -526,7 +526,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                     if right == Publish::No {
                         return Err(ApiError::Forbidden(refusal(&tx, &data.group_id)?));
                     }
-                    let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
+                    let note = common::optional_text(req.note, 300, "la nota è troppo lunga")?;
                     if let Some(series) = req.series {
                         if !common::valid_id(&series) {
                             return Err(ApiError::BadRequest("identificativo non valido"));
@@ -547,7 +547,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                         json!({ "status": "proposed", "id": id })
                     }
                 }
-                _ => return Err(ApiError::BadRequest("visibilita' non valida")),
+                _ => return Err(ApiError::BadRequest("visibilità non valida")),
             };
             tx.commit()?;
             Ok(out)
@@ -603,7 +603,7 @@ fn scheduled_time(c: &Connection, u: &AuthUser, group_id: &str, at: Option<i64>)
         return Err(ApiError::Forbidden("solo i rappresentanti possono programmare la pubblicazione di un evento della classe"));
     }
     if at >= MAX_TIME {
-        return Err(ApiError::BadRequest("l'ora di pubblicazione non e' valida"));
+        return Err(ApiError::BadRequest("l'ora di pubblicazione non è valida"));
     }
     Ok(Some(at))
 }
@@ -627,10 +627,10 @@ fn refusal(c: &Connection, group_id: &str) -> Result<&'static str, ApiError> {
     })
 }
 
-const CLOSED: &str = "il gruppo di lavoro e' chiuso: si puo' solo consultare";
+const CLOSED: &str = "il gruppo di lavoro è chiuso: si può solo consultare";
 const ROLE_REFUSAL: &str = "il tuo ruolo non permette di modificare gli eventi pubblici";
-const TAKEN: &str = "esiste gia' un evento con questo identificativo";
-const STALE: &str = "l'evento e' stato modificato nel frattempo: ricarica e riprova";
+const TAKEN: &str = "esiste già un evento con questo identificativo";
+const STALE: &str = "l'evento è stato modificato nel frattempo: ricarica e riprova";
 
 async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<UpdateReq>) -> Result<Json<Value>, ApiError> {
     common::require_class_member(&user)?;
@@ -641,7 +641,7 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
             let ev = visible(&tx, &user, &id)?;
             let out = if ev.visibility == "private" {
                 if req.data.is_some() {
-                    return Err(ApiError::BadRequest("la visibilita' di un evento non si puo' cambiare"));
+                    return Err(ApiError::BadRequest("la visibilità di un evento non si può cambiare"));
                 }
                 let payload = check_payload(req.payload)?;
                 if req.publish_at.is_some() {
@@ -658,7 +658,7 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 "saved"
             } else {
                 if req.payload.is_some() {
-                    return Err(ApiError::BadRequest("la visibilita' di un evento non si puo' cambiare"));
+                    return Err(ApiError::BadRequest("la visibilità di un evento non si può cambiare"));
                 }
                 let data = clean(&tx, req.data.ok_or(ApiError::BadRequest("mancano i dati dell'evento"))?)?;
                 if !common::can_access_group(&tx, &user, &data.group_id)? {
@@ -679,7 +679,7 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 if ev.rev != req.rev {
                     return Err(ApiError::Conflict(STALE));
                 }
-                let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
+                let note = common::optional_text(req.note, 300, "la nota è troppo lunga")?;
                 if ev.publish_at.is_some() {
                     // Non ancora pubblicato: si corregge in silenzio.
                     if right != Publish::Direct {
@@ -702,7 +702,7 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                         }
                     }
                 } else if req.publish_at.is_some_and(|t| t > now()) {
-                    return Err(ApiError::BadRequest("un evento gia' pubblicato non si puo' riprogrammare"));
+                    return Err(ApiError::BadRequest("un evento già pubblicato non si può riprogrammare"));
                 } else if right == Publish::Direct {
                     if req.following.len() as i64 > MAX_SERIES {
                         return Err(ApiError::BadRequest("un evento ricorrente ha al massimo 60 date"));
@@ -786,7 +786,7 @@ async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     "published"
                 }
                 Some(d) => {
-                    let note = common::optional_text(req.note, 300, "la nota e' troppo lunga")?;
+                    let note = common::optional_text(req.note, 300, "la nota è troppo lunga")?;
                     propose(&tx, &user, &auth::random_hex(16), "delete", Some(&id), Some(ev.rev), d, note.as_deref())?;
                     "proposed"
                 }

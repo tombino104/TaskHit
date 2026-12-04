@@ -444,7 +444,7 @@ struct Opened {
     _staging: Staging,
 }
 
-const NOT_A_BACKUP: ApiError = ApiError::BadRequest("il file non e' un backup di TaskHit valido");
+const NOT_A_BACKUP: ApiError = ApiError::BadRequest("il file non è un backup di TaskHit valido");
 
 /// Legge solo le voci previste, senza mai estrarre percorsi presi dall'archivio.
 fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
@@ -479,7 +479,7 @@ fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
         return Err(NOT_A_BACKUP);
     }
     if manifest.format > FORMAT || manifest.schema > db::SCHEMA_VERSION {
-        return Err(ApiError::BadRequest("il backup viene da una versione piu' recente di TaskHit: aggiorna prima l'app"));
+        return Err(ApiError::BadRequest("il backup viene da una versione più recente di TaskHit: aggiorna prima l'app"));
     }
     if manifest.encrypted != cfg!(feature = "sqlcipher") {
         return Err(ApiError::BadRequest("il backup viene da un'installazione con un tipo di cifratura diverso"));
@@ -506,7 +506,7 @@ fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
         .query_row("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0 AND pending = 0", [], |r| r.get(0))
         .map_err(|_| NOT_A_BACKUP)?;
     if admins == 0 {
-        return Err(ApiError::BadRequest("il backup non contiene un amministratore: non si puo' ripristinare"));
+        return Err(ApiError::BadRequest("il backup non contiene un amministratore: non si può ripristinare"));
     }
     Ok(Opened { source, files, _staging: staging })
 }
@@ -521,7 +521,7 @@ async fn apply(st: &AppState, opened: Opened, only_if_empty: bool) -> Result<(),
                 // Stesso blocco della copia: nel frattempo nessuno puo' aver creato un admin.
                 let n: i64 = live.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
                 if n > 0 {
-                    return Err(ApiError::Conflict("la configurazione iniziale e' gia' stata completata"));
+                    return Err(ApiError::Conflict("la configurazione iniziale è già stata completata"));
                 }
             }
             {
@@ -664,7 +664,7 @@ async fn restore_stored(State(st): State<AppState>, user: AuthUser, UrlPath(name
 async fn restore_at_setup(State(st): State<AppState>, Extension(ClientIp(ip)): Extension<ClientIp>, req: Request) -> Result<Json<Value>, ApiError> {
     api::check_setup_allowed(&st, &ip, req.headers())?;
     if api::user_count(&st).await? > 0 {
-        return Err(ApiError::Conflict("la configurazione iniziale e' gia' stata completata"));
+        return Err(ApiError::Conflict("la configurazione iniziale è già stata completata"));
     }
     let bytes = axum::body::to_bytes(req.into_body(), MAX_UPLOAD_BYTES).await.map_err(|_| ApiError::BadRequest("file troppo grande o incompleto"))?;
     let _guard = st.backup_lock.lock().await;

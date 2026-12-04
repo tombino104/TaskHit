@@ -64,6 +64,8 @@ export interface Me extends User {
   first_name: string | null; last_name: string | null;
   photo: number | null;
   rename_request: { reason: string; tags: string[] } | null;
+  /** Il nome di prima, se qualcun altro l'ha corretto e l'avviso non è ancora stato letto. */
+  renamed_from?: string | null;
   /** Falso finché la chiave di recupero non può reimpostare la password (account nati prima della 0.9). */
   recovery_ready?: boolean;
 }
@@ -237,6 +239,7 @@ export const api = {
   reimposta: (b: NuovaPassword) => call<Ok>('POST', '/api/auth/reset', b),
   codicePassword: (userId: string) => call<{ code: string; expires_at: number }>('POST', `/api/users/${id(userId)}/reset-code`, {}),
   me: () => call<Me>('GET', '/api/me'),
+  avvisoNomeLetto: () => call<Ok>('POST', '/api/me/name-notice', {}),
   salvaMe: (b: { first_name?: string; last_name?: string; profile_blob?: string }) => call<Ok>('PATCH', '/api/me', b),
   salvaFoto: (data: string) => call<Ok>('PUT', '/api/me/photo', { data }),
   togliFoto: () => call<Ok>('POST', '/api/me/photo/delete', {}),

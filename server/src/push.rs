@@ -47,6 +47,10 @@ const MAX_SEPARATE: usize = 3;
 const QUIET_FROM: u32 = 22;
 const QUIET_TO: u32 = 7;
 const PARALLEL: usize = 8;
+/// Quante notifiche partono in un giro: il resto aspetta il successivo, dieci secondi dopo.
+const PER_ROUND: i64 = 80;
+/// Attese prima di riprovare una consegna non riuscita; finite queste, una volta l'ora fino alla scadenza.
+const RETRY_AFTER: [i64; 3] = [60, 5 * 60, 15 * 60];
 const SUBJECT: &'static str = "https://example.com/taskhit";
 
 pub fn routes() -> Router<AppState> {
@@ -146,6 +150,8 @@ pub struct Message {
     pub url: String,
     /// Notifiche con la stessa etichetta si sostituiscono.
     pub tag: String,
+    /// Suona anche di notte a chi ha chiesto di non essere disturbato.
+    pub urgent: bool,
 }
 
 #[derive(Debug)]
@@ -159,7 +165,19 @@ enum Outcome {
     Sent,
     /// L'iscrizione non esiste piu': si cancella.
     Gone,
+    /// Il servizio l'ha rifiutata: riprovare non servirebbe.
+    Rejected,
+    /// Il servizio non ha risposto o e' in difficolta': si riprova.
     Failed,
+}
+
+fn outcome_of(status: u16) -> Outcome {
+    match status {
+        200..=299 => Outcome::Sent,
+        404 | 410 => Outcome::Gone,
+        408 | 429 | 500..=599 => Outcome::Failed,
+        _ => Outcome::Rejected,
+    }
 }
 
 fn deliver(key: &SecretKey, subject: &str, d: &Delivery) -> Outcome {
@@ -183,11 +201,12 @@ fn deliver(key: &SecretKey, subject: &str, d: &Delivery) -> Outcome {
         .header("urgency", "high")
         .send(&body[..]);
     match sent.map(|r| r.status().as_u16()) {
-        Ok(200..=299) => Outcome::Sent,
-        Ok(404 | 410) => Outcome::Gone,
         Ok(status) => {
-            tracing::warn!("il servizio di notifiche ha risposto {status}");
-            Outcome::Failed
+            let outcome = outcome_of(status);
+            if matches!(outcome, Outcome::Failed | Outcome::Rejected) {
+                tracing::warn!("il servizio di notifiche ha risposto {status}");
+            }
+            outcome
         }
         Err(e) => {
             tracing::warn!("servizio di notifiche non raggiungibile: {e}");
@@ -225,7 +244,7 @@ async fn send_all(st: &AppState, deliveries: Vec<Delivery>) -> Result<Vec<Outcom
                 match outcome {
                     Outcome::Sent => c.execute("UPDATE push_subscriptions SET last_ok_at = ?2 WHERE id = ?1", params![id, now()])?,
                     Outcome::Gone => c.execute("DELETE FROM push_subscriptions WHERE id = ?1", params![id])?,
-                    Outcome::Failed => 0,
+                    Outcome::Rejected | Outcome::Failed => 0,
                 };
             }
             Ok(())
@@ -234,19 +253,106 @@ async fn send_all(st: &AppState, deliveries: Vec<Delivery>) -> Result<Vec<Outcom
     Ok(outcomes)
 }
 
-/// Un giro: raccoglie cio' che e' maturato e lo spedisce.
+/// Un giro: raccoglie cio' che e' maturato, lo mette in attesa di consegna e spedisce.
 pub async fn run_due(st: &AppState) -> Result<(), ApiError> {
-    let due = st
+    let at = now();
+    let (ids, due): (Vec<i64>, Vec<Delivery>) = st
         .db
-        .run(|c| {
+        .run(move |c| {
             let tx = c.transaction()?;
-            let due = collect_due(&tx, now())?;
+            for d in collect_due(&tx, at)? {
+                queue(&tx, &d.target.id, &d.message, at)?;
+            }
+            let waiting = take_due(&tx, at)?;
             tx.commit()?;
-            Ok(due)
+            Ok(waiting)
+        })
+        .await?
+        .into_iter()
+        .unzip();
+    let outcomes = send_all(st, due).await?;
+    st.db
+        .run(move |c| {
+            let tx = c.transaction()?;
+            for (id, outcome) in ids.into_iter().zip(outcomes) {
+                settle(&tx, id, outcome, now())?;
+            }
+            tx.commit()?;
+            Ok(())
         })
         .await?;
-    send_all(st, due).await?;
     Ok(())
+}
+
+// --- In attesa di consegna ---------------------------------------------------------------------
+
+fn queue(c: &Connection, subscription: &str, m: &Message, at: i64) -> Result<(), ApiError> {
+    let life = if m.tag.starts_with("avviso-") || m.tag.starts_with("turni-") { REMINDER_LIFE } else { NEWS_LIFE };
+    c.execute(
+        "INSERT OR REPLACE INTO push_outbox (subscription_id, title, body, url, tag, urgent, next_at, expires_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![subscription, m.title, m.body, m.url, m.tag, m.urgent, at, at + life],
+    )?;
+    Ok(())
+}
+
+/// Mette in coda un messaggio per tutti i dispositivi di una persona.
+pub fn notify(c: &Connection, user: &str, message: impl Fn(&str) -> Message, at: i64) -> Result<(), ApiError> {
+    for target in targets(c, user, at)? {
+        queue(c, &target.id, &message(&target.lang), at)?;
+    }
+    Ok(())
+}
+
+/// Toglie dalla coda i messaggi con questa etichetta, non ancora partiti.
+pub fn withdraw(c: &Connection, tag: &str) -> Result<(), ApiError> {
+    c.execute("DELETE FROM push_outbox WHERE tag = ?1", params![tag])?;
+    Ok(())
+}
+
+/// Cio' che e' ora di spedire, dopo aver buttato quello che non serve piu'.
+fn take_due(c: &Connection, at: i64) -> Result<Vec<(i64, Delivery)>, ApiError> {
+    // Scaduti, notizie nel frattempo lette o ritirate, promemoria di eventi cancellati.
+    c.execute(
+        "DELETE FROM push_outbox WHERE expires_at <= ?1
+            OR ((tag LIKE 'avviso-%' OR tag LIKE 'turni-%')
+                AND NOT EXISTS (SELECT 1 FROM events e WHERE '/#/evento/' || e.id = push_outbox.url AND e.deleted_at IS NULL))
+            OR (tag NOT LIKE 'avviso-%' AND tag NOT LIKE 'turni-%' AND tag NOT LIKE 'nome-%' AND tag <> 'riepilogo'
+                AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.id = push_outbox.tag AND i.read_at IS NULL))",
+        params![at],
+    )?;
+    let night = is_night(at, timezone(c)?);
+    let mut stmt = c.prepare(
+        "SELECT o.id, p.id, p.endpoint, p.p256dh, p.auth, p.lang, o.title, o.body, o.url, o.tag, o.urgent
+           FROM push_outbox o
+           JOIN push_subscriptions p ON p.id = o.subscription_id
+           JOIN sessions s ON s.id = p.session_id JOIN users u ON u.id = p.user_id
+           LEFT JOIN push_prefs f ON f.user_id = p.user_id
+          WHERE o.next_at <= ?1 AND s.expires_at > ?1 AND u.disabled = 0 AND u.pending = 0
+            AND (o.urgent OR NOT ?2 OR NOT ifnull(f.quiet, 1))
+          ORDER BY o.attempts, o.id LIMIT ?3",
+    )?;
+    let found = stmt.query_map(params![at, night, PER_ROUND], |r| {
+        let target = Target { id: r.get(1)?, endpoint: r.get(2)?, p256dh: r.get(3)?, auth: r.get(4)?, lang: r.get(5)? };
+        let message = Message { title: r.get(6)?, body: r.get(7)?, url: r.get(8)?, tag: r.get(9)?, urgent: r.get(10)? };
+        Ok((r.get(0)?, Delivery { target, message }))
+    })?;
+    Ok(found.collect::<Result<_, _>>()?)
+}
+
+fn settle(c: &Connection, id: i64, outcome: Outcome, at: i64) -> Result<(), ApiError> {
+    if outcome != Outcome::Failed {
+        c.execute("DELETE FROM push_outbox WHERE id = ?1", params![id])?;
+        return Ok(());
+    }
+    let Some(done) = c.query_row("SELECT attempts FROM push_outbox WHERE id = ?1", params![id], |r| r.get::<_, i64>(0)).optional()? else { return Ok(()) };
+    let wait = usize::try_from(done).ok().and_then(|i| RETRY_AFTER.get(i).copied()).unwrap_or(3_600);
+    c.execute("UPDATE push_outbox SET attempts = attempts + 1, next_at = ?2 WHERE id = ?1", params![id, at + wait])?;
+    Ok(())
+}
+
+fn is_night(at: i64, tz: Tz) -> bool {
+    tz.timestamp_opt(at, 0).single().is_some_and(|d| d.hour() >= QUIET_FROM || d.hour() < QUIET_TO)
 }
 
 // --- Cosa spedire ------------------------------------------------------------------------------
@@ -360,7 +466,7 @@ fn announcement_message(n: &News, a: &Announcement, lang: &str) -> Message {
         Some(author) => format!("{author}: {}", excerpt(&a.text)),
         None => excerpt(&a.text),
     };
-    Message { title: title.into(), body, url: "/#/inbox/annunci".into(), tag: n.id.clone() }
+    Message { title: title.into(), body, url: "/#/inbox/annunci".into(), tag: n.id.clone(), urgent: a.important }
 }
 
 fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message, ApiError> {
@@ -394,7 +500,7 @@ fn news_message(c: &Connection, n: &News, tz: Tz, lang: &str) -> Result<Message,
             (title, line, page.filter(|_| approved))
         }
     };
-    Ok(Message { title: title.into(), body, url: url.unwrap_or_else(|| "/#/inbox".into()), tag: n.id.clone() })
+    Ok(Message { title: title.into(), body, url: url.unwrap_or_else(|| "/#/inbox".into()), tag: n.id.clone(), urgent: false })
 }
 
 /// Le voci dell'Inbox ancora da notificare. Chi non vuole essere disturbato le riceve al mattino.
@@ -418,7 +524,7 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
             Ok((r.get::<_, String>(0)?, news, r.get::<_, bool>(6)?))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    let quiet_now = tz.timestamp_opt(at, 0).single().is_some_and(|d| d.hour() >= QUIET_FROM || d.hour() < QUIET_TO);
+    let quiet_now = is_night(at, tz);
     let mark = |id: &str| c.execute("UPDATE inbox SET pushed_at = ?2 WHERE id = ?1", params![id, at]);
 
     let mut per_user: BTreeMap<String, Vec<News>> = BTreeMap::new();
@@ -464,7 +570,7 @@ fn collect_news(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Res
                 } else {
                     ("Novità sul calendario", format!("Ci sono {} novità nell'Inbox.", list.len()))
                 };
-                let message = Message { title: title.into(), body, url: "/#/inbox".into(), tag: "riepilogo".into() };
+                let message = Message { title: title.into(), body, url: "/#/inbox".into(), tag: "riepilogo".into(), urgent: false };
                 out.push(Delivery { target, message });
             } else {
                 for n in &list {
@@ -496,9 +602,19 @@ fn fire_at(starts_at: i64, alert: &str, tz: Tz) -> Option<i64> {
     tz.from_local_datetime(&day.and_time(time)).earliest().map(|d| d.timestamp())
 }
 
+/// Chi viene rinominato deve sapere che la prossima volta entra con il nome nuovo.
+pub fn renamed_message(user: &str, full: &str, lang: &str) -> Message {
+    let (title, body) = if english(lang) {
+        ("Your name was changed", format!("From now on you sign in as {full}, with the same password."))
+    } else {
+        ("Il tuo nome è cambiato", format!("Da ora entri come {full}, con la password di sempre."))
+    };
+    Message { title: title.into(), body, url: "/#/oggi".into(), tag: format!("nome-{user}"), urgent: false }
+}
+
 fn reminder_message(body: String, event: &str, at: i64, lang: &str) -> Message {
     let title = if english(lang) { "Reminder" } else { "Promemoria" };
-    Message { title: title.into(), body, url: format!("/#/evento/{event}"), tag: format!("avviso-{event}-{at}") }
+    Message { title: title.into(), body, url: format!("/#/evento/{event}"), tag: format!("avviso-{event}-{at}"), urgent: true }
 }
 
 fn collect_public_reminders(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Delivery>) -> Result<(), ApiError> {
@@ -606,7 +722,7 @@ fn collect_turn_reminders(c: &Connection, at: i64, tz: Tz, out: &mut Vec<Deliver
             for target in targets(c, &user, at)? {
                 let line = event_line(c, &title, tag.as_deref(), closes_at, tz, &target.lang)?;
                 let title = if english(&target.lang) { "Pick your slot: closing soon" } else { "Scegli il turno: sta per chiudere" };
-                let message = Message { title: title.into(), body: line, url: format!("/#/evento/{event}"), tag: format!("turni-{round}") };
+                let message = Message { title: title.into(), body: line, url: format!("/#/evento/{event}"), tag: format!("turni-{round}"), urgent: true };
                 out.push(Delivery { message, target });
             }
         }
@@ -757,7 +873,7 @@ async fn test(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
         .await?
         .ok_or(ApiError::Conflict(NOT_SUBSCRIBED))?;
     let body = if english(&mine.lang) { "Notifications work on this device." } else { "Su questo dispositivo le notifiche funzionano." };
-    let message = Message { title: "TaskHit".into(), body: body.into(), url: "/#/oggi".into(), tag: format!("prova-{}", auth::random_hex(4)) };
+    let message = Message { title: "TaskHit".into(), body: body.into(), url: "/#/oggi".into(), tag: format!("prova-{}", auth::random_hex(4)), urgent: true };
     match send_all(&st, vec![Delivery { target: mine, message }]).await?.first() {
         Some(Outcome::Sent) => Ok(Json(json!({ "ok": true }))),
         _ => Err(ApiError::Conflict(NOT_DELIVERED)),
@@ -803,6 +919,79 @@ async fn save_reminders(State(st): State<AppState>, user: AuthUser, Path(id): Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un database con una persona, il suo dispositivo e una notizia nell'Inbox.
+    fn with_a_device() -> Connection {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        crate::db::migrate(&mut c).unwrap();
+        c.execute_batch(
+            "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, created_at, updated_at)
+             VALUES ('u','mario','Mario','alunno','h','s','w',0,0);
+             INSERT INTO sessions (id, user_id, created_at, expires_at, last_seen) VALUES ('s','u',0,9999999999,0);
+             INSERT INTO push_subscriptions (id, user_id, session_id, endpoint, p256dh, auth, created_at) VALUES ('p','u','s','e','k','a',0);
+             INSERT INTO inbox (id, user_id, kind, created_at) VALUES ('n','u','added',0);",
+        )
+        .unwrap();
+        c
+    }
+
+    fn news(tag: &str, urgent: bool) -> Message {
+        Message { title: "t".into(), body: "b".into(), url: "/#/inbox".into(), tag: tag.into(), urgent }
+    }
+
+    fn rome(s: &str) -> i64 {
+        chrono::DateTime::parse_from_rfc3339(s).unwrap().timestamp()
+    }
+
+    #[test]
+    fn an_undelivered_notification_is_tried_again() {
+        let c = with_a_device();
+        let t = rome("2026-12-10T10:00:00+01:00");
+        queue(&c, "p", &news("n", false), t).unwrap();
+        let (id, _) = take_due(&c, t).unwrap().pop().unwrap();
+        settle(&c, id, outcome_of(503), t).unwrap();
+        assert!(take_due(&c, t + 30).unwrap().is_empty(), "non subito");
+        let (id, d) = take_due(&c, t + 60).unwrap().pop().unwrap();
+        assert_eq!(d.message.tag, "n");
+        settle(&c, id, outcome_of(429), t + 60).unwrap();
+        assert!(take_due(&c, t + 200).unwrap().is_empty(), "l'attesa si allunga");
+        let (id, _) = take_due(&c, t + 360).unwrap().pop().unwrap();
+        settle(&c, id, outcome_of(201), t + 360).unwrap();
+        assert!(take_due(&c, t + 40_000).unwrap().is_empty(), "consegnata una volta sola");
+    }
+
+    #[test]
+    fn what_is_useless_or_refused_is_dropped() {
+        let c = with_a_device();
+        let t = rome("2026-12-10T10:00:00+01:00");
+        let left = || c.query_row("SELECT COUNT(*) FROM push_outbox", [], |r| r.get::<_, i64>(0)).unwrap();
+        queue(&c, "p", &news("n", false), t).unwrap();
+        let (id, _) = take_due(&c, t).unwrap().pop().unwrap();
+        settle(&c, id, outcome_of(400), t).unwrap();
+        assert_eq!(left(), 0, "rifiutata");
+        queue(&c, "p", &news("n", false), t).unwrap();
+        assert!(take_due(&c, t + NEWS_LIFE).unwrap().is_empty());
+        assert_eq!(left(), 0, "scaduta");
+        queue(&c, "p", &news("n", false), t).unwrap();
+        c.execute("UPDATE inbox SET read_at = ?1", [t]).unwrap();
+        assert!(take_due(&c, t).unwrap().is_empty());
+        assert_eq!(left(), 0, "letta nel frattempo");
+        queue(&c, "p", &Message { url: "/#/evento/sparito".into(), ..news("avviso-sparito-1", true) }, t).unwrap();
+        assert!(take_due(&c, t).unwrap().is_empty());
+        assert_eq!(left(), 0, "l'evento non c'è più");
+    }
+
+    #[test]
+    fn a_retry_does_not_ring_at_night() {
+        let c = with_a_device();
+        let night = rome("2026-12-10T23:00:00+01:00");
+        queue(&c, "p", &news("n", false), night).unwrap();
+        assert!(take_due(&c, night).unwrap().is_empty());
+        assert_eq!(take_due(&c, rome("2026-12-11T07:00:00+01:00")).unwrap().len(), 1);
+        queue(&c, "p", &news("n", true), night).unwrap();
+        assert_eq!(take_due(&c, night).unwrap().len(), 1, "quelle urgenti sì");
+    }
 
     /// L'esempio completo dell'appendice A della RFC 8291.
     #[test]

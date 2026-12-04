@@ -33,6 +33,7 @@
   import ComponiLavori from './lib/schermate/ComponiLavori.svelte';
   import ServeHttps from './lib/schermate/ServeHttps.svelte';
   import Novita from './lib/ui/Novita.svelte';
+  import NomeCambiato from './lib/ui/NomeCambiato.svelte';
   import TiraPerRicaricare from './lib/ui/TiraPerRicaricare.svelte';
 
   /** Ogni quanto si ricontrolla il server mentre l'app è visibile. */
@@ -175,7 +176,8 @@
       {/if}
     </main>
     {#if conMenu}<Menu />{/if}
-    {#if !admin}{#key app.utente.id}<Novita />{/key}{/if}
+    {#if app.utente.renamed_from}<NomeCambiato />
+    {:else if !admin}{#key app.utente.id}<Novita />{/key}{/if}
   </div>
 {/if}
 

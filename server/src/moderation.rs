@@ -188,7 +188,7 @@ async fn sanction(State(st): State<AppState>, user: AuthUser, Path(id): Path<Str
         return Err(ApiError::BadRequest("motivo non valido"));
     }
     let tags = TAGS.iter().filter(|t| req.tags.iter().any(|x| x == *t)).copied().collect::<Vec<_>>().join(",");
-    let reason = common::optional_text(req.reason, 500, "il motivo e' troppo lungo")?;
+    let reason = common::optional_text(req.reason, 500, "il motivo è troppo lungo")?;
     let needs_reason = matches!(req.action.as_str(), "sospendi" | "espelli" | "nome");
     if needs_reason && tags.is_empty() && reason.is_none() {
         return Err(ApiError::BadRequest("scrivi il motivo oppure scegline uno"));
@@ -217,7 +217,7 @@ async fn sanction(State(st): State<AppState>, user: AuthUser, Path(id): Path<Str
                     return Err(ApiError::Forbidden("puoi moderare solo alunni e nerd della tua classe"));
                 }
                 if by.as_deref() == Some("admin") && matches!(req.action.as_str(), "sospendi" | "espelli" | "riattiva") {
-                    return Err(ApiError::Forbidden("il blocco e' stato deciso dall'admin"));
+                    return Err(ApiError::Forbidden("il blocco è stato deciso dall'admin"));
                 }
             }
             match req.action.as_str() {
@@ -230,7 +230,7 @@ async fn sanction(State(st): State<AppState>, user: AuthUser, Path(id): Path<Str
                     } else {
                         // Gli altri rappresentanti della classe devono essere d'accordo: chi chiede approva gia'.
                         if tx.query_row("SELECT 1 FROM expulsion_requests WHERE user_id = ?1", params![id], |_| Ok(())).optional()?.is_some() {
-                            return Err(ApiError::Conflict("c'e' gia' una richiesta di espulsione per questa persona"));
+                            return Err(ApiError::Conflict("c'è già una richiesta di espulsione per questa persona"));
                         }
                         let request = crate::auth::random_hex(16);
                         tx.execute(
@@ -247,7 +247,7 @@ async fn sanction(State(st): State<AppState>, user: AuthUser, Path(id): Path<Str
                 }
                 "annulla_nome" => {
                     if tx.execute("UPDATE users SET rename_request = NULL, updated_at = ?2 WHERE id = ?1 AND rename_request IS NOT NULL", params![id, now()])? == 0 {
-                        return Err(ApiError::BadRequest("non c'e' nessuna richiesta da annullare"));
+                        return Err(ApiError::BadRequest("non c'è nessuna richiesta da annullare"));
                     }
                 }
                 "foto" => {

@@ -171,8 +171,8 @@ impl FromRequestParts<AppState> for AuthUser {
         let sid2 = sid.clone();
         // Chi deve cambiare nome puo' solo leggere, cambiarlo o uscire.
         let reading = matches!(parts.method, axum::http::Method::GET | axum::http::Method::HEAD);
-        let allowed_anyway = reading || ["/me", "/me/recovery", "/auth/logout", "/me/sessions/revoke", "/me/device", "/me/settings"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
-        state
+        let allowed_anyway = reading || ["/me", "/me/recovery", "/auth/logout", "/me/sessions/revoke", "/me/device", "/me/settings", "/me/name-notice"].iter().any(|p| parts.uri.path().trim_start_matches("/api") == *p);
+        let user = state
             .db
             .run(move |c| {
                 let row = c.query_row(
@@ -197,6 +197,11 @@ impl FromRequestParts<AppState> for AuthUser {
                     Err(e) => Err(e.into()),
                 }
             })
-            .await
+            .await?;
+        // Solo per sessioni vere: un cookie inventato non apre un conteggio nuovo, resta il limite per IP.
+        if !state.limiter.hit(&format!("session:{}", user.session_id), state.cfg.security.session_requests_per_minute, 60) {
+            return Err(ApiError::TooManyRequests);
+        }
+        Ok(user)
     }
 }

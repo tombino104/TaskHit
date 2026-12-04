@@ -95,7 +95,7 @@ pub fn validate(t: &Theme) -> Result<(), String> {
     validate_palette(&t.scuro).map_err(|e| format!("versione scura: {e}"))?;
     // La versione scura deve essere davvero piu' scura di quella chiara.
     if brightness(&t.scuro) >= brightness(&t.chiaro) {
-        return Err("lo sfondo di 'scuro' deve essere piu' scuro di quello di 'chiaro'".into());
+        return Err("lo sfondo di 'scuro' deve essere più scuro di quello di 'chiaro'".into());
     }
     for (k, v) in &t.font {
         if !FONT_KEYS.contains(&k.as_str()) {

@@ -40,6 +40,8 @@ pub struct SecurityCfg {
     /// Di default no: il primo avvio si fa dalla rete locale, prima di pubblicare il tunnel.
     pub allow_remote_setup: bool,
     pub api_requests_per_minute: u32,
+    /// Per chi e' gia' entrato: il limite di una singola sessione.
+    pub session_requests_per_minute: u32,
     pub login_attempts_per_minute_ip: u32,
     pub login_attempts_per_minute_user: u32,
     pub max_body_kb: usize,
@@ -77,8 +79,11 @@ impl Default for SecurityCfg {
             cookie_secure: true,
             client_ip_header: "cf-connecting-ip".into(),
             allow_remote_setup: false,
-            api_requests_per_minute: 240,
-            login_attempts_per_minute_ip: 10,
+            // A scuola tutta la classe esce da un solo indirizzo: il limite per IP e' largo, quello stretto
+            // vale per sessione.
+            api_requests_per_minute: 2400,
+            session_requests_per_minute: 240,
+            login_attempts_per_minute_ip: 60,
             login_attempts_per_minute_user: 5,
             max_body_kb: 256,
             request_timeout_secs: 15,
@@ -131,7 +136,7 @@ impl Config {
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
-        self.server.bind.parse::<SocketAddr>().with_context(|| format!("server.bind '{}' non e' un indirizzo valido", self.server.bind))?;
+        self.server.bind.parse::<SocketAddr>().with_context(|| format!("server.bind '{}' non è un indirizzo valido", self.server.bind))?;
         if let Some(u) = &self.server.public_url {
             if !(u.starts_with("https://") || u.starts_with("http://")) {
                 bail!("server.public_url deve iniziare con https:// o http://");

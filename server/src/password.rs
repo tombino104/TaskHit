@@ -109,7 +109,7 @@ async fn change(State(st): State<AppState>, user: AuthUser, Json(req): Json<Chan
                 params![user.id, old, hash, req.kdf_salt, req.wrapped_key, digest(&req.recovery_proof), now()],
             )?;
             if changed != 1 {
-                return Err(ApiError::Conflict("la password e' appena cambiata: riprova"));
+                return Err(ApiError::Conflict("la password è appena cambiata: riprova"));
             }
             tx.execute("DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2", params![user.id, user.session_id])?;
             common::audit(&tx, &user.id, "password_changed", None)?;

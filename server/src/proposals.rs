@@ -119,7 +119,7 @@ async fn decide(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 return Err(ApiError::Forbidden("decidono i rappresentanti, o il capogruppo nel suo gruppo"));
             }
             if status != "pending" {
-                return Err(ApiError::Conflict("la proposta e' gia' stata decisa"));
+                return Err(ApiError::Conflict("la proposta è già stata decisa"));
             }
 
             let mut applied = event_id.clone();
@@ -131,10 +131,10 @@ async fn decide(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     events::insert_public(&tx, &new_id, &data, &who)?;
                     applied = Some(new_id);
                 } else {
-                    let (eid, ev) = event_id.as_deref().zip(current.as_ref()).ok_or(ApiError::Conflict("l'evento non esiste piu'"))?;
+                    let (eid, ev) = event_id.as_deref().zip(current.as_ref()).ok_or(ApiError::Conflict("l'evento non esiste più"))?;
                     let old = ev.data.as_ref().ok_or_else(|| ApiError::Internal("evento pubblico senza dati".into()))?;
                     if ev.deleted || Some(ev.rev) != base_rev {
-                        return Err(ApiError::Conflict("l'evento e' cambiato dopo la proposta: rifiutala e chiedine una nuova"));
+                        return Err(ApiError::Conflict("l'evento è cambiato dopo la proposta: rifiutala e chiedine una nuova"));
                     }
                     if kind == "update" {
                         let data = events::clean(&tx, data.clone())?;

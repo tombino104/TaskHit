@@ -50,7 +50,7 @@ pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
     let db_key = Some(secrets::load_or_create(&secrets_dir, "db.key")?);
     #[cfg(not(feature = "sqlcipher"))]
     let db_key: Option<[u8; 32]> = {
-        tracing::warn!("build senza sqlcipher: il database NON e' cifrato su disco. Usa --features sqlcipher in produzione.");
+        tracing::warn!("build senza sqlcipher: il database NON è cifrato su disco. Usa --features sqlcipher in produzione.");
         None
     };
 

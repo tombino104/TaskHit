@@ -147,10 +147,25 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 if tx.prepare("SELECT 1 FROM users WHERE username = ?1 AND id <> ?2")?.exists(params![key, id])? {
                     return Err(ApiError::Conflict(crate::meta::NAME_TAKEN));
                 }
+                let (old_key, old_name, since): (String, String, Option<String>) = tx.query_row(
+                    "SELECT username, display_name, renamed_from FROM users WHERE id = ?1",
+                    params![id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
                 tx.execute(
                     "UPDATE users SET username = ?2, display_name = ?3, first_name = ?4, last_name = ?5, rename_request = NULL, updated_at = ?6 WHERE id = ?1",
                     params![id, key, full, first, last, now()],
                 )?;
+                // Se cambia cio' con cui si entra, e non l'ha fatto l'interessato, va avvisato.
+                if id != user.id && *key != old_key {
+                    let before = since.unwrap_or(old_name);
+                    let back = auth::name_key(&before) == *key;
+                    tx.execute("UPDATE users SET renamed_from = ?2 WHERE id = ?1", params![id, (!back).then_some(before)])?;
+                    crate::push::withdraw(&tx, &format!("nome-{id}"))?;
+                    if !back {
+                        crate::push::notify(&tx, &id, |lang| crate::push::renamed_message(&id, full, lang), now())?;
+                    }
+                }
                 common::audit(&tx, &user.id, "user_renamed", Some(&id))?;
             }
             if let Some(role) = &req.role {
@@ -354,7 +369,7 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
     c.execute(
         "UPDATE users SET username = 'eliminato:' || id, display_name = ?2, first_name = NULL, last_name = NULL, role = 'alunno',
                 auth_hash = '', kdf_salt = '', wrapped_key = '', recovery_wrapped_key = NULL, profile_blob = NULL,
-                rename_request = NULL, pending = 0, pending_group_id = NULL, disabled = 1,
+                rename_request = NULL, renamed_from = NULL, pending = 0, pending_group_id = NULL, disabled = 1,
                 block_kind = NULL, block_until = NULL, block_reason = NULL, block_tags = '', blocked_by_role = NULL, settings = NULL,
                 removed_at = ?3, updated_at = ?3,
                 recovery_proof = NULL, reset_code_hash = NULL, reset_expires = NULL WHERE id = ?1",
@@ -382,7 +397,7 @@ async fn create_group(State(st): State<AppState>, user: AuthUser, Json(req): Jso
         return Err(ApiError::Forbidden("puoi creare solo gruppi all'interno della tua classe"));
     }
     if req.kind == "classe" && req.parent_id.is_some() {
-        return Err(ApiError::BadRequest("una classe non puo' stare dentro un'altra"));
+        return Err(ApiError::BadRequest("una classe non può stare dentro un'altra"));
     }
     let id = auth::random_hex(16);
     let gid = id.clone();
@@ -399,11 +414,11 @@ async fn create_group(State(st): State<AppState>, user: AuthUser, Json(req): Jso
                 }
                 let n: i64 = tx.query_row("SELECT COUNT(*) FROM groups WHERE parent_id = ?1 AND expires_at IS NULL", params![parent], |r| r.get(0))?;
                 if n >= MAX_CLASS_GROUPS {
-                    return Err(ApiError::Conflict("questa classe ha gia' troppi gruppi"));
+                    return Err(ApiError::Conflict("questa classe ha già troppi gruppi"));
                 }
             }
             if common::exists(&tx, "SELECT 1 FROM groups WHERE name = ?1", &name)? {
-                return Err(ApiError::Conflict("esiste gia' un gruppo con questo nome"));
+                return Err(ApiError::Conflict("esiste già un gruppo con questo nome"));
             }
             tx.execute(
                 "INSERT INTO groups (id, name, kind, parent_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -451,7 +466,7 @@ async fn rename_group(State(st): State<AppState>, user: AuthUser, Path(id): Path
             let tx = c.transaction()?;
             editable_group(&tx, &user, &id)?;
             if tx.prepare("SELECT 1 FROM groups WHERE name = ?1 AND id <> ?2")?.exists(params![name, id])? {
-                return Err(ApiError::Conflict("esiste gia' un gruppo con questo nome"));
+                return Err(ApiError::Conflict("esiste già un gruppo con questo nome"));
             }
             tx.execute("UPDATE groups SET name = ?2 WHERE id = ?1", params![id, name])?;
             common::audit(&tx, &user.id, "group_renamed", Some(&id))?;
@@ -552,7 +567,7 @@ async fn set_members(State(st): State<AppState>, user: AuthUser, Path(id): Path<
                     )?
                     .exists(params![parent, member])?;
                 if !ok {
-                    return Err(ApiError::BadRequest("nel gruppo puo' entrare solo chi fa parte della classe"));
+                    return Err(ApiError::BadRequest("nel gruppo può entrare solo chi fa parte della classe"));
                 }
                 tx.execute("INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?1, ?2)", params![id, member])?;
             }
@@ -669,7 +684,7 @@ async fn join(
     Json(req): Json<JoinReq>,
 ) -> Result<Json<Value>, ApiError> {
     // Limite per IP e limite complessivo: indovinare un codice a tentativi non e' praticabile.
-    if !st.limiter.hit(&format!("join:{ip}"), 10, 60) || !st.limiter.hit("join-globale", 120, 60) {
+    if !st.limiter.hit(&format!("join:{ip}"), 60, 60) || !st.limiter.hit("join-globale", 120, 60) {
         return Err(ApiError::TooManyRequests);
     }
     let account = req.account.checked()?;

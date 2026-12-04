@@ -175,6 +175,44 @@ async fn per_ip_limit_applies_to_the_whole_api() {
 }
 
 #[tokio::test]
+async fn a_whole_class_behind_one_address_is_not_locked_out() {
+    let (app, _dir) = app(|_| {});
+    send(&app, Method::POST, "/api/setup", Some(setup_body("lorenzo", 1)), &[]).await;
+    let login = async |name: String, auth: String| {
+        send(&app, Method::POST, "/api/auth/login", Some(json!({"username":name,"auth_key":auth})), &[("cf-connecting-ip", "203.0.113.20")]).await.0
+    };
+    // Uno smemorato viene fermato...
+    for _ in 0..10 {
+        login("fantasma prova".into(), key(7)).await;
+    }
+    // ...e dallo stesso indirizzo i compagni sbagliano ed entrano lo stesso.
+    for n in ["anna", "bruno", "carla", "dario"] {
+        assert_eq!(login(format!("{n} prova"), key(7)).await, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(login("lorenzo prova".into(), key(1)).await, StatusCode::OK);
+    for _ in 0..600 {
+        let (s, _, _) = send(&app, Method::GET, "/api/health", None, &[("cf-connecting-ip", "203.0.113.20")]).await;
+        assert_eq!(s, StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn each_session_has_its_own_limit() {
+    let (app, _dir) = app(|c| c.security.session_requests_per_minute = 3);
+    let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("lorenzo", 1)), &[]).await;
+    let first = cookie_of(&h);
+    let (_, h, _) = send(&app, Method::POST, "/api/auth/login", Some(json!({"username":"lorenzo prova","auth_key":key(1)})), &[]).await;
+    let second = cookie_of(&h);
+    let me = async |cookie: &str| send(&app, Method::GET, "/api/me", None, &[("cookie", cookie)]).await.0;
+    for _ in 0..3 {
+        assert_eq!(me(&first).await, StatusCode::OK);
+    }
+    assert_eq!(me(&first).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(me(&second).await, StatusCode::OK, "l'altra sessione non e' toccata");
+    assert_eq!(me("th_session=inventato").await, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn rejects_cross_origin_writes_and_oversized_bodies() {
     let (app, _dir) = app(|_| {});
     let body = json!({"username":"lorenzo prova","auth_key":key(1)});
@@ -2119,4 +2157,28 @@ async fn representatives_choose_which_types_count_in_the_chart() {
     assert!(tipi(&c.get("/api/meta", &rap).await.1).contains(&("Assemblea".into(), false)));
     send(&c.app, Method::PATCH, &uri, Some(json!({"name":"Assemblea","in_chart":true})), &[("cookie", &rap)]).await;
     assert!(tipi(&c.get("/api/meta", &rap).await.1).contains(&("Assemblea".into(), true)));
+}
+
+#[tokio::test]
+async fn whoever_gets_renamed_is_told() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (id, mario) = c.iscrivi("mario", "alunno", 3).await;
+    let rinomina = |first: &str, last: &str| json!({ "first_name": first, "last_name": last });
+    let patch = |body: Value| {
+        let (app, uri, cookie) = (c.app.clone(), format!("/api/users/{id}"), rap.clone());
+        async move { send(&app, Method::PATCH, &uri, Some(body), &[("cookie", &cookie)]).await.0 }
+    };
+    let (_, prima) = c.get("/api/me", &mario).await;
+    assert_eq!(prima["renamed_from"], Value::Null);
+    assert_eq!(patch(rinomina("Marco", "Rossi")).await, StatusCode::OK);
+    assert_eq!(patch(rinomina("Marco", "Bianchi")).await, StatusCode::OK);
+    let (_, dopo) = c.get("/api/me", &mario).await;
+    assert_eq!(dopo["renamed_from"], prima["display_name"], "resta il nome che l'interessato conosce");
+    assert_eq!(c.post("/api/me/name-notice", json!({}), &mario).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &mario).await.1["renamed_from"], Value::Null);
+    // Tornando al nome di prima, senza che l'avviso sia stato letto, non c'è niente da dire.
+    assert_eq!(patch(rinomina("Luigi", "Verdi")).await, StatusCode::OK);
+    assert_eq!(patch(rinomina("Marco", "Bianchi")).await, StatusCode::OK);
+    assert_eq!(c.get("/api/me", &mario).await.1["renamed_from"], Value::Null);
 }
