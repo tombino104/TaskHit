@@ -1196,6 +1196,8 @@
   "Ho capito": "Got it",
     "Il tuo nome è cambiato": "Your name was changed",
     "Prima eri {prima}, ora sei {dopo}.": "You used to be {prima}, now you are {dopo}.",
-    "La prossima volta che entri usa il nome nuovo. La password è la stessa di prima.": "Next time you sign in use the new name. Your password is the same as before."
+    "La prossima volta che entri usa il nome nuovo. La password è la stessa di prima.": "Next time you sign in use the new name. Your password is the same as before.",
+    "una delle date successive è stata modificata nel frattempo: ricarica e riprova": "one of the later dates was changed in the meantime: reload and try again",
+    "Non ho salvato niente: nel frattempo sono state modificate queste date: {date}. Riapri l’evento e riprova.": "Nothing was saved: these dates were changed in the meantime: {date}. Open the event again and retry."
  }
 }

@@ -2182,3 +2182,84 @@ async fn whoever_gets_renamed_is_told() {
     assert_eq!(patch(rinomina("Marco", "Bianchi")).await, StatusCode::OK);
     assert_eq!(c.get("/api/me", &mario).await.1["renamed_from"], Value::Null);
 }
+
+#[tokio::test]
+async fn a_later_date_changed_by_someone_else_is_not_overwritten() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, altro) = c.iscrivi("paolo", "rappresentante", 3).await;
+    for giorno in [0, 7] {
+        let mut e = c.evento("Rientro");
+        e["data"]["starts_at"] = json!(1_795_500_000 + giorno * 86_400);
+        e["data"]["ends_at"] = Value::Null;
+        e["series"] = json!("0123456789abcdef0123456789abcdef");
+        assert_eq!(c.post("/api/events", e, &rap).await.0, StatusCode::OK);
+    }
+    let visti = c.eventi(&rap).await;
+    let uri = |e: &Value| format!("/api/events/{}", e["id"].as_str().unwrap());
+    // Intanto un compagno corregge la seconda data.
+    let mut sua = visti[1]["data"].clone();
+    sua["title"] = json!("Rientro in aula magna");
+    assert_eq!(c.put(&uri(&visti[1]), json!({"rev": 1, "data": sua}), &altro).await.0, StatusCode::OK);
+
+    let mut mia = visti[0]["data"].clone();
+    mia["title"] = json!("Rientro in laboratorio");
+    let body = |rev: i64| json!({"rev": 1, "data": mia, "following": [{"id": visti[1]["id"], "rev": rev, "starts_at": visti[1]["data"]["starts_at"], "ends_at": null}]});
+    assert_eq!(c.put(&uri(&visti[0]), body(1), &rap).await.0, StatusCode::CONFLICT);
+    let titoli = |l: &[Value]| l.iter().map(|e| e["data"]["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(titoli(&c.eventi(&rap).await), ["Rientro", "Rientro in aula magna"], "non si salva niente, nemmeno la prima");
+    // Dopo aver visto la sua modifica si può procedere.
+    assert_eq!(c.put(&uri(&visti[0]), body(2), &rap).await.0, StatusCode::OK);
+    assert_eq!(titoli(&c.eventi(&rap).await), ["Rientro in laboratorio", "Rientro in laboratorio"]);
+}
+
+#[tokio::test]
+async fn only_what_changed_is_sent_again() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 3).await;
+    for title in ["Uno", "Due", "Tre"] {
+        assert_eq!(c.post("/api/events", c.evento(title), &rap).await.0, StatusCode::OK);
+    }
+    c.post("/api/announcements", json!({"group_id": c.group, "body": "ciao"}), &rap).await;
+    let leggi = |uri: &'static str, versione: String| {
+        let (app, cookie) = (c.app.clone(), anna.clone());
+        async move {
+            let (s, h, b) = send(&app, Method::GET, uri, None, &[("cookie", &cookie), ("x-versione", &versione)]).await;
+            (s, h.get("x-versione").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default(), b)
+        }
+    };
+    for uri in ["/api/me", "/api/meta", "/api/inbox", "/api/timetable", "/api/events"] {
+        let (s, v, piena) = leggi(uri, String::new()).await;
+        assert_eq!(s, StatusCode::OK, "{uri}");
+        assert!(!v.is_empty() && piena.is_object(), "{uri}");
+        for _ in 0..5 {
+            let (s, w, b) = leggi(uri, v.clone()).await;
+            assert_eq!((s, &w, b), (StatusCode::NO_CONTENT, &v, Value::Null), "{uri}: niente è cambiato");
+        }
+    }
+
+    let (_, prima, tutti) = leggi("/api/events", String::new()).await;
+    let tutti = tutti["events"].as_array().unwrap().clone();
+    let id = |titolo: &str| tutti.iter().find(|e| e["data"]["title"] == titolo).unwrap().clone();
+    let (due, tre) = (id("Due"), id("Tre"));
+    let mut data = due["data"].clone();
+    data["title"] = json!("Due bis");
+    c.put(&format!("/api/events/{}", due["id"].as_str().unwrap()), json!({"rev": 1, "data": data}), &rap).await;
+    c.post(&format!("/api/events/{}/delete", tre["id"].as_str().unwrap()), json!({"rev": 1}), &rap).await;
+    c.post("/api/events", c.evento("Quattro"), &rap).await;
+
+    let (s, dopo, diff) = leggi("/api/events", prima.clone()).await;
+    assert_eq!(s, StatusCode::OK);
+    let mut titoli: Vec<_> = diff["changed"].as_array().unwrap().iter().map(|e| e["data"]["title"].as_str().unwrap()).collect();
+    titoli.sort_unstable();
+    assert_eq!(titoli, ["Due bis", "Quattro"], "solo quelli nuovi o cambiati");
+    assert_eq!(diff["removed"], json!([tre["id"]]));
+    assert!(diff.get("events").is_none());
+    assert_eq!(leggi("/api/events", dopo).await.0, StatusCode::NO_CONTENT);
+    // Chi è rimasto a una versione che il server non ricorda riceve tutto.
+    assert_eq!(leggi("/api/events", "sconosciuta".into()).await.2["events"].as_array().unwrap().len(), 3);
+    // Le app non ancora aggiornate non chiedono versioni: per loro non cambia niente.
+    let (s, h, b) = send(&c.app, Method::GET, "/api/events", None, &[("cookie", &anna)]).await;
+    assert_eq!((s, h.get("x-versione"), b["events"].as_array().unwrap().len()), (StatusCode::OK, None, 3));
+}

@@ -22,6 +22,7 @@ pub mod state;
 pub mod timetable;
 pub mod turns;
 pub mod themes;
+pub mod versions;
 pub mod languages;
 pub mod web;
 pub mod work;
@@ -67,6 +68,7 @@ pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
         dummy_hash: Arc::new(dummy_hash),
         db,
         backup_lock: Arc::default(),
+        snapshots: Arc::default(),
         cfg: Arc::new(cfg),
     })
 }
@@ -96,6 +98,7 @@ pub fn router(state: AppState) -> Router {
         .nest(
             "/api",
             api::routes()
+                .layer(axum::middleware::from_fn(versions::only_if_changed))
                 .layer(RequestBodyLimitLayer::new(sec.max_body_kb * 1024))
                 .merge(backup::upload_routes().layer(DefaultBodyLimit::max(backup::MAX_UPLOAD_BYTES)).layer(RequestBodyLimitLayer::new(backup::MAX_UPLOAD_BYTES))),
         )

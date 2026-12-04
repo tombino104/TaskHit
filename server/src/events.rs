@@ -19,6 +19,8 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Path, State},
+    http::HeaderMap,
+    response::Response,
     routing::{get, post, put},
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -348,6 +350,10 @@ fn follow(c: &Connection, main: &str, old: &Data, new: &Data, following: Vec<Fol
     let changes = diff(old, new);
     for f in following {
         let Some(Stored { rev, data: Some(before), .. }) = sibling(c, main, &f.id, &old.group_id)? else { continue };
+        // Qualcuno l'ha cambiata nel frattempo: non si salva niente, cosi' non si scrive sopra al suo lavoro.
+        if f.rev.is_some_and(|seen| seen != rev) {
+            return Err(ApiError::Conflict(STALE_SERIES));
+        }
         let mut fields = json!(before);
         for (key, pair) in &changes {
             fields[key] = pair[1].clone();
@@ -398,9 +404,10 @@ fn sees_scheduled(u: &AuthUser) -> bool {
     u.role == "rappresentante"
 }
 
-async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
+async fn list(State(st): State<AppState>, user: AuthUser, headers: HeaderMap) -> Result<Response, ApiError> {
+    let who = user.id.clone();
     if user.role == "admin" {
-        return Ok(Json(json!({ "events": [] })));
+        return Ok(st.snapshots.events(&who, &headers, vec![]));
     }
     let events = st
         .db
@@ -445,7 +452,7 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
             Ok(found)
         })
         .await?;
-    Ok(Json(json!({ "events": events })))
+    Ok(st.snapshots.events(&who, &headers, events))
 }
 
 #[derive(Deserialize)]
@@ -574,6 +581,8 @@ struct UpdateReq {
 #[derive(Deserialize)]
 struct Follower {
     id: String,
+    /// La revisione che il dispositivo stava guardando. Manca solo dalle app non ancora aggiornate.
+    rev: Option<i64>,
     starts_at: i64,
     ends_at: Option<i64>,
 }
@@ -631,6 +640,7 @@ const CLOSED: &str = "il gruppo di lavoro è chiuso: si può solo consultare";
 const ROLE_REFUSAL: &str = "il tuo ruolo non permette di modificare gli eventi pubblici";
 const TAKEN: &str = "esiste già un evento con questo identificativo";
 const STALE: &str = "l'evento è stato modificato nel frattempo: ricarica e riprova";
+const STALE_SERIES: &str = "una delle date successive è stata modificata nel frattempo: ricarica e riprova";
 
 async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<UpdateReq>) -> Result<Json<Value>, ApiError> {
     common::require_class_member(&user)?;

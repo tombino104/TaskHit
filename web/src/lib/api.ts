@@ -26,7 +26,7 @@ function irraggiungibile(): never {
 }
 
 /** `keepalive` fa partire la richiesta anche se la pagina si sta chiudendo; `attesa` la lascia perdere dopo un po'. */
-async function call<T>(method: string, path: string, body?: unknown, keepalive = false, attesa = method === 'GET' ? ATTESA : 0): Promise<T> {
+async function chiedi(method: string, path: string, body: unknown, keepalive: boolean, attesa: number, extra?: Record<string, string>): Promise<{ res: Response; testo: string; data: any }> {
   let res: Response;
   let testo: string;
   try {
@@ -35,7 +35,7 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
       credentials: 'same-origin',
       keepalive,
       signal: attesa ? AbortSignal.timeout?.(attesa) : undefined,
-      headers: body === undefined ? undefined : { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
+      headers: body === undefined ? extra : { ...extra, 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
     testo = await res.text();
@@ -51,7 +51,52 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
     const retry = Number(res.headers.get('retry-after')) || undefined;
     throw new ApiError(res.status, data?.error ?? t('Errore {n}', { n: res.status }), retry, data?.blocked);
   }
-  return (data ?? {}) as T;
+  return { res, testo, data };
+}
+
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false, attesa = method === 'GET' ? ATTESA : 0): Promise<T> {
+  return ((await chiedi(method, path, body, keepalive, attesa)).data ?? {}) as T;
+}
+
+// --- Solo ciò che è cambiato ---
+/** L'ultima risposta di una lettura, con il segno che il server le ha dato. */
+interface Vista { versione: string; testo: string }
+const viste = new Map<string, Vista>();
+/** Il segno di ogni risposta consegnata, per salvarlo accanto alla copia che ne contiene i dati. */
+const segni = new WeakMap<object, string>();
+export const versioneDi = (dato: unknown): string | undefined => (typeof dato === 'object' && dato ? segni.get(dato) : undefined);
+/** All'avvio: la copia sul dispositivo vale come ultima risposta, così non si riscarica ciò che c'è già. */
+export function riprendiVista(path: string, versione: string | undefined, dato: unknown): void {
+  if (versione && dato && !viste.has(path)) viste.set(path, { versione, testo: JSON.stringify(dato) });
+}
+export const scordaViste = (): void => viste.clear();
+
+/** Gli eventi cambiati e quelli spariti, applicati alla lista di prima, nell'ordine del server. */
+export function applicaDifferenze(prima: EventoServer[], cambiati: EventoServer[], tolti: string[]): EventoServer[] {
+  const per = new Map(prima.map((e) => [e.id, e]));
+  for (const id of tolti) per.delete(id);
+  for (const e of cambiati) per.set(e.id, e);
+  const quando = (e: EventoServer) => e.data?.starts_at ?? -Infinity;
+  return [...per.values()].sort((a, b) => (quando(a) === quando(b) ? a.created_at - b.created_at : quando(a) < quando(b) ? -1 : 1));
+}
+
+/** Una lettura che il server manda solo se è cambiata (o, per gli eventi, solo per le parti cambiate). */
+async function letta<T>(path: string): Promise<T> {
+  const prima = viste.get(path);
+  const { res, testo, data } = await chiedi('GET', path, undefined, false, ATTESA, { 'x-versione': prima?.versione ?? '' });
+  let intero = testo;
+  if (prima && res.status === 204) intero = prima.testo;
+  else if (prima && Array.isArray(data?.changed)) {
+    const nuovi = JSON.parse(testo) as { changed: EventoServer[]; removed: string[] };
+    intero = JSON.stringify({ events: applicaDifferenze(JSON.parse(prima.testo).events, nuovi.changed, nuovi.removed) });
+  }
+  const dato = (intero === testo ? (data ?? {}) : JSON.parse(intero, tradotto)) as T;
+  const versione = res.headers.get('x-versione');
+  if (versione) {
+    viste.set(path, { versione, testo: intero });
+    segni.set(dato as object, versione);
+  } else viste.delete(path);
+  return dato;
 }
 
 export type Ruolo = 'admin' | 'rappresentante' | 'nerd' | 'alunno';
@@ -238,7 +283,7 @@ export const api = {
   recupera: (b: { username: string; recovery_proof: string; auth_key: string; kdf_salt: string; wrapped_key: string }) => call<Ok>('POST', '/api/auth/recover', b),
   reimposta: (b: NuovaPassword) => call<Ok>('POST', '/api/auth/reset', b),
   codicePassword: (userId: string) => call<{ code: string; expires_at: number }>('POST', `/api/users/${id(userId)}/reset-code`, {}),
-  me: () => call<Me>('GET', '/api/me'),
+  me: () => letta<Me>('/api/me'),
   avvisoNomeLetto: () => call<Ok>('POST', '/api/me/name-notice', {}),
   salvaMe: (b: { first_name?: string; last_name?: string; profile_blob?: string }) => call<Ok>('PATCH', '/api/me', b),
   salvaFoto: (data: string) => call<Ok>('PUT', '/api/me/photo', { data }),
@@ -253,7 +298,7 @@ export const api = {
   salvaScelte: (b: Scelte) => call<Ok>('PUT', '/api/me/settings', b),
   themes: () => call<{ themes: Theme[]; invalid: { file: string; error: string }[] }>('GET', '/api/themes'),
 
-  meta: () => call<Meta>('GET', '/api/meta'),
+  meta: () => letta<Meta>('/api/meta'),
   creaMateria: (name: string, color: string) => call<{ id: string }>('POST', '/api/tags', { name, color }),
   creaTipo: (name: string, days_off?: boolean, in_chart?: boolean) => call<{ id: string }>('POST', '/api/labels', { name, days_off, in_chart }),
   salvaMateria: (tagId: string, name: string, color: string) => call<Ok>('PATCH', `/api/tags/${id(tagId)}`, { name, color }),
@@ -278,14 +323,14 @@ export const api = {
   caricaBackup: (file: Blob) => call<Backup>('POST', '/api/backups/upload', file),
   ripristinaAlPrimoAvvio: (file: Blob) => call<Ok>('POST', '/api/setup/restore', file),
 
-  eventi: () => call<{ events: EventoServer[] }>('GET', '/api/events'),
+  eventi: () => letta<{ events: EventoServer[] }>('/api/events'),
   creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number, series?: string) =>
     call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'public', id: eventId, data, note, publish_at, series }, false, ATTESA_INVIO),
   creaPrivato: (eventId: string, payload: string) =>
     call<{ status: EsitoScrittura; id: string }>('POST', '/api/events', { visibility: 'private', id: eventId, payload }, false, ATTESA_INVIO),
   /** `publish_at` vale solo per un evento programmato: una nuova ora, oppure 0 per pubblicarlo subito. */
   /** `following`: le date successive di un evento ricorrente a cui portare le stesse modifiche. */
-  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string; publish_at?: number; following?: { id: string; starts_at: number; ends_at: number | null }[] }) =>
+  modifica: (eventId: string, b: { rev: number; data?: DatiPubblici; payload?: string; note?: string; publish_at?: number; following?: { id: string; rev: number; starts_at: number; ends_at: number | null }[] }) =>
     call<{ status: EsitoScrittura }>('PUT', `/api/events/${id(eventId)}`, b),
   elimina: (eventId: string, rev: number, note?: string, following?: boolean) =>
     call<{ status: EsitoScrittura }>('POST', `/api/events/${id(eventId)}/delete`, { rev, note, following }),
@@ -298,9 +343,9 @@ export const api = {
   provaPush: () => call<Ok>('POST', '/api/push/test', {}),
   promemoria: (eventId: string, times: number[]) => call<Ok>('PUT', `/api/events/${id(eventId)}/reminders`, { times }),
 
-  orario: () => call<Orario>('GET', '/api/timetable'),
+  orario: () => letta<Orario>('/api/timetable'),
   salvaOrario: (rows: RigaOrario[]) => call<Ok>('PUT', '/api/timetable', { rows }),
-  inbox: () => call<Inbox>('GET', '/api/inbox'),
+  inbox: () => letta<Inbox>('/api/inbox'),
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
   eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),

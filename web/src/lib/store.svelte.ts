@@ -5,7 +5,7 @@
 // La chiave dei dati (DEK) si ottiene con la password; poi il dispositivo la ricorda (non esportabile)
 // finché non si esce, così dopo un riavvio gli eventi privati sono già leggibili.
 import { t, linguaAttiva, linguaScelta, lingue, scegliLingua } from './i18n';
-import { api, ApiError, ascoltaRete, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme, type Orario } from './api';
+import { api, ApiError, ascoltaRete, riprendiVista, scordaViste, versioneDi, type Campi, type DatiPubblici, type EventoServer, type Inbox, type Kdf, type Me, type Meta, type Scelte, type Theme, type Orario } from './api';
 import * as C from './crypto';
 import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositivo';
 import { SENZA_FILTRI, SENZA_MATERIA, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
@@ -17,6 +17,7 @@ import { daLeggere } from './letture';
 import { conLeMie, conSezione, type Sezione } from './sezioni';
 import { accoda, codaDi, raccogliInviati, riprovabile, rispecchiaCoda, segnaErrore, spedisciCoda, svuotaCoda, togliDallaCoda, type InCoda } from './coda';
 import { rotta } from './router.svelte';
+import { dataBreve, daSecondi } from './dates';
 
 const COPIA = 'th-copia';
 const SBLOCCO = 'th-sblocco';
@@ -155,7 +156,11 @@ export function novitaLette(versione: string): void {
   if (app.online) void invia({ news: versione });
 }
 
-interface Copia { utente: Me; meta: Meta; eventi: EventoServer[]; inbox: Inbox; orario?: Orario | null; at: number }
+interface Copia {
+  utente: Me; meta: Meta; eventi: EventoServer[]; inbox: Inbox; orario?: Orario | null; at: number;
+  /** I segni delle risposte contenute qui: al prossimo avvio si chiede solo ciò che è cambiato. */
+  versioni?: Partial<Record<'utente' | 'meta' | 'eventi' | 'inbox' | 'orario', string>>;
+}
 interface Sblocco { username: string; kdf_salt: string; kdf: Kdf; wrapped_key: string }
 
 // --- Eventi ---
@@ -227,10 +232,16 @@ export async function sincronizza(): Promise<void> {
     // Le sezioni già lette restano al loro posto finché non si ricompone.
     const mie = app.utente?.id === utente.id ? (app.meta?.tags.filter((m) => m.mia) ?? []) : [];
     app.utente = utente; app.meta = { ...meta, tags: conLeMie(meta.tags, mie) }; app.inbox = inbox; grezzi = ev.events;
-    app.orario = utente.role === 'admin' ? null : (orario ?? app.orario ?? leggi<Copia>(COPIA)?.orario ?? null);
+    const precedente = leggi<Copia>(COPIA);
+    app.orario = utente.role === 'admin' ? null : (orario ?? app.orario ?? precedente?.orario ?? null);
+    const versioni = {
+      utente: versioneDi(utente), meta: versioneDi(meta), eventi: versioneDi(ev), inbox: versioneDi(inbox),
+      // Se l'orario non è arrivato resta quello di prima, con il suo segno.
+      orario: orario ? versioneDi(orario) : precedente?.versioni?.orario,
+    };
     app.ultimaSync = Date.now(); app.online = true;
     allineaSblocco(utente);
-    scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, orario: app.orario, at: app.ultimaSync } satisfies Copia);
+    scrivi(COPIA, { utente, meta, eventi: ev.events, inbox, orario: app.orario, at: app.ultimaSync, versioni } satisfies Copia);
     await allineaChiave(utente.id);
     const spediti = await raccogliInviati();
     await componi();
@@ -264,6 +275,13 @@ export async function riprendi(): Promise<boolean> {
   // Anche gli eventi rimasti in attesa da prima di un aggiornamento passano al service worker.
   void rispecchiaCoda();
   const copia = leggi<Copia>(COPIA);
+  if (copia) {
+    riprendiVista('/api/me', copia.versioni?.utente, copia.utente);
+    riprendiVista('/api/meta', copia.versioni?.meta, copia.meta);
+    riprendiVista('/api/events', copia.versioni?.eventi, { events: copia.eventi });
+    riprendiVista('/api/inbox', copia.versioni?.inbox, copia.inbox);
+    riprendiVista('/api/timetable', copia.versioni?.orario, copia.orario);
+  }
   // Se si sa già che il server non risponde non si aspetta un'altra volta.
   if (app.online) {
     try {
@@ -375,6 +393,7 @@ async function dimentica(): Promise<void> {
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA; app.orario = null;
   app.filtri = { ...SENZA_FILTRI };
   cancella(COPIA); cancella(SBLOCCO);
+  scordaViste();
   await scordaChiave();
 }
 
@@ -582,6 +601,15 @@ async function aggiornaPrivato(e: Evento, campi: Campi) {
   return esito;
 }
 
+/** Dice quali date di un evento ricorrente sono state cambiate da altri, se è per quello che non si è salvato. */
+async function spiegaDateCambiate(viste: { id: string; rev: number }[]): Promise<void> {
+  await sincronizza();
+  const cambiate = viste.flatMap((v) => app.eventi.filter((e) => e.id === v.id && e.rev !== v.rev));
+  if (!cambiate.length) return;
+  const date = cambiate.map((e) => dataBreve(daSecondi(e.starts_at))).join(', ');
+  throw new Error(t('Non ho salvato niente: nel frattempo sono state modificate queste date: {date}. Riapri l’evento e riprova.', { date }));
+}
+
 /** `date`: le date successive di un evento ricorrente che prendono le stesse modifiche, con i loro nuovi orari. */
 export async function salvaEvento(esistente: Evento | null, campi: Campi, destinazione: Destinazione, date: ({ evento: Evento } & Orari)[] = []) {
   if (!esistente) return crea(nuovoId(), campi, destinazione);
@@ -604,8 +632,13 @@ export async function salvaEvento(esistente: Evento | null, campi: Campi, destin
     for (const s of arrivate) await aggiornaPrivato(s.evento, s.campi);
   } else {
     const data: DatiPubblici = { ...campi, group_id: destinazione.group_id, subject_id: destinazione.subject_id };
-    const following = arrivate.map((s) => ({ id: s.evento.id, starts_at: s.campi.starts_at, ends_at: s.campi.ends_at }));
-    esito = await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota, publish_at: destinazione.publish_at, following: following.length ? following : undefined });
+    const following = arrivate.map((s) => ({ id: s.evento.id, rev: s.evento.rev, starts_at: s.campi.starts_at, ends_at: s.campi.ends_at }));
+    try {
+      esito = await api.modifica(esistente.id, { rev: esistente.rev, data, note: destinazione.nota, publish_at: destinazione.publish_at, following: following.length ? following : undefined });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && following.length) await spiegaDateCambiate(following);
+      throw e;
+    }
   }
   await inAttesa();
   await sincronizza();

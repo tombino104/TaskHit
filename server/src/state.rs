@@ -17,6 +17,8 @@ pub struct AppState {
     pub hash_slots: Arc<Semaphore>,
     /// Un solo backup o ripristino alla volta.
     pub backup_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Le ultime liste di eventi date a ciascuno, per mandare solo le differenze.
+    pub snapshots: Arc<crate::versions::Snapshots>,
 }
 
 /// Indirizzo del client, calcolato una volta per richiesta dal middleware `guard`.
