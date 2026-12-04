@@ -10,7 +10,7 @@ services:
 
   web:
     # Immagine fissata per digest: va aggiornata insieme al numero di versione a ogni release.
-    image: ghcr.io/tombino104/taskhit:0.29.0@sha256:891ec2a11ceeba80d1f41aeb696a95a610527ce8b55902614f94d01ade16f23a
+    image: ghcr.io/tombino104/taskhit:0.30.0@sha256:585304499bf462167237f43d93dca6490dcea76586f64f7fc08f5b2ac9957ef1
     user: "1000:1000"
     restart: on-failure
     stop_grace_period: 15s
