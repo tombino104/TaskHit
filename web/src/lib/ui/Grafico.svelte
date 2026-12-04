@@ -1,77 +1,51 @@
 <script lang="ts">
-  import { curva } from '../curva';
+  import { curva, fascia } from '../curva';
   import { t } from '../i18n';
-  // Colonne impilate: eventi pubblici (accento) e privati (attenuato) per giorno, unite da una curva.
+  // Un punto per giorno, uniti da una curva. Sotto, la superficie: pubblici (accento) e sopra i privati (attenuato).
   export interface Colonna { etichetta: string; nome: string; pubblici: number; privati: number; oggi?: boolean }
   let { colonne, periodo, altezza = 180, assi = true, strette = false }: {
     colonne: Colonna[]; periodo: string; altezza?: number; assi?: boolean; strette?: boolean;
   } = $props();
 
-  const massimo = $derived(Math.max(3, ...colonne.map((c) => c.pubblici + c.privati)));
-  const unita = $derived(altezza / massimo);
+  const pubblici = $derived(colonne.map((c) => c.pubblici));
   const totali = $derived(colonne.map((c) => c.pubblici + c.privati));
-  const linea = $derived(totali.some(Boolean) ? curva(totali, unita, altezza) : '');
-  /** Al massimo sei linee, anche con molti eventi. */
-  const tacche = $derived.by(() => {
-    const passo = Math.max(1, Math.ceil(massimo / 5));
-    return Array.from({ length: Math.floor(massimo / passo) + 1 }, (_, i) => i * passo);
-  });
+  const unita = $derived(altezza / Math.max(3, ...totali));
+  const zeri = $derived(colonne.map(() => 0));
   const descrizione = $derived(
     `${t('Eventi per giorno, {periodo}', { periodo: periodo.toLowerCase() })}: ${colonne.filter((c) => c.pubblici + c.privati).map((c) => `${c.nome} ${c.pubblici + c.privati}`).join(', ') || t('nessuno')}`,
   );
+  /** Il centro della colonna `i`, in percentuale. */
+  const centro = (i: number) => `${((i + 0.5) / colonne.length) * 100}%`;
 </script>
 
-<div role="img" aria-label={descrizione} class="grafico" class:assi class:strette>
+<div role="img" aria-label={descrizione} class="grafico" class:strette>
+  <div class="piano" style:height="{altezza}px" aria-hidden="true">
+    {#each colonne as _, i (i)}<i class="linea" style:left={centro(i)}></i>{/each}
+    <svg viewBox="0 0 {Math.max(1, colonne.length)} {altezza}" preserveAspectRatio="none">
+      <path class="pub" d={fascia(zeri, pubblici, unita, altezza)} />
+      <path class="priv" d={fascia(pubblici, totali, unita, altezza)} />
+      <path class="curva" d={curva(totali, unita, altezza)} />
+    </svg>
+    {#each totali as n, i (i)}<i class="punto" style:left={centro(i)} style:bottom="{n * unita}px"></i>{/each}
+  </div>
   {#if assi}
-    <div class="scala" aria-hidden="true" style:height="{altezza}px">
-      {#each tacche as t (t)}<span style:bottom="{t * unita}px">{t}</span>{/each}
+    <div class="giorni" aria-hidden="true">
+      {#each colonne as c, i (i)}<span class:oggi={c.oggi}>{c.etichetta}</span>{/each}
     </div>
   {/if}
-  <div class="area">
-    <div class="piano" style:height="{altezza}px">
-      {#if assi}{#each tacche as t (t)}<i class="linea" aria-hidden="true" style:bottom="{t * unita}px"></i>{/each}{/if}
-      <div class="colonne">
-        {#each colonne as c, i (i)}
-          <div class="colonna">
-            <div class="pila">
-              <i style:height="{c.pubblici * unita}px" class="pub"></i>
-              <i style:height="{c.privati * unita}px" class="priv"></i>
-            </div>
-          </div>
-        {/each}
-      </div>
-      {#if linea}
-        <svg class="curva" viewBox="0 0 {colonne.length} {altezza}" preserveAspectRatio="none" aria-hidden="true"><path d={linea} /></svg>
-      {/if}
-    </div>
-    {#if assi}
-      <div class="giorni" aria-hidden="true">
-        {#each colonne as c, i (i)}<span class:oggi={c.oggi}>{c.etichetta}</span>{/each}
-      </div>
-    {/if}
-  </div>
 </div>
 
 <style>
-  .grafico { --spazio: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .grafico.assi { grid-template-columns: 18px minmax(0, 1fr); }
-  .grafico.strette { --spazio: 2px; }
-  .scala { position: relative; font-family: var(--font-dati); font-size: 10px; color: var(--attenuato); }
-  .scala span { position: absolute; right: 0; transform: translateY(50%); line-height: 1; }
-  .area { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .piano { position: relative; border-bottom: 1px solid var(--inchiostro); }
-  .linea { position: absolute; left: 0; right: 0; height: 1px; background: var(--filetto); }
-  .colonne { position: absolute; inset: 0; display: flex; align-items: flex-end; }
-  .colonna { flex: 1; min-width: 0; height: 100%; padding: 0 calc(var(--spazio) / 2); display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-  .pila { width: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
-  .grafico:not(.assi) .pila { width: 36%; gap: 2px; }
-  .grafico:not(.assi) { --spazio: 0px; }
-  .pila i { display: block; }
-  .curva { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-  .curva path { fill: none; stroke: var(--inchiostro); stroke-width: 1.75; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-  .pub { background: var(--accento); }
-  .priv { background: var(--attenuato); }
-  .giorni { display: flex; font-family: var(--font-dati); font-size: 10px; color: var(--inchiostro-2); }
-  .giorni span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
-  .oggi { font-weight: 600; }
+  .grafico { --punto: 11px; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-top: 6px; }
+  .grafico.strette { --punto: 5px; }
+  .piano { position: relative; }
+  .linea { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--filetto); }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .pub { fill: var(--accento); fill-opacity: .35; }
+  .priv { fill: var(--attenuato); fill-opacity: .75; }
+  .curva { fill: none; stroke: var(--accento); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .punto { position: absolute; width: var(--punto); height: var(--punto); margin: 0 0 calc(var(--punto) / -2) calc(var(--punto) / -2); border-radius: 50%; background: var(--accento); }
+  .giorni { display: flex; font-family: var(--font-dati); font-size: 11px; color: var(--inchiostro-2); }
+  .giorni span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+  .oggi { font-weight: 700; color: var(--inchiostro); }
 </style>

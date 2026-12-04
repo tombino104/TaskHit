@@ -25,7 +25,7 @@
   "un evento ricorrente ha al massimo 60 date": "a recurring event has at most 60 dates",
   "un evento ricorrente si pubblica solo subito, senza approvazione": "a recurring event can only be published right away, without approval",
   "Puoi creare eventi ricorrenti: scegli i giorni della settimana e fino a quando, anche più volte a settimana.": "You can create recurring events: pick the weekdays and an end date, even several times a week.",
-  "Il grafico della settimana ha una linea che unisce i giorni e non conta rientri, stage, vacanze e «Altro».": "The weekly chart has a line joining the days and leaves out afternoon classes, internships, holidays and “Other”.",
+  "Il grafico della settimana è ora una curva, colorata in modo diverso per pubblici e privati, e non conta rientri, stage, vacanze e «Altro».": "The weekly chart is now a curve, coloured differently for public and private events, and leaves out afternoon classes, internships, holidays and “Other”.",
   "Caricamento…": "Loading…",
   "Server non raggiungibile.": "Server unreachable.",
   "Errore {n}": "Error {n}",
