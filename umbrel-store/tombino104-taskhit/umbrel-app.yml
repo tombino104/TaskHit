@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.25.0"
+version: "0.25.3"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.25.0: gli annunci stanno in Bacheca, foglietti appesi da timbrare con «Presa visione». Nell'Inbox si possono svuotare le notifiche, «Da approvare» è una scheda della stessa pagina e aprire un evento segna le sue notifiche come lette. Dopo un aggiornamento compare una volta un riquadro con le novità. Prima, 0.24: interrogazioni a turno, che il rappresentante accende nella classe da Impostazioni, Plugin."
+releaseNotes: "Novità 0.25.3: in Bacheca gli annunci da vedere hanno un bordo nel colore pastello del tema e quelli presi in visione diventano grigi; su computer le frecce della tastiera scorrono il calendario e il trackpad è meno sensibile. Prima, 0.25: Bacheca con foglietti da timbrare con «Presa visione», notifiche che si possono svuotare nell'Inbox e un riquadro con le novità."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
