@@ -318,9 +318,9 @@ fn default_themes_gain_the_new_colour_unless_edited() {
     std::fs::write(dir.join("carta.json"), senza(carta)).unwrap();
     let mio = senza(include_str!("../themes-default/lavagna.json")).replace("Lavagna", "La mia lavagna");
     std::fs::write(dir.join("lavagna.json"), &mio).unwrap();
-    std::fs::write(dir.join("buio.json"), carta.replace("#FF9473", "#401000")).unwrap();
+    std::fs::write(dir.join("buio.json"), carta.replace("#8F9EFF", "#401000")).unwrap();
     let glicine = include_str!("../themes-default/glicine.json");
-    std::fs::write(dir.join("glicine.json"), glicine.replace("#5FCFAE", "#F28DBB").replace("#A4E8D2", "#FFB0D3")).unwrap();
+    std::fs::write(dir.join("glicine.json"), glicine.replace("#C78BE8", "#5FCFAE").replace("#E0B6F7", "#A4E8D2")).unwrap();
 
     themes::prepare_dir(&dir).unwrap();
 
