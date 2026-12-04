@@ -1,6 +1,19 @@
 <script lang="ts" module>
   // Icone a linea, disegnate nel codice: nessuna dipendenza e nessuna richiesta esterna.
   const ICONE = {
+    elenco: '<path d="M9.5 7h11M9.5 12h11M9.5 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',
+    numerato: '<path d="M10 7h10.5M10 12h10.5M10 17h10.5M3.500 6l1.700-1v5M3.500 15.500c0-1.800 3-1.700 3 0 0 1.200-3 2.300-3 3.500h3.200"/>',
+    compiti: '<path d="M3.500 4.500h7v7h-7zM5 8l1.500 1.500L9.200 6.500M14 8h6.500M3.500 14.500h7v6h-7zM14 17.500h6.500"/>',
+    rientra: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l4 3-4 3"/>',
+    sporgi: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M8 9l-4 3 4 3"/>',
+    tabella: '<path d="M3.500 5h17v14h-17zM3.500 10h17M3.500 14.500h17M12 5v14"/>',
+    riquadro: '<path d="M3.500 5h17v14h-17zM7.500 5v14M11 10h6M11 14h4"/>',
+    tastiera: '<path d="M3.500 4h17v10h-17zM7 7.500h.01M12 7.500h.01M17 7.500h.01M8 11h8M9 17.500l3 3 3-3"/>',
+    collega: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
+    codice: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
+    linea: '<path d="M3 12h18M8 6h8M8 18h8"/>',
+    gomma: '<path d="M9 19h11M14.500 4.500l5 5-8.500 9.500H8l-4-4zM9.500 9.500l5.500 5.500"/>',
+    evidenzia: '<path d="M4 20.500h16M8 16.500l.8-3.800 8-8 3 3-8 8z"/>',
     nota: '<path d="M6 3.5h9l4 4v13H6zM15 3.5v4h4M9 12h7M9 16h5"/>',
     cartella: '<path d="M3.5 6.5h6l2 2.500h9v9.500h-17z"/>',
     indietro: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',

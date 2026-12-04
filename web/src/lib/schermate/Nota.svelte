@@ -3,6 +3,7 @@
   import { t } from '../i18n';
   import { onDestroy, onMount, untrack } from 'svelte';
   import EditorNota from '../ui/EditorNota.svelte';
+  import EsploraNote from '../ui/EsploraNote.svelte';
   import Foglio from '../ui/Foglio.svelte';
   import Icona from '../ui/Icona.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
@@ -189,6 +190,8 @@
 </script>
 
 <div class="schermata dettaglio" data-non-ricaricare={modifica ? '' : undefined}>
+  <aside><EsploraNote corrente={arg} /></aside>
+  <div class="foglio">
   <button type="button" class="torna" onclick={() => indietro('note')}><Icona nome="sinistra" size={20} />{t('Note')}</button>
 
   {#if modifica}
@@ -293,6 +296,7 @@
     <h1 class="titolo">{t('Nota non trovata')}</h1>
     <p class="lede">{t('È stata eliminata, oppure non puoi vederla.')}</p>
   {/if}
+  </div>
 </div>
 
 <Sblocco riga={false} bind:aperto={sblocco} />
@@ -335,5 +339,13 @@
   .riquadro { gap: 8px; }
   .commento { white-space: pre-wrap; overflow-wrap: anywhere; }
   textarea { width: 100%; border: 1px solid var(--inchiostro); border-radius: 0; background: transparent; padding: 8px; font: inherit; font-size: var(--t-l); resize: vertical; }
+  .foglio { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  aside { display: none; }
   @media (min-width: 900px) { .schermata.dettaglio { max-width: 760px; } }
+  /* Sugli schermi larghi le cartelle restano a sinistra anche mentre si legge o si scrive. */
+  @media (min-width: 1100px) {
+    .schermata.dettaglio { max-width: 1120px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; align-items: start; }
+    aside { display: block; position: sticky; top: 20px; max-height: calc(100dvh - 40px); overflow-y: auto; }
+    .foglio { max-width: 780px; }
+  }
 </style>

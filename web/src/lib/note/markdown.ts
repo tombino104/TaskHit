@@ -1,14 +1,20 @@
 // Le note sono markdown. Qui c'è la forma del documento che l'editor modifica, e come si legge e si riscrive.
 //
-// Oltre al markdown comune: ==evidenziato== (giallo, come in Obsidian), ~~barrato~~, e due segni di TaskHit
-// per i colori, <mark class="verde">…</mark> e <span class="rosso">…</span>. Nessun altro HTML viene
-// interpretato: resta testo. «Scarica .md» toglie i colori e lascia solo ==…==.
+// Oltre al markdown comune, quello che scrive anche Obsidian: ==evidenziato== (giallo), ~~barrato~~, tabelle,
+// «- [ ]» cose da fare, riquadri «> [!tipo] Titolo», <u>, <sup>, <sub>. Poi due segni di TaskHit per i colori,
+// <mark class="verde">…</mark> e <span class="rosso">…</span>. Nessun altro HTML viene interpretato: resta
+// testo. «Scarica .md» toglie i colori e lascia solo ==…==.
 import MarkdownIt from 'markdown-it';
 import { Schema, type Mark, type Node } from 'prosemirror-model';
 import { defaultMarkdownParser, defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, schema as base } from 'prosemirror-markdown';
+import { tableNodes } from 'prosemirror-tables';
 
 export const EVIDENZIATORI = ['giallo', 'verde', 'azzurro', 'rosa'] as const;
 export const COLORI = ['rosso', 'blu', 'verde', 'viola'] as const;
+/** I riquadri proposti; un file che ne usa altri li conserva col loro nome. */
+export const RICHIAMI = ['note', 'tip', 'important', 'warning', 'question', 'example'] as const;
+/** Segni scritti come etichette semplici, che anche Obsidian legge. */
+const ETICHETTE = { u: 'sottolineato', sup: 'apice', sub: 'pedice' } as const;
 const valido = (lista: readonly string[], v: unknown): string => (lista.includes(v as string) ? (v as string) : lista[0]!);
 
 /** Gli unici indirizzi che un collegamento può avere. */
@@ -29,10 +35,45 @@ const marchi = base.spec.marks.update('link', {
     parseDOM: [{ tag: 'span[data-colore]', getAttrs: (d: HTMLElement) => ({ colore: valido(COLORI, d.getAttribute('data-colore')) }) }],
     toDOM: (m: Mark) => ['span', { 'data-colore': m.attrs.colore }, 0],
   },
+  sottolineato: { parseDOM: [{ tag: 'u' }], toDOM: () => ['u', 0] },
+  apice: { excludes: 'apice pedice', parseDOM: [{ tag: 'sup' }], toDOM: () => ['sup', 0] },
+  pedice: { excludes: 'apice pedice', parseDOM: [{ tag: 'sub' }], toDOM: () => ['sub', 0] },
 });
 
+const compito = (v: string | null | undefined): boolean | null => (v === 'si' ? true : v === 'no' ? false : null);
+const tipoRichiamo = (v: string | null | undefined): string => (v && /^[a-z-]{1,20}$/.test(v) ? v : 'note');
+
 // Le immagini arriveranno con gli allegati: per ora non fanno parte del documento.
-const nodi = base.spec.nodes.remove('image').update('heading', { ...base.spec.nodes.get('heading')!, content: 'inline*' });
+const nodi = base.spec.nodes.remove('image')
+  .update('heading', { ...base.spec.nodes.get('heading')!, content: 'inline*' })
+  // `fatto` nullo: voce normale; altrimenti una cosa da fare, spuntata o no.
+  .update('list_item', {
+    ...base.spec.nodes.get('list_item')!,
+    attrs: { fatto: { default: null } },
+    parseDOM: [{ tag: 'li', getAttrs: (d: HTMLElement) => ({ fatto: compito(d.getAttribute('data-fatto')) }) }],
+    toDOM: (n: Node) => ['li', n.attrs.fatto === null ? {} : { 'data-fatto': n.attrs.fatto ? 'si' : 'no' }, 0],
+  })
+  .append(tableNodes({
+    tableGroup: 'block',
+    // Una cella di tabella in markdown è una riga sola di testo.
+    cellContent: 'inline*',
+    cellAttributes: {
+      allinea: {
+        default: null,
+        getFromDOM: (d) => (['left', 'center', 'right'].includes((d as HTMLElement).style.textAlign) ? (d as HTMLElement).style.textAlign : null),
+        setDOMAttr: (v, attrs) => { if (v) attrs.style = `text-align: ${v as string}`; },
+      },
+    },
+  }))
+  .append({
+    richiamo: {
+      content: 'richiamo_titolo block*', group: 'block', defining: true,
+      attrs: { tipo: { default: 'note' }, piega: { default: '' } },
+      parseDOM: [{ tag: 'div[data-richiamo]', getAttrs: (d: HTMLElement) => ({ tipo: tipoRichiamo(d.getAttribute('data-richiamo')) }) }],
+      toDOM: (n: Node) => ['div', { class: 'richiamo', 'data-richiamo': n.attrs.tipo }, 0],
+    },
+    richiamo_titolo: { content: 'inline*', defining: true, parseDOM: [{ tag: 'div.richiamo-titolo' }], toDOM: () => ['div', { class: 'richiamo-titolo' }, 0] },
+  });
 export const schema = new Schema({ nodes: nodi, marks: marchi });
 
 type Regola = Parameters<ReturnType<typeof MarkdownIt>['inline']['ruler']['before']>[2];
@@ -73,32 +114,119 @@ function uguali(s: StateInline, silenzioso: boolean): boolean {
 
 function etichette(s: StateInline, silenzioso: boolean): boolean {
   if (s.src[s.pos] !== '<') return false;
-  const m = /^<(mark|span) class="([a-z]+)">/.exec(s.src.slice(s.pos, s.pos + 40));
+  const m = /^<(?:(mark|span) class="([a-z]+)"|(u|sup|sub))>/.exec(s.src.slice(s.pos, s.pos + 40));
   if (!m) return false;
-  const [apre, tag, colore] = m as unknown as [string, 'mark' | 'span', string];
-  if (!(tag === 'mark' ? EVIDENZIATORI : COLORI as readonly string[]).includes(colore as never)) return false;
-  const chiusura = `</${tag}>`;
+  const [apre, colorato, colore = '', semplice] = m as unknown as [string, 'mark' | 'span' | undefined, string | undefined, keyof typeof ETICHETTE | undefined];
+  if (colorato && !(colorato === 'mark' ? EVIDENZIATORI : COLORI as readonly string[]).includes(colore as never)) return false;
+  const chiusura = `</${colorato ?? semplice}>`;
   const fine = cerca(s.src, chiusura, s.pos + apre.length, s.posMax);
   if (fine < 0) return false;
   if (silenzioso) { s.pos = fine + chiusura.length; return true; }
-  racchiudi(s, tag === 'mark' ? 'evidenzia' : 'colore', colore, apre.length, fine, chiusura.length);
+  racchiudi(s, semplice ? ETICHETTE[semplice] : colorato === 'mark' ? 'evidenzia' : 'colore', colore, apre.length, fine, chiusura.length);
   return true;
 }
 
-const lettore = MarkdownIt('commonmark', { html: false }).disable('image').enable('strikethrough');
+type RegolaBlocchi = Parameters<ReturnType<typeof MarkdownIt>['core']['ruler']['before']>[2];
+
+/** Prima di leggere il testo: riconosce le cose da fare («[ ]») e i riquadri («[!tipo] Titolo»). */
+const blocchiDiObsidian: RegolaBlocchi = (stato) => {
+  const t = stato.tokens;
+  for (let i = 0; i + 2 < t.length; i++) {
+    const primo = t[i]!;
+    const testo = t[i + 2]!;
+    if (t[i + 1]!.type !== 'paragraph_open' || testo.type !== 'inline') continue;
+    if (primo.type === 'list_item_open') {
+      const m = /^\[([ xX])\](?:[ \t]+|$)/.exec(testo.content);
+      if (m) { primo.attrSet('fatto', m[1] === ' ' ? 'no' : 'si'); testo.content = testo.content.slice(m[0].length); }
+    } else if (primo.type === 'blockquote_open') {
+      const m = /^\[!([A-Za-z-]{1,20})\]([+-]?)[ \t]*([^\n]*)(?:\n([\s\S]*))?$/.exec(testo.content);
+      if (!m) continue;
+      let dentro = 0;
+      for (let j = i; j < t.length; j++) {
+        const tipo = t[j]!.type;
+        if (tipo === 'blockquote_open' || tipo === 'richiamo_open') dentro++;
+        else if ((tipo === 'blockquote_close' || tipo === 'richiamo_close') && --dentro === 0) { t[j]!.type = 'richiamo_close'; break; }
+      }
+      primo.type = 'richiamo_open';
+      primo.attrSet('tipo', m[1]!.toLowerCase());
+      primo.attrSet('piega', m[2]!);
+      const riga = new stato.Token('inline', '', 0);
+      riga.content = m[3]!.trim();
+      riga.children = [];
+      riga.map = testo.map;
+      const titolo = [new stato.Token('richiamo_titolo_open', 'div', 1), riga, new stato.Token('richiamo_titolo_close', 'div', -1)];
+      if (m[4]?.trim()) { testo.content = m[4]; t.splice(i + 1, 0, ...titolo); }
+      else t.splice(i + 1, 3, ...titolo);
+    }
+  }
+};
+
+const lettore = MarkdownIt('commonmark', { html: false }).disable('image').enable(['strikethrough', 'table']);
+lettore.core.ruler.before('inline', 'th_blocchi', blocchiDiObsidian);
 lettore.inline.ruler.before('emphasis', 'th_uguali', uguali);
 lettore.inline.ruler.before('emphasis', 'th_etichette', etichette);
+
+const allineata = (stile: unknown): string | null => /text-align:(left|center|right)/.exec(String(stile ?? ''))?.[1] ?? null;
+/** Un attributo scritto da una regola di questo file. */
+const dato = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const { image: _immagine, ...pezzi } = defaultMarkdownParser.tokens;
 const interprete = new MarkdownParser(schema, lettore, {
   ...pezzi,
+  list_item: { block: 'list_item', getAttrs: (t) => ({ fatto: compito(dato(t.attrGet('fatto'))) }) },
+  table: { block: 'table' },
+  thead: { ignore: true },
+  tbody: { ignore: true },
+  tr: { block: 'table_row' },
+  th: { block: 'table_header', getAttrs: (t) => ({ allinea: allineata(t.attrGet('style')) }) },
+  td: { block: 'table_cell', getAttrs: (t) => ({ allinea: allineata(t.attrGet('style')) }) },
+  richiamo: { block: 'richiamo', getAttrs: (t) => ({ tipo: tipoRichiamo(dato(t.attrGet('tipo'))), piega: dato(t.attrGet('piega')) ?? '' }) },
+  richiamo_titolo: { block: 'richiamo_titolo' },
   s: { mark: 'barrato' },
   evidenzia: { mark: 'evidenzia', getAttrs: (t) => ({ colore: t.attrGet('colore') }) },
   colore: { mark: 'colore', getAttrs: (t) => ({ colore: t.attrGet('colore') }) },
+  sottolineato: { mark: 'sottolineato' },
+  apice: { mark: 'apice' },
+  pedice: { mark: 'pedice' },
 });
 
+const SEPARATORI: Record<string, string> = { left: ':--', center: ':-:', right: '--:' };
+/** Il testo di una cella, su una riga sola e con le «|» protette. */
+function cella(c: Node): string {
+  if (!c.content.size) return '';
+  const riga = schema.topNodeType.create(null, schema.nodes.paragraph!.create(null, c.content));
+  return scrivi(riga).replace(/\\\n|\n/g, ' ').replace(/\|/g, '\\|').trim();
+}
+
+const etichetta = (nome: string) => ({ open: `<${nome}>`, close: `</${nome}>`, mixable: true, expelEnclosingWhitespace: true });
+
 const { image: _figura, ...blocchi } = defaultMarkdownSerializer.nodes;
-const scrittore = new MarkdownSerializer(blocchi, {
+const scrittore = new MarkdownSerializer({
+  ...blocchi,
+  list_item: (s, n) => {
+    if (n.attrs.fatto !== null) s.write(n.attrs.fatto ? '[x] ' : '[ ] ');
+    s.renderContent(n);
+  },
+  table: (s, n) => {
+    n.forEach((riga, _inizio, i) => {
+      const celle: Node[] = [];
+      riga.forEach((c) => celle.push(c));
+      if (i) s.ensureNewLine();
+      s.write(`| ${celle.map(cella).join(' | ')} |`);
+      if (i === 0) { s.ensureNewLine(); s.write(`| ${celle.map((c) => SEPARATORI[c.attrs.allinea as string] ?? '---').join(' | ')} |`); }
+    });
+    s.closeBlock(n);
+  },
+  richiamo: (s, n) => {
+    s.wrapBlock('> ', null, n, () => {
+      const titolo = n.firstChild!;
+      s.write(`[!${n.attrs.tipo}]${n.attrs.piega}`);
+      if (titolo.content.size) { s.write(' '); s.renderInline(titolo, false); }
+      s.closeBlock(titolo);
+      for (let i = 1; i < n.childCount; i++) s.render(n.child(i), n, i);
+    });
+  },
+}, {
   ...defaultMarkdownSerializer.marks,
   barrato: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
   evidenzia: {
@@ -107,9 +235,12 @@ const scrittore = new MarkdownSerializer(blocchi, {
     mixable: true, expelEnclosingWhitespace: true,
   },
   colore: { open: (_s, m) => `<span class="${m.attrs.colore}">`, close: '</span>', mixable: true, expelEnclosingWhitespace: true },
+  sottolineato: etichetta('u'),
+  apice: etichetta('sup'),
+  pedice: etichetta('sub'),
 }, {
   // Un «==» o un «<mark» scritti come testo non devono diventare segni.
-  escapeExtraCharacters: /=(?==)|<(?=\/?(?:mark|span)\b)/g,
+  escapeExtraCharacters: /=(?==)|<(?=\/?(?:mark|span|u|sup|sub)\b)/g,
 });
 
 export const leggi = (markdown: string): Node => interprete.parse(markdown);

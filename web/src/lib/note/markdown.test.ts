@@ -43,4 +43,34 @@ describe('markdown delle note', () => {
     expect(indirizzoSicuro('#/nota/1')).toBe(true);
     for (const h of ['javascript:alert(1)', 'data:text/html,x', '//evil', 'file:///etc']) expect(indirizzoSicuro(h)).toBe(false);
   });
+
+  it('legge e riscrive quello che Obsidian scrive in più', () => {
+    for (const m of [
+      '* [ ] da fare\n* [x] fatta',
+      '| a | b |\n| --- | --- |\n| **1** | 2 |',
+      '| a | b |\n| :-- | --: |\n| x \\| y |  |',
+      '> [!tip] Un consiglio\n>\n> il corpo',
+      '> [!warning]',
+      '<u>sotto</u> H<sub>2</sub>O x<sup>2</sup>',
+    ]) expect(giro(m)).toBe(m);
+    expect(giro('- [ ] a')).toBe('* [ ] a');
+    expect(segni('<u>a</u><sup>b</sup>')).toEqual(['a:sottolineato', 'b:apice']);
+  });
+
+  it('un riquadro ha tipo, titolo e corpo', () => {
+    const r = leggi('> [!Question]- Perché?\n> perché sì').firstChild!;
+    expect([r.type.name, r.attrs.tipo, r.attrs.piega, r.childCount, r.child(0).textContent, r.child(1).textContent])
+      .toEqual(['richiamo', 'question', '-', 2, 'Perché?', 'perché sì']);
+    expect(leggi('> [!tip]\n> > [!note] dentro\n\nfuori').childCount).toBe(2);
+  });
+
+  it('parentesi e barre scritte come testo restano testo', () => {
+    for (const m of ['* \\[ \\] non è un compito', '> \\[!note\\] non è un riquadro', '\\<u>no\\</u>']) {
+      const d = leggi(m);
+      expect(leggi(scrivi(d)).toString()).toBe(d.toString());
+      expect(segni(m)).toEqual([]);
+    }
+    expect(leggi('* \\[ \\] x').firstChild!.firstChild!.attrs.fatto).toBeNull();
+    expect(leggi('> \\[!note\\] x').firstChild!.type.name).toBe('blockquote');
+  });
 });

@@ -1,7 +1,7 @@
 {
   "name": "taskhit-web",
   "private": true,
-  "version": "0.31.0",
+  "version": "0.32.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "prosemirror-model": "^1.25.13",
     "prosemirror-schema-list": "^1.6.1",
     "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
     "prosemirror-view": "^1.44.1"
   },
   "devDependencies": {
