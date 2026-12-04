@@ -2149,7 +2149,7 @@ async fn representatives_choose_which_types_count_in_the_chart() {
     };
     let (_, meta) = c.get("/api/meta", &rap).await;
     for (nome, conta) in tipi(&meta) {
-        assert_eq!(conta, !["Rientro", "Stage FSL", "Vacanze", "Altro"].contains(&nome.as_str()), "{nome}");
+        assert_eq!(conta, !["Stage FSL", "Vacanze", "Altro"].contains(&nome.as_str()), "{nome}");
     }
     let (_, l) = c.post("/api/labels", json!({"name":"Elezioni","in_chart":false}), &rap).await;
     let uri = format!("/api/labels/{}", l["id"].as_str().unwrap());

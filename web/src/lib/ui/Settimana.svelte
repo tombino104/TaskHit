@@ -3,6 +3,7 @@
   tutto il giorno o di più giorni. Oggi è cerchiato e una linea segna l'ora attuale.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { t } from '../i18n';
   import Icona from './Icona.svelte';
   import { app } from '../store.svelte';
@@ -13,7 +14,8 @@
   import { stato } from '../schermate/vistaCalendario.svelte';
 
   /** `giorni` raggruppa gli eventi filtrati; `lunghi` aggiunge vacanze e stage nascosti dai filtri. */
-  let { date, giorni, lunghi }: { date: Date[]; giorni: Map<string, Evento[]>; lunghi: Evento[] } = $props();
+  /** `sotto` sta nello stesso riquadro che scorre: chi lo rientra di `--asse` resta allineato ai giorni. */
+  let { date, giorni, lunghi, sotto }: { date: Date[]; giorni: Map<string, Evento[]>; lunghi: Evento[]; sotto?: Snippet } = $props();
 
   /** Pixel per un'ora. */
   const ORA = 64;
@@ -105,13 +107,14 @@
         </section>
       {/each}
     </div>
+    {@render sotto?.()}
   </div>
 </div>
 
 <style>
   .scorrimento { overflow-x: auto; }
-  .settimana { min-width: 820px; padding-bottom: 10px; }
-  .riga { display: grid; grid-template-columns: 64px repeat(7, minmax(0, 1fr)); }
+  .settimana { --asse: 64px; min-width: 820px; padding-bottom: 10px; }
+  .riga { display: grid; grid-template-columns: var(--asse) repeat(7, minmax(0, 1fr)); }
   .teste { border-bottom: 1px solid var(--filetto); }
   h2 { padding: 4px 10px 10px; display: flex; align-items: center; gap: 8px; }
   h2 .dato { font-size: var(--t-xs); color: var(--attenuato); }

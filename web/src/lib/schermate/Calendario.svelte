@@ -203,17 +203,17 @@
       {/each}
     </section>
   {:else if largo.attivo}
-    <Settimana date={sett} {giorni} {lunghi} />
-
-    {#if graficoAttivo}
+    <Settimana date={sett} {giorni} {lunghi} sotto={graficoAttivo ? carico : undefined} />
+    {#snippet carico()}
       <section class="carico" aria-label={t('Plugin: carico della settimana')}>
         <div class="legenda">
           <span class="dato">{t('Plugin · Carico della settimana')}</span>
           <span class="chiavi"><span><i class="quadratino grande pub"></i>{t('Pubblici')}</span><span><i class="quadratino grande priv"></i>{t('Privati')}</span></span>
         </div>
-        <Grafico {colonne} periodo="questa settimana" altezza={84} assi={false} />
+        <!-- Rientrato quanto la colonna delle ore: ogni pallino cade a metà del suo giorno. -->
+        <div class="sotto-i-giorni"><Grafico {colonne} periodo="questa settimana" altezza={84} assi={false} /></div>
       </section>
-    {/if}
+    {/snippet}
   {:else}
     {#each sett as d (chiave(d))}
       {@const k = chiave(d)}
@@ -311,7 +311,8 @@
     .viste > * { min-height: 38px; padding: 0 14px; font-size: var(--t-m); }
   }
 
-  .carico { display: flex; flex-direction: column; gap: 8px; }
+  .carico { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; }
+  .sotto-i-giorni { padding-left: var(--asse); }
   .legenda { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .chiavi { display: flex; gap: 16px; font-size: var(--t-s); color: var(--inchiostro-2); }
   .chiavi > span { display: flex; align-items: center; gap: 6px; }
