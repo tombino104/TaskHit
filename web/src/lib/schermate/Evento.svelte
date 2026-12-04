@@ -9,7 +9,7 @@
   import { api, type VoceStoria } from '../api';
   import { app, avvisa, eliminaEvento, eventoVisto, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
-  import { scorrimento } from '../scorrimento';
+  import { scorrimento, versoFreccia } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
   import { untrack } from 'svelte';
   import {
@@ -96,9 +96,8 @@
     scivola(pagina.querySelectorAll('.interno, .corpo'), verso);
   }
   function tasto(e: KeyboardEvent) {
-    const verso = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-    if (!verso || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest?.('input, textarea, select, dialog')) return;
-    passa(verso);
+    const verso = versoFreccia(e);
+    if (verso) passa(verso);
   }
 
   async function elimina() {

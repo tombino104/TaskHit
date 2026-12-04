@@ -4,6 +4,36 @@
 export const versoStrisciata = (dx: number, dy: number): -1 | 0 | 1 =>
   Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 ? 0 : dx < 0 ? 1 : -1;
 
+/** Quanto bisogna spingere sul trackpad (in pixel) perché cambi pagina. */
+const SOGLIA = 150;
+
+/**
+ * Un gesto sul trackpad arriva come tanti piccoli passi (poi l'inerzia): conta una volta sola finché non si ferma.
+ * Un gesto nuovo, senza pausa, si riconosce perché la spinta torna a crescere di netto: i piccoli sbalzi non bastano.
+ */
+export function trackpad() {
+  let somma = 0, prima = 0, fatto = false;
+  return {
+    passo(dx: number): -1 | 0 | 1 {
+      const forza = Math.abs(dx);
+      if (fatto && forza > Math.max(prima * 2, prima + 25)) { somma = 0; fatto = false; }
+      prima = forza;
+      somma += dx;
+      if (fatto || Math.abs(somma) <= SOGLIA) return 0;
+      fatto = true;
+      return somma > 0 ? 1 : -1;
+    },
+    fermo() { somma = 0; prima = 0; fatto = false; },
+  };
+}
+
+/** Le frecce della tastiera: 1 avanti, -1 indietro; 0 se il tasto serve ad altro (si scrive, o è aperta una finestra). */
+export function versoFreccia(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'target'>): -1 | 0 | 1 {
+  const verso = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  if (!verso || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return 0;
+  return (e.target as Partial<Element> | null)?.closest?.('input, textarea, select, dialog') ? 0 : verso;
+}
+
 /** Ai bordi dello schermo il gesto è quello del telefono per tornare indietro. */
 const BORDO = 24;
 
@@ -17,8 +47,7 @@ function scorreDaSe(da: EventTarget | null, fino: HTMLElement): boolean {
 
 export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
   let inizio: { x: number; y: number } | null = null;
-  let somma = 0;
-  let fatto = false;
+  const conta = trackpad();
   let pausa: ReturnType<typeof setTimeout> | undefined;
 
   const tocca = (e: TouchEvent) => {
@@ -34,22 +63,17 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
     if (verso) vai(verso);
   };
   const annulla = () => (inizio = null);
-  // Un gesto sul trackpad arriva come tanti piccoli passi (poi l'inerzia): conta una volta sola finché non si ferma.
   // Cambiando evento sparisce l'elemento sotto il cursore: il browser continua a mandare i passi a quello,
-  // perciò si ascolta sulla finestra, e un gesto nuovo si riconosce perché la spinta torna a crescere.
-  let prima = 0;
+  // perciò si ascolta sulla finestra.
   const ruota = (e: WheelEvent) => {
     const da = e.target as Node | null;
     if (da?.isConnected && !nodo.contains(da)) return;
-    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || (da?.isConnected && scorreDaSe(da, nodo))) return;
+    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5 || (da?.isConnected && scorreDaSe(da, nodo))) return;
     e.preventDefault();
-    const forza = Math.abs(e.deltaX);
-    if (fatto && forza > prima + 6) { somma = 0; fatto = false; }
-    prima = forza;
     clearTimeout(pausa);
-    pausa = setTimeout(() => { somma = 0; fatto = false; prima = 0; }, 250);
-    somma += e.deltaX;
-    if (!fatto && Math.abs(somma) > 60) { fatto = true; vai(somma > 0 ? 1 : -1); }
+    pausa = setTimeout(conta.fermo, 250);
+    const verso = conta.passo(e.deltaX);
+    if (verso) vai(verso);
   };
 
   nodo.addEventListener('touchstart', tocca, { passive: true });

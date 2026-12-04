@@ -15,7 +15,7 @@
   import { largo } from '../schermo.svelte';
   import { rotta, scambia } from '../router.svelte';
   import { aCasa, aFascia, fasce, filtra, filtriAttivi, giorniACasa, giorniDi, perGiorno } from '../events';
-  import { scorrimento } from '../scorrimento';
+  import { scorrimento, versoFreccia } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
   import {
     chiave, chiaveValida, daChiave, dataLunga, giornoBreve, grigliaMese, maiuscola, mese, numeroSettimana,
@@ -84,6 +84,14 @@
     stato.giorno = chiave(d);
   }
 
+  /** Le frecce della tastiera fanno come quelle a schermo, nella vista aperta. */
+  function tasto(e: KeyboardEvent) {
+    const verso = versoFreccia(e);
+    if (!verso || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    scorri(verso);
+  }
+
   // Cambiando periodo (frecce, dito, trackpad, «Oggi») il contenuto entra dalla parte giusta.
   let radice = $state<HTMLElement>();
   const intero = $derived(vista === 'mese' ? chiave(scelto).slice(0, 7) : chiave(vista === 'settimana' ? sett[0]! : scelto));
@@ -105,6 +113,8 @@
   const VISTE = [['giorno', t('Giorno')], ['settimana', t('Settimana')], ['mese', t('Mese')]] as const;
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
 </script>
+
+<svelte:window onkeydown={tasto} />
 
 {#snippet lineaOra()}
   <div class="linea-adesso"><time class="mono">{ora(orologio.adesso.getTime() / 1000)}</time></div>

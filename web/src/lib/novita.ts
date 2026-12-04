@@ -6,12 +6,12 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.25.0',
+  versione: '0.25.1',
   righe: (): string[] => [
-    t('Gli annunci ora stanno in Bacheca: foglietti appesi, da timbrare con «Presa visione».'),
+    t('In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.'),
     t('Nell’Inbox puoi svuotare le notifiche, e «Da approvare» è una scheda della stessa pagina.'),
     t('Aprendo un evento le sue notifiche risultano lette.'),
-    t('Se la classe usa le interrogazioni a turno, ti prenoti dall’evento o dal riquadro in Oggi.'),
+    t('Su computer le frecce della tastiera scorrono il calendario, e il trackpad è meno sensibile.'),
   ],
 };
 

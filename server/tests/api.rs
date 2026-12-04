@@ -308,6 +308,28 @@ fn old_default_themes_are_upgraded_without_losing_edits() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn default_themes_gain_the_new_colour_unless_edited() {
+    let dir = std::env::temp_dir().join(format!("taskhit-colore-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let senza = |body: &str| body.lines().filter(|l| !l.contains("\"nuovo\"")).collect::<Vec<_>>().join("\n").replace("\",\n  }", "\"\n  }");
+    let carta = include_str!("../themes-default/carta.json");
+    std::fs::write(dir.join("carta.json"), senza(carta)).unwrap();
+    let mio = senza(include_str!("../themes-default/lavagna.json")).replace("Lavagna", "La mia lavagna");
+    std::fs::write(dir.join("lavagna.json"), &mio).unwrap();
+    std::fs::write(dir.join("buio.json"), carta.replace("#FF9473", "#401000")).unwrap();
+
+    themes::prepare_dir(&dir).unwrap();
+
+    assert_eq!(std::fs::read_to_string(dir.join("carta.json")).unwrap(), carta);
+    assert_eq!(std::fs::read_to_string(dir.join("lavagna.json")).unwrap(), mio);
+    let list = themes::load_dir(&dir);
+    assert!(list.themes.iter().any(|t| t.id == "lavagna"), "senza il colore il tema resta valido");
+    assert_eq!(list.invalid.iter().map(|i| i.file.as_str()).collect::<Vec<_>>(), ["buio.json"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn languages_are_listed_and_folder_files_add_or_override() {
     let (app, dir) = app(|_| {});

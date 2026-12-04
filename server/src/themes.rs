@@ -7,6 +7,10 @@ use serde_json::Value;
 use std::{collections::BTreeMap, fs, path::Path};
 
 pub const COLOR_KEYS: [&str; 8] = ["sfondo", "superficie", "inchiostro", "inchiostro2", "attenuato", "filetto", "accento", "suAccento"];
+/// Colori che un tema puo' non avere: l'app ne usa uno suo.
+const OPTIONAL_KEYS: [&str; 1] = ["nuovo"];
+/// Il testo scritto sopra "nuovo" (le etichette degli annunci da vedere).
+const ON_NEW: &'static str = "#17171B";
 const FONT_KEYS: [&str; 3] = ["titoli", "testo", "dati"];
 const MAX_FILE_BYTES: u64 = 16 * 1024;
 
@@ -109,7 +113,13 @@ fn validate_palette(colors: &BTreeMap<String, String>) -> Result<(), String> {
             _ => {}
         }
     }
-    if let Some(extra) = colors.keys().find(|k| !COLOR_KEYS.contains(&k.as_str())) {
+    if let Some(v) = colors.get("nuovo") {
+        let ratio = contrast(ON_NEW, v).ok_or("il colore 'nuovo' deve essere #RRGGBB")?;
+        if ratio < 4.5 {
+            return Err(format!("'nuovo' deve essere un colore chiaro, da leggerci sopra ({ratio:.1}:1, minimo 4.5:1)"));
+        }
+    }
+    if let Some(extra) = colors.keys().find(|k| !COLOR_KEYS.contains(&k.as_str()) && !OPTIONAL_KEYS.contains(&k.as_str())) {
         return Err(format!("colore sconosciuto '{extra}'"));
     }
     let c = |k: &str| colors[k].as_str();
@@ -147,6 +157,25 @@ pub fn prepare_dir(dir: &Path) -> std::io::Result<()> {
         }
     }
     add_new_defaults(dir)?;
+    add_optional_colors(dir)?;
+    Ok(())
+}
+
+/// Un predefinito rimasto com'era prima dei colori facoltativi li riceve; uno modificato non si tocca.
+fn add_optional_colors(dir: &Path) -> std::io::Result<()> {
+    for (id, body) in DEFAULTS {
+        let path = dir.join(format!("{id}.json"));
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        let (Ok(found), Ok(mut before)) = (serde_json::from_str::<Value>(&text), serde_json::from_str::<Value>(body)) else { continue };
+        for side in ["chiaro", "scuro"] {
+            if let Some(colors) = before[side].as_object_mut() {
+                colors.retain(|k, _| !OPTIONAL_KEYS.contains(&k.as_str()));
+            }
+        }
+        if found == before {
+            fs::write(path, body)?;
+        }
+    }
     Ok(())
 }
 

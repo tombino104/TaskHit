@@ -81,6 +81,8 @@ export interface LoginResult { user: User; kdf_salt: string; wrapped_key: string
 export interface ThemeColors {
   sfondo: string; superficie: string; inchiostro: string; inchiostro2: string;
   attenuato: string; filetto: string; accento: string; suAccento: string;
+  /** Il pastello degli annunci da vedere; facoltativo. */
+  nuovo?: string;
 }
 export interface Theme {
   id: string; nome: string;

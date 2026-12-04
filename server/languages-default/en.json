@@ -1148,9 +1148,9 @@
   "Mostra di più ({n} da vedere)": "Show more ({n} unseen)",
   "Novità": "What’s new",
   "Ho capito": "Got it",
-  "Gli annunci ora stanno in Bacheca: foglietti appesi, da timbrare con «Presa visione».": "Announcements now live on the Noticeboard: pinned notes you stamp with “Mark as seen”.",
+  "In Bacheca gli annunci da vedere hanno un bordo colorato; con «Presa visione» diventano grigi.": "On the Noticeboard unseen announcements have a coloured border; “Mark as seen” turns them grey.",
+  "Su computer le frecce della tastiera scorrono il calendario, e il trackpad è meno sensibile.": "On a computer the arrow keys move through the calendar, and the trackpad is less sensitive.",
   "Nell’Inbox puoi svuotare le notifiche, e «Da approvare» è una scheda della stessa pagina.": "In the Inbox you can clear notifications, and “To approve” is a tab on the same page.",
-  "Aprendo un evento le sue notifiche risultano lette.": "Opening an event marks its notifications as read.",
-  "Se la classe usa le interrogazioni a turno, ti prenoti dall’evento o dal riquadro in Oggi.": "If your class uses oral test slots, book from the event or from the box in Today."
+  "Aprendo un evento le sue notifiche risultano lette.": "Opening an event marks its notifications as read."
  }
 }

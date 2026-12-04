@@ -36,7 +36,7 @@
 <div class="bacheca" use:dondolio>
   {#each tutti.slice(0, quanti) as a, i (a.id)}
     {@const gruppo = gruppoDi(app.meta, a.group_id)}
-    <article class:importante={a.important} class:visto={a.read} style:--storto="{storto(a.id)}deg" style:--peso={i % 2 ? -.8 : 1}>
+    <article class:visto={a.read} style:--storto="{storto(a.id)}deg" style:--peso={i % 2 ? -.8 : 1}>
       <span class="puntina" aria-hidden="true"></span>
       <div class="dato testa">
         <span class="segni">
@@ -75,25 +75,30 @@
 
 <style>
   .bacheca { display: flex; flex-direction: column; gap: 26px; padding-top: 14px; }
+  /* Da vedere: bordo pastello e un alone che chiamano l'occhio. Visto: grigio, ricavato dai colori del tema. */
   article {
-    --carta: color-mix(in srgb, #F2CF5B 20%, var(--superficie));
+    --carta: color-mix(in srgb, var(--nuovo) 9%, var(--superficie));
     position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px 16px 12px; background: var(--carta);
-    border: 1px solid color-mix(in srgb, var(--inchiostro) 10%, transparent); border-radius: 2px 2px 14px 2px / 2px 2px 6px 2px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 14px 18px -14px rgba(0, 0, 0, .45);
+    border: 2px solid var(--nuovo); border-radius: 3px 3px 14px 3px / 3px 3px 6px 3px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--nuovo) 24%, transparent), 0 14px 18px -14px rgba(0, 0, 0, .45);
     transform-origin: 50% 0; rotate: calc(var(--storto) + var(--vento, 0deg) * var(--peso));
   }
-  article.importante { --carta: color-mix(in srgb, var(--accento) 13%, var(--superficie)); border-color: var(--accento); }
-  article.visto { --carta: var(--superficie); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+  article.visto {
+    --carta: color-mix(in srgb, var(--inchiostro) 4%, var(--sfondo));
+    border: 1px solid var(--filetto); box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+  }
   .puntina {
-    position: absolute; top: -8px; left: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accento) 45%, #FFFFFF), var(--accento) 55%);
+    position: absolute; top: -9px; left: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--nuovo) 35%, #FFFFFF), var(--nuovo) 55%, color-mix(in srgb, var(--nuovo) 75%, #000000));
     box-shadow: 0 3px 4px rgba(0, 0, 0, .35);
   }
   .visto .puntina { background: radial-gradient(circle at 35% 30%, var(--superficie), var(--attenuato) 65%); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
   .testa { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; letter-spacing: .07em; }
   .segni { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-  .nuovo { padding: 0 6px; background: var(--accento); color: var(--su-accento); }
+  .nuovo { padding: 0 6px; background: var(--nuovo); color: var(--su-nuovo); font-weight: 600; }
   .forte { color: var(--accento); font-weight: 600; }
+  .visto .forte, .visto mark:not(.io), .visto .collegamento { color: var(--attenuato); }
+  .visto mark.io { background: var(--filetto); color: var(--inchiostro); }
   .quando { flex: none; color: var(--attenuato); }
   p { font-size: 15.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   article:not(.visto) p { font-weight: 500; }
@@ -102,10 +107,10 @@
   mark.io { background: var(--accento); color: var(--su-accento); border-radius: 3px; padding: 0 3px; }
   .piede { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 12.5px; color: var(--attenuato); }
   .autore { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
-  .prendi { flex: none; min-height: 40px; font-size: 13.5px; }
+  .prendi { flex: none; min-height: 40px; font-size: 13.5px; background: var(--nuovo); border-color: var(--nuovo); color: var(--su-nuovo); font-weight: 600; }
   .timbro {
-    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 2px solid var(--accento); border-radius: 5px;
-    color: var(--accento); font-family: var(--font-dati); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; rotate: -8deg; opacity: .8;
+    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 2px solid var(--attenuato); border-radius: 5px;
+    color: var(--attenuato); font-family: var(--font-dati); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; rotate: -8deg;
   }
   @media (prefers-reduced-motion: no-preference) { .timbro.cade { animation: timbra .3s cubic-bezier(.3, 1.5, .5, 1); } }
   @keyframes timbra { from { opacity: 0; scale: 2.2; } }
