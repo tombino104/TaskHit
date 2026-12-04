@@ -79,5 +79,5 @@
   form { display: flex; flex-direction: column; gap: 16px; }
   .scrittura { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   .proposti { display: flex; flex-wrap: wrap; gap: 6px; }
-  .menziona { min-height: 36px; font-size: 13.5px; }
+  .menziona { min-height: 36px; font-size: var(--t-m); }
 </style>

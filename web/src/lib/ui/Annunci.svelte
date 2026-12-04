@@ -74,11 +74,11 @@
 {/if}
 
 <style>
-  .bacheca { display: flex; flex-direction: column; gap: 26px; padding-top: 14px; }
+  .bacheca { display: flex; flex-direction: column; gap: 24px; padding-top: 14px; }
   /* Da vedere: bordo pastello e un alone che chiamano l'occhio. Visto: grigio, ricavato dai colori del tema. */
   article {
     --carta: color-mix(in srgb, var(--nuovo) 9%, var(--superficie));
-    position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px 16px 12px; background: var(--carta);
+    position: relative; display: flex; flex-direction: column; gap: 8px; padding: 22px 16px 12px; background: var(--carta);
     border: 2px solid var(--nuovo); border-radius: 3px 3px 14px 3px / 3px 3px 6px 3px;
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--nuovo) 24%, transparent), 0 14px 18px -14px rgba(0, 0, 0, .45);
     transform-origin: 50% 0; rotate: calc(var(--storto) + var(--vento, 0deg) * var(--peso));
@@ -93,26 +93,26 @@
     box-shadow: 0 3px 4px rgba(0, 0, 0, .35);
   }
   .visto .puntina { background: radial-gradient(circle at 35% 30%, var(--superficie), var(--attenuato) 65%); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
-  .testa { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; letter-spacing: .07em; }
-  .segni { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .testa { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; letter-spacing: .07em; }
+  .segni { display: flex; flex-wrap: wrap; gap: 4px 8px; }
   .nuovo { padding: 0 6px; background: var(--nuovo); color: var(--su-nuovo); font-weight: 600; }
   .forte { color: var(--accento); font-weight: 600; }
   .visto .forte, .visto mark:not(.io), .visto .collegamento { color: var(--attenuato); }
   .visto mark.io { background: var(--filetto); color: var(--inchiostro); }
   .quando { flex: none; color: var(--attenuato); }
-  p { font-size: 15.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  p { font-size: var(--t-b); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   article:not(.visto) p { font-weight: 500; }
   .visto p { color: var(--inchiostro-2); }
   mark { background: none; color: var(--accento); font-weight: 600; }
   mark.io { background: var(--accento); color: var(--su-accento); border-radius: 3px; padding: 0 3px; }
-  .piede { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 12.5px; color: var(--attenuato); }
+  .piede { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; font-size: var(--t-s); color: var(--attenuato); }
   .autore { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
-  .prendi { flex: none; min-height: 40px; font-size: 13.5px; background: var(--nuovo); border-color: var(--nuovo); color: var(--su-nuovo); font-weight: 600; }
+  .prendi { flex: none; min-height: 40px; font-size: var(--t-m); background: var(--nuovo); border-color: var(--nuovo); color: var(--su-nuovo); font-weight: 600; }
   .timbro {
-    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 2px solid var(--attenuato); border-radius: 5px;
-    color: var(--attenuato); font-family: var(--font-dati); font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; rotate: -8deg;
+    flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 2px solid var(--attenuato); border-radius: 5px;
+    color: var(--attenuato); font-family: var(--font-dati); font-size: var(--t-s); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; rotate: -8deg;
   }
   @media (prefers-reduced-motion: no-preference) { .timbro.cade { animation: timbra .3s cubic-bezier(.3, 1.5, .5, 1); } }
   @keyframes timbra { from { opacity: 0; scale: 2.2; } }
-  .vuoto { padding: 4px 0; font-size: 14px; color: var(--attenuato); text-wrap: pretty; }
+  .vuoto { padding: 4px 0; font-size: var(--t-m); color: var(--attenuato); text-wrap: pretty; }
 </style>

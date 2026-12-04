@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   // Backup automatici e manuali, scaricamento e ripristino. Solo per l'admin.
   import { onMount } from 'svelte';
@@ -134,7 +135,7 @@
     {#if impostazioni.enabled}
       <section>
         <h2 class="dato">{t('Ricorrenza')}</h2>
-        <div role="radiogroup" aria-label={t('Ricorrenza')} class="segmenti">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Ricorrenza')} class="segmenti">
           <button type="button" role="radio" aria-checked={ricorrenza === 'giorno'} disabled={fermo} onclick={() => scegliRicorrenza('giorno')}>{t('Ogni giorno')}</button>
           <button type="button" role="radio" aria-checked={ricorrenza === 'settimana'} disabled={fermo} onclick={() => scegliRicorrenza('settimana')}>{t('Ogni settimana')}</button>
           <button type="button" role="radio" aria-checked={ricorrenza === 'scelta'} disabled={fermo} onclick={() => scegliRicorrenza('scelta')}>{t('Personalizzata')}</button>
@@ -218,22 +219,22 @@
 {/if}
 
 <style>
-  .backup { gap: 20px; }
+  .backup { gap: 16px; }
   .occhio { letter-spacing: .1em; }
   .titolo { margin-top: -12px; }
-  section, form { display: flex; flex-direction: column; gap: 10px; }
-  .stato { font-family: var(--font-titoli); font-size: 30px; line-height: 1.08; }
+  section, form { display: flex; flex-direction: column; gap: 8px; }
+  .stato { font-family: var(--font-titoli); font-size: var(--t-3xl); line-height: 1.08; }
   .segmenti > * { min-height: 42px; }
   .conserva { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .conserva > span:first-child { display: flex; align-items: baseline; gap: 8px; color: var(--inchiostro-2); }
-  .quanti { font-family: var(--font-titoli); font-size: 56px; line-height: .9; color: var(--inchiostro); }
+  .quanti { font-family: var(--font-titoli); font-size: var(--t-6xl); line-height: .9; color: var(--inchiostro); }
   .passo { display: flex; border: 1px solid var(--inchiostro); }
   .passo button { width: 46px; height: 46px; }
   .passo button + button { border-left: 1px solid var(--inchiostro); }
   .elenco > li { flex-wrap: wrap; row-gap: 0; padding: 8px 0; }
-  .azioni { display: flex; align-items: center; gap: 14px; margin-left: auto; }
-  .vuoto { border-top: 1px solid var(--inchiostro); padding: 16px 0; font-size: 14px; color: var(--attenuato); }
+  .azioni { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+  .vuoto { border-top: 1px solid var(--inchiostro); padding: 16px 0; font-size: var(--t-m); color: var(--attenuato); }
   .carica { cursor: pointer; }
   .carica:focus-within { outline: 2px solid var(--accento); outline-offset: 2px; }
-  .destinazione { font-family: var(--font-dati); font-size: 11px; color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
+  .destinazione { font-family: var(--font-dati); font-size: var(--t-xs); color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
 </style>

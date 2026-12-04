@@ -19,6 +19,7 @@
   import Dispositivi from './lib/schermate/Dispositivi.svelte';
   import Profilo from './lib/schermate/Profilo.svelte';
   import Aspetto from './lib/schermate/Aspetto.svelte';
+  import ImpostaNotifiche from './lib/schermate/ImpostaNotifiche.svelte';
   import Plugin from './lib/schermate/Plugin.svelte';
   import Orario from './lib/schermate/Orario.svelte';
   import Impostazioni from './lib/schermate/Impostazioni.svelte';
@@ -109,19 +110,20 @@
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
   const COMUNI = ['profilo', 'impostazioni', 'aspetto', 'plugin', 'dispositivi'];
-  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'turni', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario', 'materie'];
+  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'turni', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario', 'materie', 'notifiche'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
     || (rotta.nome === 'persone' && app.utente?.role === 'rappresentante'));
-  const conMenu = $derived((admin ? ['persone', 'backup', 'profilo', 'impostazioni'] : ['oggi', 'calendario', 'inbox', 'profilo', 'impostazioni', 'cerca', 'lavori', 'classe', 'materie', 'orario']).includes(rotta.nome)
-    && !(rotta.nome === 'lavori' && rotta.arg));
+  // La barra in basso c'è ovunque, tranne dove si compila qualcosa o si guarda un evento solo.
+  const SENZA_BARRA = ['evento', 'nuovo', 'modifica', 'turni'];
+  const conMenu = $derived(permessa && !SENZA_BARRA.includes(rotta.nome) && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
   // Le approvazioni sono una scheda dell'Inbox: il vecchio indirizzo (usato dalle notifiche) porta lì.
   $effect(() => { if (fase === 'pronta' && app.utente && !admin && rotta.nome === 'approvazioni') sostituisci('inbox/approvazioni'); });
 
   /** L'ordine delle sezioni nei menù: decide da che parte entra la pagina. */
-  const ORDINE = ['oggi', 'calendario', 'orario', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
+  const ORDINE = ['oggi', 'calendario', 'orario', 'cerca', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
   let contenuto = $state<HTMLElement>();
   let paginaPrima = '';
   $effect(() => {
@@ -161,6 +163,7 @@
       {:else if rotta.nome === 'inbox'}<Inbox />
       {:else if rotta.nome === 'profilo'}<Profilo />
       {:else if rotta.nome === 'aspetto'}<Aspetto />
+      {:else if rotta.nome === 'notifiche'}<ImpostaNotifiche />
       {:else if rotta.nome === 'plugin'}<Plugin />
       {:else if rotta.nome === 'impostazioni'}<Impostazioni />
       {:else if rotta.nome === 'dispositivi'}<Dispositivi />
@@ -190,7 +193,7 @@
   /* Una pagina che entra di lato non deve allargare lo schermo: sul telefono si vedrebbe una striscia colorata. */
   .app main { flex: 1; min-width: 0; overflow-x: clip; }
   .avviso { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(96px + var(--basso)); display: flex; justify-content: center; pointer-events: none; }
-  .avviso p { max-width: 480px; padding: 12px 16px; background: var(--inchiostro); color: var(--sfondo); font-size: 14px; overflow-wrap: anywhere; pointer-events: auto; }
+  .avviso p { max-width: 480px; padding: 12px 16px; background: var(--inchiostro); color: var(--sfondo); font-size: var(--t-m); overflow-wrap: anywhere; pointer-events: auto; }
   @media (prefers-reduced-motion: no-preference) { .avviso p { animation: sale .22s ease-out; } }
   @keyframes sale { from { opacity: 0; translate: 0 12px; } }
 </style>

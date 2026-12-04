@@ -110,14 +110,14 @@
   .turni { display: flex; flex-direction: column; gap: 12px; padding: 14px 0 18px; border-top: 1px solid var(--inchiostro); border-bottom: 1px solid var(--filetto); }
   h2 { display: flex; justify-content: space-between; }
   .date { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; touch-action: pan-x; }
-  .date .scelta { flex: none; min-height: 36px; font-size: 13px; }
+  .date .scelta { flex: none; min-height: 36px; font-size: var(--t-s); }
   .date .scelta[aria-current] { background: var(--inchiostro); border-color: var(--inchiostro); color: var(--sfondo); }
   .tu { margin-left: 6px; font-weight: 600; }
   ul { display: flex; flex-direction: column; gap: 8px; list-style: none; padding: 0; margin: 0; }
-  li { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+  li { display: flex; align-items: center; gap: 8px; min-height: 32px; }
   .chi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .io { font-weight: 600; }
-  .libero { font-size: 14px; color: var(--attenuato); }
+  .libero { font-size: var(--t-m); color: var(--attenuato); }
   .gestione { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--filetto); }
   .gestione .campo { align-self: stretch; }
   .gestione .collegamento { min-height: 36px; }

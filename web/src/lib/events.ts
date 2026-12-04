@@ -164,6 +164,9 @@ export const materiaDi = (meta: Meta | null, id: string | null) => meta?.tags.fi
 export const tipoDi = (meta: Meta | null, id: string | null) => meta?.labels.find((t) => t.id === id);
 export const colore = (meta: Meta | null, tagId: string | null): string => materiaDi(meta, tagId)?.color ?? 'var(--attenuato)';
 
+/** Il colore di una linea sottile: un poco verso l'inchiostro, così il giallo si vede anche sul chiaro. */
+export const tratto = (c: string): string => `color-mix(in srgb, ${c} 78%, var(--inchiostro))`;
+
 /** "Verifica teorica", "Corso extrascolastico", "Interrogazione". */
 export function nomeTipo(meta: Meta | null, labelId: string | null, sub: string | null): string {
   const tipo = tipoDi(meta, labelId);
@@ -246,8 +249,14 @@ export function fraseOggi(eventi: Evento[], meta: Meta | null, adesso: Date): st
   const diOggi = giorni.get(chiave(adesso)) ?? [];
   const casa = diOggi.find((e) => aCasa(meta, e));
   const n = diOggi.filter((e) => !aCasa(meta, e)).length;
-  const prima = n === 0 ? (casa ? t('Oggi: {titolo}.', { titolo: casa.title }) : t('Oggi non hai impegni.')) : n === 1 ? t('Oggi hai un impegno.') : t('Oggi hai {n} impegni.', { n: inParole(n) });
   const verifiche = (k: string) => (giorni.get(k) ?? []).filter((e) => tipoDi(meta, e.label_id)?.name.startsWith('Verifica')).length;
+  // Le verifiche di oggi contano più di quelle dei prossimi giorni: si dicono subito.
+  const v = verifiche(chiave(adesso));
+  const prima = n === 0 ? (casa ? t('Oggi: {titolo}.', { titolo: casa.title }) : t('Oggi non hai impegni.'))
+    : v === n ? (v === 1 ? t('Oggi hai una verifica.') : t('Oggi hai {n} verifiche.', { n: inParole(v) }))
+    : v === 0 ? (n === 1 ? t('Oggi hai un impegno.') : t('Oggi hai {n} impegni.', { n: inParole(n) }))
+    : v === 1 ? t('Oggi hai {n} impegni, tra cui una verifica.', { n: inParole(n) })
+    : t('Oggi hai {n} impegni, tra cui {v} verifiche.', { n: inParole(n), v: inParole(v) });
   const prossimi = Array.from({ length: 6 }, (_, i) => piuGiorni(adesso, i + 1));
   const quando = (d: Date, i: number) => (i === 0 ? t('Domani') : maiuscola(nomeGiorno(d)));
   const pieno = prossimi.findIndex((d) => verifiche(chiave(d)) >= 2);

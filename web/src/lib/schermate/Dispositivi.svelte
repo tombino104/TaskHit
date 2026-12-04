@@ -41,9 +41,9 @@
   }
 </script>
 
-<div class="schermata dispositivi">
+<div class="schermata con-menu dispositivi">
   <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
-  <h1 class="titolo sottolineato">{t('Dispositivi')}</h1>
+  <h1 class="titolo sottolineato">{t('Dispositivi collegati')}</h1>
 
   {#if errore}
     <p class="errore" role="alert">{errore}</p>
@@ -87,14 +87,14 @@
 {/if}
 
 <style>
-  .dispositivi { gap: 18px; }
-  .titolo { margin-top: -8px; font-size: 50px; line-height: .95; }
+  .dispositivi { gap: 16px; }
+  .titolo { margin-top: -8px; font-size: var(--t-5xl); line-height: .95; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--filetto); }
+  li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--filetto); }
   li :global(svg) { flex: none; }
-  .cosa { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--inchiostro-2); }
-  .nome { font-size: 24px; line-height: 1.1; color: var(--inchiostro); overflow-wrap: anywhere; }
+  .cosa { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--t-s); color: var(--inchiostro-2); }
+  .nome { font-size: var(--t-2xl); line-height: 1.1; color: var(--inchiostro); overflow-wrap: anywhere; }
   .tenue { color: var(--attenuato); }
   strong { font-weight: 600; color: var(--accento); }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  form { display: flex; flex-direction: column; gap: 16px; }
 </style>

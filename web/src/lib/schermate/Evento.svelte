@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { invioAdAppChiusa } from '../coda';
   import { t } from '../i18n';
   import Avatar from '../ui/Avatar.svelte';
@@ -278,7 +279,7 @@
     <Foglio titolo={t('Promemoria')} onclose={() => (foglio = '')}>
       <p class="lede">{t('Avvisi scelti:')} <strong>{testoAvvisi(evento.alerts)}</strong>.</p>
       <p class="nota">{notifiche.attive ? t('Gli avvisi arrivano come notifica su questo dispositivo.') : t('Per ricevere gli avvisi attiva le notifiche su questo dispositivo.')}</p>
-      {#if !notifiche.attive}<a href="#/aspetto" class="pulsante grande">{t('Vai alle notifiche')}</a>{/if}
+      {#if !notifiche.attive}<a href="#/notifiche" class="pulsante grande">{t('Vai alle notifiche')}</a>{/if}
       <a href="#/modifica/{evento.id}" class="pulsante pieno grande">{t('Cambia avvisi')}</a>
     </Foglio>
   {:else if foglio === 'elimina'}
@@ -291,7 +292,7 @@
         <label class="campo"><span class="dato">{t('Nota per chi approva · facoltativa')}</span><input bind:value={nota} maxlength="300" placeholder={maiuscola(t('perché va eliminato?'))} /></label>
       {/if}
       {#if scegliQuante}
-        <div role="radiogroup" aria-label={t('Evento ricorrente')} class="segmenti quante">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Evento ricorrente')} class="segmenti quante">
           <button type="button" role="radio" aria-checked={quante === 'una'} onclick={() => (quante = 'una')}>{t('Solo questa data')}</button>
           <button type="button" role="radio" aria-checked={quante === 'seguenti'} onclick={() => (quante = 'seguenti')}>{t('Anche le successive ({n})', { n: dopo.length })}</button>
         </div>
@@ -305,7 +306,7 @@
 {/if}
 
 <style>
-  :global(.quante > *) { min-height: 44px; font-size: 14px; }
+  :global(.quante > *) { min-height: 44px; font-size: var(--t-m); }
   .dettaglio { overflow-x: clip; line-height: 1.5; min-height: 100dvh; padding-bottom: calc(120px + var(--basso)); touch-action: pan-y pinch-zoom; }
   .freccia { display: none; }
   header { min-height: 318px; display: flex; }
@@ -317,41 +318,41 @@
   header :focus-visible { outline-color: currentColor; }
   .quando { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   .giorno { display: flex; flex-direction: column; }
-  .giorno .mono { font-size: 12px; letter-spacing: .1em; }
+  .giorno .mono { font-size: var(--t-s); letter-spacing: .1em; }
   .numero { font-family: var(--font-titoli); font-size: clamp(140px, 45vw, 176px); line-height: .78; letter-spacing: -.03em; }
-  .ore { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; letter-spacing: .06em; padding: 0 8px 4px 0; }
-  .ora { font-size: 18px; letter-spacing: 0; }
-  .corpo { max-width: 620px; margin: 0 auto; padding: 22px 24px 0; display: flex; flex-direction: column; gap: 18px; }
-  .etichette { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .ore { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--t-s); letter-spacing: .06em; padding: 0 8px 4px 0; }
+  .ora { font-size: var(--t-xl); letter-spacing: 0; }
+  .corpo { max-width: 620px; margin: 0 auto; padding: 22px 24px 0; display: flex; flex-direction: column; gap: 16px; }
+  .etichette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .tipo { min-height: 26px; padding: 0 10px; border: 1px solid var(--inchiostro); display: inline-flex; align-items: center; color: var(--inchiostro); }
   .materia { display: inline-flex; align-items: center; gap: 6px; }
   .materia .quadratino { width: 9px; height: 9px; }
   h1 { font-size: clamp(40px, 13vw, 50px); line-height: .98; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
-  .stato { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; font-size: 13.5px; border: 1.5px dotted var(--attenuato); }
+  .stato { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; font-size: var(--t-m); border: 1.5px dotted var(--attenuato); }
   .stato.programmato { border: 1.5px dashed var(--inchiostro-2); }
   .stato.rifiutato { border-color: var(--accento); }
   .stato strong { display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .stato .pulsante { margin-top: 4px; }
   .autore { display: flex; gap: 12px; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid var(--filetto); }
-  .autore div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--inchiostro-2); }
+  .autore div { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-s); color: var(--inchiostro-2); }
   .autore strong { color: var(--inchiostro); font-weight: 600; }
   .scheda-dati { grid-template-columns: 96px minmax(0, 1fr); }
   .argomento { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
-  .argomento p { font-size: 16px; line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; display: flow-root; }
+  .argomento p { font-size: var(--t-l); line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; display: flow-root; }
   /* Capolettera rialzato: la prima riga poggia sulla stessa base della lettera grande. */
-  .argomento p::first-letter { font-family: var(--font-titoli); font-size: 66px; line-height: 1; padding-right: 1px; color: var(--accento); }
+  .argomento p::first-letter { font-family: var(--font-titoli); font-size: var(--t-6xl); line-height: 1; padding-right: 1px; color: var(--accento); }
   summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--filetto); cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .cronologia[open] summary { margin-bottom: 8px; }
   .cronologia[open] summary :global(svg) { transform: rotate(90deg); }
   ol { margin-left: 4px; border-left: 1px solid var(--inchiostro); }
-  li { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 6px 0 10px 16px; font-size: 14px; }
-  li .mono { font-size: 11px; }
+  li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 6px 0 10px 16px; font-size: var(--t-m); }
+  li .mono { font-size: var(--t-xs); }
   li i { position: absolute; left: -5px; top: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--sfondo); border: 1px solid var(--inchiostro); }
   li i.ultima { background: var(--accento); border-color: var(--accento); }
   .strumenti { position: fixed; z-index: 10; left: 50%; bottom: calc(24px + var(--basso)); transform: translateX(-50%); display: flex; align-items: center; background: var(--inchiostro); color: var(--sfondo); border-radius: 30px; padding: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); white-space: nowrap; }
   .strumenti a, .strumenti button { color: var(--sfondo); height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 24px; }
-  .modifica { padding: 0 18px; gap: 8px; font-size: 14px; font-weight: 500; }
+  .modifica { padding: 0 18px; gap: 8px; font-size: var(--t-m); font-weight: 500; }
   .strumenti button { width: 52px; }
   .strumenti span { width: 1px; height: 22px; background: rgba(127, 127, 127, .45); }
   @media (min-width: 900px) { header .interno { padding-top: 28px; } .strumenti { left: calc(50% + var(--barra) / 2); } }

@@ -184,28 +184,28 @@
   .pagina { min-height: 100dvh; display: flex; flex-direction: column; }
   .setup { flex: 1; max-width: 480px; padding-bottom: 28px; }
   .testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .testa .marchio { font-size: 26px; }
+  .testa .marchio { font-size: var(--t-3xl); }
   .testa .dato { letter-spacing: .1em; }
   .avanzamento { display: flex; flex-direction: column; gap: 8px; }
   .avanzamento div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .avanzamento i { height: 3px; background: var(--filetto); }
   .avanzamento i.fatto { background: var(--inchiostro); }
   header { display: flex; flex-direction: column; gap: 8px; }
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
   form { display: flex; flex-direction: column; gap: 16px; }
-  .campo .nota { font-size: 12px; padding-top: 4px; }
+  .campo .nota { font-size: var(--t-s); padding-top: 4px; }
   .elenco > li { min-height: 54px; }
-  .grande.serif { font-size: 26px; }
+  .grande.serif { font-size: var(--t-3xl); }
   .aggiungi { width: 100%; margin-top: 12px; min-height: 44px; }
   .dopo { margin-top: 12px; }
-  .riquadro { margin-top: 18px; padding: 12px 14px; }
-  .codice { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-dati); font-size: 22px; letter-spacing: .12em; }
+  .riquadro { margin-top: 16px; padding: 12px 14px; }
+  .codice { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-dati); font-size: var(--t-2xl); letter-spacing: .12em; }
   .codice .collegamento { font-family: var(--font-testo); letter-spacing: 0; }
   .backup { min-height: 56px; display: flex; align-items: center; border-bottom: 1px solid var(--filetto); }
   footer { position: sticky; bottom: 0; background: var(--sfondo); border-top: 1px solid var(--filetto); }
   footer div { max-width: 480px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px calc(18px + var(--basso)); }
   footer .pulsante { flex: 1; max-width: 220px; }
-  .indietro { min-height: 52px; padding: 0 6px; font-size: 15px; }
+  .indietro { min-height: 52px; padding: 0 6px; font-size: var(--t-b); }
   .ripristino { align-self: center; cursor: pointer; }
   .ripristino:focus-within { outline: 2px solid var(--accento); outline-offset: 2px; }
 </style>

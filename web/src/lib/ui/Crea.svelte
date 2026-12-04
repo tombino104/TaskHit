@@ -47,7 +47,7 @@
   .voci { display: flex; flex-direction: column; margin-top: -12px; }
   button { display: flex; align-items: center; gap: 16px; min-height: 68px; text-align: left; border-bottom: 1px solid var(--filetto); }
   button > span { display: flex; flex-direction: column; gap: 2px; }
-  strong { font-family: var(--font-titoli); font-weight: 400; font-size: 24px; line-height: 1.1; }
-  span span { font-size: 13px; color: var(--inchiostro-2); }
+  strong { font-family: var(--font-titoli); font-weight: 400; font-size: var(--t-2xl); line-height: 1.1; }
+  span span { font-size: var(--t-s); color: var(--inchiostro-2); }
   button:disabled { color: var(--attenuato); }
 </style>

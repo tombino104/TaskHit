@@ -15,5 +15,5 @@
 </div>
 
 <style>
-  .blocco { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-left: 3px solid var(--accento); background: var(--superficie); font-size: 14px; overflow-wrap: anywhere; }
+  .blocco { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-left: 3px solid var(--accento); background: var(--superficie); font-size: var(--t-m); overflow-wrap: anywhere; }
 </style>

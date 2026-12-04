@@ -1,5 +1,6 @@
 <!-- Aprire le interrogazioni a turno: argomento, materia e le date con i loro posti. -->
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { untrack } from 'svelte';
   import { t } from '../i18n';
   import Icona from '../ui/Icona.svelte';
@@ -79,7 +80,7 @@
         <input class="titolo-turni" bind:value={titolo} maxlength="120" placeholder={t('Su cosa si viene interrogati?')} />
       </label>
 
-      <div role="radiogroup" aria-label={t('Materia')} class="scelte">
+      <div role="radiogroup" {@attach frecce} aria-label={t('Materia')} class="scelte">
         {#each app.meta?.tags.filter((x) => !x.mia) ?? [] as m (m.id)}
           <button type="button" role="radio" class="scelta materia" aria-checked={materia === m.id} onclick={() => (materia = materia === m.id ? null : m.id)}>
             <i class="quadratino grande" style:background={m.color}></i>{m.name}
@@ -117,7 +118,7 @@
 
       <div class="righe">
         <RigaCampo nome={t('Chiusura prenotazioni')} valore={testoChiusura} bind:aperta={aperte.chiusura}>
-          <div role="radiogroup" aria-label={t('Chiusura prenotazioni')} class="segmenti scegli">
+          <div role="radiogroup" {@attach frecce} aria-label={t('Chiusura prenotazioni')} class="segmenti scegli">
             <button type="button" role="radio" aria-checked={!chiude} onclick={() => (chiude = false)}>{t('Nessuna')}</button>
             <button type="button" role="radio" aria-checked={chiude} onclick={() => (chiude = true)}>{t('Entro il…')}</button>
           </div>
@@ -147,23 +148,23 @@
 <style>
   .pagina { width: 100%; max-width: 620px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
   header { padding: var(--alto) 16px 10px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--filetto); }
-  header .dato { font-size: 11px; letter-spacing: .1em; }
+  header .dato { font-size: var(--t-xs); letter-spacing: .1em; }
   form { flex: 1; display: flex; flex-direction: column; gap: 24px; padding-top: 18px; }
   form > :not(footer) { margin-left: 24px; margin-right: 24px; }
   .titolo-turni.titolo-turni { font-family: var(--font-titoli); font-size: clamp(28px, 9vw, 36px); line-height: 1.1; padding: 4px 0 8px; }
   legend { padding: 0 0 10px; }
-  .data { display: flex; flex-direction: column; gap: 10px; padding: 0 0 16px; margin-bottom: 14px; border-bottom: 1px solid var(--filetto); }
-  .quando { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .posti { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+  .data { display: flex; flex-direction: column; gap: 8px; padding: 0 0 16px; margin-bottom: 12px; border-bottom: 1px solid var(--filetto); }
+  .quando { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .posti { display: flex; align-items: center; gap: 12px; font-size: var(--t-m); }
   .posti > span { margin-right: auto; }
-  output { min-width: 2ch; text-align: center; font-size: 18px; }
+  output { min-width: 2ch; text-align: center; font-size: var(--t-xl); }
   .tondo:disabled { opacity: .35; }
   .togli { min-height: 36px; }
   .aggiungi { width: 100%; }
   .righe { display: flex; flex-direction: column; border-top: 1px solid var(--filetto); }
-  .scegli { margin-bottom: 14px; }
+  .scegli { margin-bottom: 12px; }
   textarea { width: 100%; }
   footer { position: sticky; bottom: 0; z-index: 5; margin-top: auto; background: var(--sfondo); border-top: 1px solid var(--filetto); }
-  footer div { display: flex; flex-direction: column; gap: 10px; padding: 14px 24px calc(16px + var(--basso)); }
-  .spiegazione { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; color: var(--inchiostro-2); }
+  footer div { display: flex; flex-direction: column; gap: 8px; padding: 14px 24px calc(16px + var(--basso)); }
+  .spiegazione { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-s); line-height: 1.4; color: var(--inchiostro-2); }
 </style>

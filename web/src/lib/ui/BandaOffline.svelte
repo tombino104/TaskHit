@@ -29,10 +29,10 @@
 
 <style>
   .banda { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, calc(env(safe-area-inset-top) + 8px)) var(--margine) 12px; background: #FFD6C2; color: #3B1507; border-bottom: 2px solid #C2410C; }
-  .voce { gap: 2px; font-size: 13px; }
-  strong { font-size: 15.5px; font-weight: 600; }
-  .quando { font-family: var(--font-dati); font-size: 11px; }
-  button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid currentColor; font-size: 13.5px; }
+  .voce { gap: 2px; font-size: var(--t-s); }
+  strong { font-size: var(--t-b); font-weight: 600; }
+  .quando { font-family: var(--font-dati); font-size: var(--t-xs); }
+  button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid currentColor; font-size: var(--t-m); }
   /* La tacca del telefono è già coperta dalla banda. */
   .banda + :global(.schermata) { --alto: 18px; }
   :global(:root[data-tipo='scuro']) .banda { background: #4C2414; color: #FFE4D6; border-bottom-color: #F97316; }

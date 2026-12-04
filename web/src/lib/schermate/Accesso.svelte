@@ -119,8 +119,8 @@
   .accesso, .schermata { max-width: 480px; }
   .testa { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--inchiostro); padding-bottom: 12px; }
   header { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
+  form { display: flex; flex-direction: column; gap: 16px; }
   form .pulsante { margin-top: 6px; }
   .collegamento { align-self: center; }
   .vecchio { margin-top: -14px; color: var(--attenuato); }

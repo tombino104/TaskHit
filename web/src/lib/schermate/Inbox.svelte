@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   import Annunci from '../ui/Annunci.svelte';
   import Approvazioni from '../ui/Approvazioni.svelte';
@@ -131,7 +132,7 @@
   {:else if scheda === 'approvazioni'}
     <Approvazioni />
   {:else}
-  <div role="radiogroup" aria-label={t('Filtra per tipo di modifica')} class="filtri">
+  <div role="radiogroup" {@attach frecce} aria-label={t('Filtra per tipo di modifica')} class="filtri">
     {#each FILTRI as [id, nome] (id)}
       <button type="button" role="radio" class="scelta" aria-checked={filtro === id} onclick={() => (filtro = id)}>{nome}</button>
     {/each}
@@ -179,33 +180,33 @@
 </div>
 
 <style>
-  .inbox { gap: 14px; }
+  .inbox { gap: 12px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   .comandi { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
-  .comandi .collegamento { min-height: 32px; font-size: 13px; }
-  h1 { font-size: 64px; line-height: .9; }
-  .filtri { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
-  .filtri .scelta { flex: none; min-height: 34px; font-size: 13px; }
+  .comandi .collegamento { min-height: 32px; font-size: var(--t-s); }
+  h1 { font-size: var(--t-6xl); line-height: .9; }
+  .filtri { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+  .filtri .scelta { flex: none; min-height: 36px; padding: 0 10px; font-size: var(--t-s); }
   section { display: flex; flex-direction: column; }
   h2 { margin-top: 8px; }
   .scorri { position: relative; overflow: hidden; border-bottom: 1px solid var(--filetto); }
-  .sotto { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; background: var(--accento); color: var(--su-accento); font-size: 13px; font-weight: 600; opacity: var(--tiro, 0); }
+  .sotto { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; background: var(--accento); color: var(--su-accento); font-size: var(--t-s); font-weight: 600; opacity: var(--tiro, 0); }
   .scorri:global([data-verso='destra']) .sotto { justify-content: flex-start; }
   .scorri:global([data-verso='sinistra']) .sotto { justify-content: flex-end; }
   .scorri .voce-inbox { position: relative; background: var(--sfondo); touch-action: pan-y; transition: transform .2s ease; }
-  .segna-una { position: relative; background: var(--sfondo); width: 100%; text-align: left; padding: 0 0 12px; font-size: 12.5px; }
+  .segna-una { position: relative; background: var(--sfondo); width: 100%; text-align: left; padding: 0 0 12px; font-size: var(--t-s); }
   .voce-inbox { display: flex; flex-direction: column; gap: 4px; padding: 12px 0 8px; }
   .testa { display: flex; align-items: center; justify-content: space-between; letter-spacing: .07em; }
   .testa .accento { color: var(--accento); }
   .testa .pieno { color: var(--inchiostro); }
   .testa .tenue { display: flex; align-items: center; gap: 8px; }
   .testa i { width: 8px; height: 8px; border-radius: 50%; background: var(--accento); }
-  .nome { font-family: var(--font-titoli); font-size: 25px; line-height: 1.08; overflow-wrap: anywhere; }
+  .nome { font-family: var(--font-titoli); font-size: var(--t-2xl); line-height: 1.08; overflow-wrap: anywhere; }
   .eliminato .nome { text-decoration: line-through; color: var(--attenuato); }
-  .riga { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--inchiostro-2); }
-  .differenza { margin-top: 4px; display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 8px 10px; background: var(--superficie); border: 1px solid var(--filetto); font-family: var(--font-dati); font-size: 12px; overflow-wrap: anywhere; }
+  .riga { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--inchiostro-2); }
+  .differenza { margin-top: 4px; display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 8px 10px; background: var(--superficie); border: 1px solid var(--filetto); font-family: var(--font-dati); font-size: var(--t-s); overflow-wrap: anywhere; }
   s { color: var(--attenuato); }
   strong { font-weight: 500; }
-  .chi { font-size: 12.5px; color: var(--attenuato); }
-  .vuoto { padding: 18px 0; font-size: 14px; color: var(--attenuato); text-wrap: pretty; }
+  .chi { font-size: var(--t-s); color: var(--attenuato); }
+  .vuoto { padding: 18px 0; font-size: var(--t-m); color: var(--attenuato); text-wrap: pretty; }
 </style>

@@ -31,9 +31,9 @@
 <style>
   section { display: flex; flex-direction: column; }
   h2 { padding-bottom: 4px; }
-  a { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--filetto); }
+  a { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--filetto); }
   .quadratino { flex: none; }
-  .nome { flex: 1; min-width: 0; font-family: var(--font-titoli); font-size: 22px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .stato { flex: none; font-size: 13px; color: var(--inchiostro-2); }
+  .nome { flex: 1; min-width: 0; font-family: var(--font-titoli); font-size: var(--t-2xl); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stato { flex: none; font-size: var(--t-s); color: var(--inchiostro-2); }
   .scegli { color: var(--accento); font-weight: 600; }
 </style>

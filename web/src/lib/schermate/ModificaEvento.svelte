@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { invioAdAppChiusa } from '../coda';
   import { t } from '../i18n';
   import { untrack } from 'svelte';
   import Foglio from '../ui/Foglio.svelte';
   import Interruttore from '../ui/Interruttore.svelte';
   import Icona from '../ui/Icona.svelte';
+  import { ridotte } from '../anima';
   import Sblocco from '../ui/Sblocco.svelte';
   import CampoData from '../ui/CampoData.svelte';
   import CampoOrario from '../ui/CampoOrario.svelte';
@@ -136,6 +138,13 @@
   const testoAvvisi = $derived(AVVISI.filter((a) => avvisi.includes(a.id)).map((a) => a.nome).join(', ') || t('Nessuno'));
   const testoUscita = $derived(esce === 'poi' ? `${giornoScritto(giornoUscita)}, ${oraUscita}` : t('Subito'));
 
+  /** Quanti impegni dello stesso giorno si elencano subito. */
+  const PROVE_IN_VISTA = 2;
+  const cosaCe = (e: { title: string; tag_id: string | null }) => [e.title, app.meta?.tags.find((m) => m.id === e.tag_id)?.name].filter(Boolean).join(' · ');
+
+  let campoTitolo = $state<HTMLInputElement>();
+  const senzaTitolo = $derived(!!errore && !titolo.trim());
+
   /** L'errore si mostra in fondo; la riga che lo riguarda si apre da sola. */
   function ferma(testo: string, riga?: keyof typeof aperte) {
     errore = testo;
@@ -154,7 +163,12 @@
 
   async function salva(ev: SubmitEvent) {
     ev.preventDefault(); errore = '';
-    if (!titolo.trim()) return ferma(t('Scrivi un titolo.'));
+    if (!titolo.trim()) {
+      // Il campo sta in cima, spesso fuori vista: ci si torna sopra con il cursore.
+      campoTitolo?.focus({ preventScroll: true });
+      campoTitolo?.scrollIntoView({ block: 'center', behavior: ridotte() ? 'auto' : 'smooth' });
+      return ferma(t('Scrivi un titolo.'));
+    }
     if (!giorno || (!intero && !dalle) || (durata === 'piu' && !ultimo)) return ferma(intero ? t('Scegli le date.') : t('Scegli data e ora.'), 'quando');
     if (durata === 'piu' && ultimo <= giorno) return ferma(t('L\'ultimo giorno deve venire dopo il primo.'), 'quando');
     const inizio = aSecondi(giorno, intero ? '00:00' : dalle);
@@ -246,12 +260,12 @@
     <form onsubmit={salva} novalidate>
       <label class="campo">
         <span class="dato">{t('Titolo')}</span>
-        <input class="titolo-evento" bind:value={titolo} maxlength="120" placeholder={t('Di cosa si tratta?')} />
+        <input class="titolo-evento" bind:this={campoTitolo} bind:value={titolo} aria-invalid={senzaTitolo || undefined} aria-describedby={senzaTitolo ? 'errore-evento' : undefined} maxlength="120" placeholder={t('Di cosa si tratta?')} />
       </label>
 
       <fieldset>
         <legend class="nascosto">{t('Tipo · etichetta')}</legend>
-        <div role="radiogroup" aria-label={t('Tipo')} class="scelte">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Tipo')} class="scelte">
           {#each app.meta?.labels.filter((x) => !x.hidden) ?? [] as x (x.id)}
             <button type="button" role="radio" class="scelta tipo" aria-checked={tipo === x.id} disabled={privato && alunno && !x.personal} onclick={() => scegliTipo(x.id)}>{t(x.name)}</button>
           {/each}
@@ -260,7 +274,7 @@
           {/if}
         </div>
         {#if scelto?.subs.length}
-          <div role="radiogroup" aria-label={t('Modalità')} class="modi">
+          <div role="radiogroup" {@attach frecce} aria-label={t('Modalità')} class="modi">
             {#each scelto.subs as s (s)}
               <button type="button" role="radio" aria-checked={sotto === s} onclick={() => (sotto = s)}><span aria-hidden="true"><i></i></span>{nomeModo(s)}</button>
             {/each}
@@ -269,8 +283,8 @@
       </fieldset>
 
       <fieldset>
-        <legend class="nascosto">{t('Materia · tag')}</legend>
-        <div role="radiogroup" aria-label={t('Materia')} class="scelte">
+        <legend class="nascosto">{t('Materia')}</legend>
+        <div role="radiogroup" {@attach frecce} aria-label={t('Materia')} class="scelte">
           {#each app.meta?.tags.filter((x) => privato || !x.mia) ?? [] as m (m.id)}
             <button type="button" role="radio" class="scelta materia" aria-checked={materia === m.id} onclick={() => (materia = materia === m.id ? null : m.id)}>
               <i class="quadratino grande" style:background={m.color}></i>{m.name}
@@ -278,14 +292,14 @@
             </button>
           {/each}
           {#if rappresentante || privato}
-            <button type="button" class="scelta nuova" onclick={apriMateria}>{rappresentante ? t('+ Nuovo tag') : t('+ Sezione mia')}</button>
+            <button type="button" class="scelta nuova" onclick={apriMateria}>{rappresentante ? t('+ Nuova materia') : t('+ Sezione mia')}</button>
           {/if}
         </div>
       </fieldset>
 
       <div class="righe">
         <RigaCampo nome={t('Quando')} valore={testoQuando} bind:aperta={aperte.quando}>
-        <div role="radiogroup" aria-label={t('Durata')} class="segmenti durata">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Durata')} class="segmenti durata">
           <button type="button" role="radio" aria-checked={durata === 'uno'} onclick={() => scegliDurata('uno')}>{t('Un giorno')}</button>
           <button type="button" role="radio" aria-checked={durata === 'piu'} onclick={() => scegliDurata('piu')}>{t('Più giorni')}</button>
         </div>
@@ -301,7 +315,7 @@
         </RigaCampo>
         {#if ripetibile}
           <RigaCampo nome={t('Ripeti')} valore={testoRipete} bind:aperta={aperte.ripete}>
-          <div role="radiogroup" aria-label={t('Ripeti')} class="segmenti durata">
+          <div role="radiogroup" {@attach frecce} aria-label={t('Ripeti')} class="segmenti durata">
             <button type="button" role="radio" aria-checked={ripete === 'no'} onclick={() => scegliRipete('no')}>{t('No')}</button>
             <button type="button" role="radio" aria-checked={ripete === 'si'} onclick={() => scegliRipete('si')}>{t('Ogni settimana')}</button>
           </div>
@@ -328,8 +342,15 @@
         {#if giaPreso?.prove.length && eProva(app.meta, tipo)}
           <p class="gia" role="status">
             <strong>{t('Quel giorno c’è già:')}</strong>
-            {#each giaPreso.prove as e (e.id)}<span>{[e.title, app.meta?.tags.find((m) => m.id === e.tag_id)?.name].filter(Boolean).join(' · ')}</span>{/each}
+            {#each giaPreso.prove.slice(0, PROVE_IN_VISTA) as e (e.id)}<span>{cosaCe(e)}</span>{/each}
           </p>
+          {#if giaPreso.prove.length > PROVE_IN_VISTA}
+            <!-- Un elenco lungo spingeva giù il resto del modulo: il resto si apre a richiesta. -->
+            <details class="altre">
+              <summary>{t('Mostra tutte ({n})', { n: giaPreso.prove.length })}</summary>
+              {#each giaPreso.prove.slice(PROVE_IN_VISTA) as e (e.id)}<span>{cosaCe(e)}</span>{/each}
+            </details>
+          {/if}
         {/if}
 
         {#if privato}
@@ -337,7 +358,7 @@
         {:else}
           <RigaCampo nome={t('Per chi')} valore={testoPer} bind:aperta={aperte.per}>
           <div class="per">
-            <div role="radiogroup" aria-label={t('Destinatario')} class="segmenti">
+            <div role="radiogroup" {@attach frecce} aria-label={t('Destinatario')} class="segmenti">
               <button type="button" role="radio" aria-checked={per === 'classe'} onclick={() => (per = 'classe')}>{t('Classe')}</button>
               <button type="button" role="radio" aria-checked={per === 'alunno'} onclick={() => (per = 'alunno')}>{t('Alunno')}</button>
             </div>
@@ -361,7 +382,7 @@
         {/if}
 
         <RigaCampo nome={t('Visibilità')} valore={privato ? t('Privato') : t('Pubblico')} bind:aperta={aperte.visibilita}>
-        <div role="radiogroup" aria-label={t('Visibilità')} class="visibilita">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Visibilità')} class="visibilita">
           {#each [false, true] as p (p)}
             {@const motivo = esistente && esistente.privato !== p ? t('La visibilità non si cambia dopo la creazione.')
               : !p && !gruppiMiei.length ? (alunno ? t('Disponibile solo in un gruppo di lavoro.') : t('Serve far parte di un gruppo.')) : ''}
@@ -392,7 +413,7 @@
 
         {#if programmabile}
           <RigaCampo nome={t('Pubblicazione')} valore={testoUscita} bind:aperta={aperte.uscita}>
-          <div role="radiogroup" aria-label={t('Pubblicazione')} class="segmenti durata">
+          <div role="radiogroup" {@attach frecce} aria-label={t('Pubblicazione')} class="segmenti durata">
             <button type="button" role="radio" aria-checked={esce === 'subito'} onclick={() => (esce = 'subito')}>{t('Subito')}</button>
             <button type="button" role="radio" aria-checked={esce === 'poi'} onclick={() => (esce = 'poi')}>{t('Programmata')}</button>
           </div>
@@ -408,7 +429,7 @@
       </div>
 
       {#if dopo.length}
-        <div role="radiogroup" aria-label={t('Evento ricorrente')} class="segmenti applica">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Evento ricorrente')} class="segmenti applica">
           <button type="button" role="radio" aria-checked={applica === 'una'} onclick={() => (applica = 'una')}>{t('Solo questa data')}</button>
           <button type="button" role="radio" aria-checked={applica === 'seguenti'} onclick={() => (applica = 'seguenti')}>{t('Anche le successive ({n})', { n: dopo.length })}</button>
         </div>
@@ -420,7 +441,7 @@
 
       <footer>
         <div>
-          {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+          {#if errore}<p class="errore" id="errore-evento" role="alert">{errore}</p>{/if}
           <p class="spiegazione"><Icona nome="info" size={16} /><span>{app.online ? testi.nota
             : rimandabile ? t('Il server non risponde: l’evento resta su questo dispositivo e parte da solo appena torna.')
             : t('Sei offline: per salvare serve la connessione.')}</span></p>
@@ -463,51 +484,54 @@
 <style>
   .pagina { width: 100%; max-width: 620px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
   header { padding: var(--alto) 16px 10px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--filetto); }
-  header .dato { font-size: 11px; letter-spacing: .1em; }
+  header .dato { font-size: var(--t-xs); letter-spacing: .1em; }
   form { flex: 1; display: flex; flex-direction: column; gap: 24px; padding-top: 18px; }
   form > :not(footer) { margin-left: 24px; margin-right: 24px; }
   .titolo-evento.titolo-evento { font-family: var(--font-titoli); font-size: clamp(30px, 10vw, 38px); line-height: 1.1; padding: 4px 0 8px; }
-  .modi { display: flex; flex-wrap: wrap; gap: 18px; padding-top: 12px; }
-  .modi button { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+  .modi { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 12px; }
+  .modi button { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--t-m); }
   .modi span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--inchiostro); display: flex; align-items: center; justify-content: center; }
   .modi i { width: 8px; height: 8px; border-radius: 50%; }
   .modi [aria-checked='true'] i { background: var(--inchiostro); }
   /* La data sta su una riga sua: le due ore, con i loro menù, non ci starebbero di fianco sul telefono. */
-  .quando { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .quando { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .quando:not(.date) > :global(:first-child) { grid-column: 1 / -1; }
   .quando.intero { grid-template-columns: minmax(0, 1fr); }
   .quando.date { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .settimana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+  .settimana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
   .settimana .scelta { padding: 0; justify-content: center; }
-  .applica > * { min-height: 44px; font-size: 14px; }
+  .applica > * { min-height: 44px; font-size: var(--t-m); }
   .mia { display: inline-flex; color: var(--attenuato); }
-  .durata { margin-bottom: 14px; }
-  .durata > * { min-height: 40px; font-size: 14px; }
-  .attenzione, .gia { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+  .durata { margin-bottom: 12px; }
+  .durata > * { min-height: 44px; font-size: var(--t-m); }
+  .attenzione, .gia { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 10px 12px; font-size: var(--t-s); line-height: 1.4; overflow-wrap: anywhere; }
   .attenzione { background: #F6CFC4; color: #4A1608; }
   .gia { border: 1px solid var(--filetto); background: var(--superficie); }
-  .per { display: flex; align-items: stretch; gap: 10px; }
+  .altre { display: flex; flex-direction: column; font-size: var(--t-s); line-height: 1.4; overflow-wrap: anywhere; }
+  .altre summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accento); text-decoration: underline; text-underline-offset: 3px; }
+  .altre span { display: block; padding: 0 12px; }
+  .per { display: flex; align-items: stretch; gap: 8px; }
   .per .segmenti > * { flex: none; padding: 0 14px; }
   .per .campo { flex: 1; min-width: 0; }
-  .alunno { margin-top: 10px; }
+  .alunno { margin-top: 8px; }
   .tenue { color: var(--inchiostro-2); }
-  .visibilita { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .visibilita { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .visibilita button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 14px 12px; text-align: left; border: 1px solid var(--filetto); min-height: 112px; }
   .visibilita [aria-checked='true'] { border: 1.5px solid var(--inchiostro); background: var(--superficie); }
-  .nome { font-family: var(--font-titoli); font-size: 24px; line-height: 1; }
-  .spiega { font-size: 12.5px; line-height: 1.35; color: var(--inchiostro-2); }
+  .nome { font-family: var(--font-titoli); font-size: var(--t-2xl); line-height: 1; }
+  .spiega { font-size: var(--t-s); line-height: 1.35; color: var(--inchiostro-2); }
   .segno { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); display: flex; align-items: center; justify-content: center; }
   .facoltativo { color: var(--attenuato); text-transform: none; letter-spacing: 0; }
   .descrizione { display: flex; flex-direction: column; }
   .righe { display: flex; flex-direction: column; border-top: 1px solid var(--filetto); }
-  .riga-fissa { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: 14px; border-bottom: 1px solid var(--filetto); }
+  .riga-fissa { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: var(--t-m); border-bottom: 1px solid var(--filetto); }
   .righe .attenzione, .righe .gia { margin: 10px 0; }
   .righe .collegamento { align-self: flex-start; margin: 8px 0; }
   footer { position: sticky; bottom: 0; z-index: 5; margin-top: auto; background: var(--sfondo); border-top: 1px solid var(--filetto); }
-  footer div { display: flex; flex-direction: column; gap: 10px; padding: 14px 24px calc(16px + var(--basso)); }
-  .spiegazione { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; color: var(--inchiostro-2); }
-  .spiegazione :global(svg) { margin-top: 1px; }
-  form.breve { padding: 0; gap: 18px; }
+  footer div { display: flex; flex-direction: column; gap: 8px; padding: 14px 24px calc(16px + var(--basso)); }
+  .spiegazione { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-s); line-height: 1.4; color: var(--inchiostro-2); }
+  .spiegazione :global(svg) { margin-top: 2px; }
+  form.breve { padding: 0; gap: 16px; }
   form.breve > * { margin: 0; }
   .colore { display: flex; align-items: center; justify-content: space-between; }
   .colore input { width: 64px; height: 44px; padding: 2px; border: 1px solid var(--filetto); background: var(--superficie); }

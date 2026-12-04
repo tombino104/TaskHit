@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   // Il rappresentante compone i gruppi di un lavoro, oppure sposta le persone tra gruppi già creati.
   import { untrack } from 'svelte';
@@ -85,7 +86,7 @@
       {/if}
       <fieldset>
         <legend class="dato">{t('Durata')}</legend>
-        <div role="radiogroup" aria-label={t('Durata')} class="segmenti">
+        <div role="radiogroup" {@attach frecce} aria-label={t('Durata')} class="segmenti">
           {#each DURATE as [n, testo] (n)}<button type="button" role="radio" aria-checked={giorni === n} onclick={() => (giorni = n)}>{testo}</button>{/each}
         </div>
         <label class="giorni">{t('oppure')} <input type="number" min="1" max={MAX_GIORNI} bind:value={giorni} /> {t('giorni')} <span class="nota">{t('(massimo {max})', { max: MAX_GIORNI })}</span></label>
@@ -115,8 +116,8 @@
   .torna { margin-bottom: -8px; }
   .titolo { font-size: clamp(40px, 11vw, 54px); overflow-wrap: anywhere; }
   legend { padding: 0 0 8px; }
-  .giorni { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; font-size: 14px; }
-  .giorni input { width: 72px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--filetto); background: var(--superficie); font-size: 16px; }
+  .giorni { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; font-size: var(--t-m); }
+  .giorni input { width: 72px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--filetto); background: var(--superficie); font-size: var(--t-l); }
   .strumenti { display: flex; flex-wrap: wrap; gap: 8px; }
   .strumenti .pulsante { flex: 1; min-height: 42px; }
   footer { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 0 calc(8px + var(--basso)); background: var(--sfondo); border-top: 1px solid var(--filetto); }

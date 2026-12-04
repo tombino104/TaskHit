@@ -118,28 +118,28 @@
 {/if}
 
 <style>
-  .zona { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--filetto); background: var(--superficie); min-width: 0; }
+  .zona { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--filetto); background: var(--superficie); min-width: 0; }
   .zona.libere { border-style: dashed; border-color: var(--attenuato); background: transparent; }
   .zona.sopra { border-color: var(--accento); outline: 2px solid var(--accento); background: var(--accento-tenue); }
   .nomi { display: flex; flex-wrap: wrap; gap: 8px; }
   .gruppi { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-  .nome { display: inline-flex; align-items: center; min-height: 40px; max-width: 100%; padding: 0 12px 0 0; border: 1px solid var(--filetto); background: var(--sfondo); font-size: 14px; text-align: left; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .nome { display: inline-flex; align-items: center; min-height: 40px; max-width: 100%; padding: 0 12px 0 0; border: 1px solid var(--filetto); background: var(--sfondo); font-size: var(--t-m); text-align: left; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .nome[aria-pressed='true'] { border-color: var(--inchiostro); background: var(--inchiostro); color: var(--sfondo); }
   .nome.via { opacity: .35; }
-  .presa { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; align-self: stretch; width: 34px; flex: none; touch-action: none; }
+  .presa { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; align-self: stretch; width: 34px; flex: none; touch-action: none; }
   .presa i { width: 12px; height: 1.5px; background: currentColor; opacity: .55; }
   .testa { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 4px; }
-  .testa h2, .testa input { flex: 1; min-width: 0; font-size: 22px; line-height: 1.2; }
+  .testa h2, .testa input { flex: 1; min-width: 0; font-size: var(--t-2xl); line-height: 1.2; }
   .testa input { border: 0; background: transparent; padding: 4px 0; font-family: var(--font-titoli); }
   .testa .tondo { width: 36px; height: 36px; }
-  .testa .mono { font-size: 12px; }
+  .testa .mono { font-size: var(--t-s); }
   ul { display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .stella { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; min-width: 40px; justify-content: center; font-size: 12px; color: var(--attenuato); flex: none; }
+  .stella { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; min-width: 40px; justify-content: center; font-size: var(--t-s); color: var(--attenuato); flex: none; }
   .stella path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
   .stella[aria-pressed='true'] { color: var(--accento); font-weight: 600; }
   .stella[aria-pressed='true'] path { fill: currentColor; }
-  .vuoto { padding: 14px; text-align: center; font-size: 13px; color: var(--attenuato); border: 1px dashed var(--filetto); }
-  .qui { min-height: 44px; border: 1px solid var(--accento); color: var(--accento); font-size: 13.5px; font-weight: 500; }
-  .fantasma { position: fixed; z-index: 40; transform: translate(-50%, -120%); padding: 8px 14px; background: var(--inchiostro); color: var(--sfondo); font-size: 14px; pointer-events: none; white-space: nowrap; }
+  .vuoto { padding: 14px; text-align: center; font-size: var(--t-s); color: var(--attenuato); border: 1px dashed var(--filetto); }
+  .qui { min-height: 44px; border: 1px solid var(--accento); color: var(--accento); font-size: var(--t-m); font-weight: 500; }
+  .fantasma { position: fixed; z-index: 40; transform: translate(-50%, -120%); padding: 8px 14px; background: var(--inchiostro); color: var(--sfondo); font-size: var(--t-m); pointer-events: none; white-space: nowrap; }
 </style>

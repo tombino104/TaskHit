@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { passwordDebole } from '../password-debole';
   import { t } from '../i18n';
   // Password dimenticata: con la chiave di recupero, oppure con un codice dell'admin.
@@ -71,7 +72,7 @@
         : t('Se hai perso anche la chiave, chiedi un codice all\'admin. Vale 24 ore.')}</p>
     </header>
 
-    <div role="radiogroup" aria-label={t('Come recuperare')} class="strade">
+    <div role="radiogroup" {@attach frecce} aria-label={t('Come recuperare')} class="strade">
       <button type="button" role="radio" class="scelta" aria-checked={strada === 'chiave'} onclick={() => { strada = 'chiave'; errore = ''; }}>{t('Ho la chiave')}</button>
       <button type="button" role="radio" class="scelta" aria-checked={strada === 'codice'} onclick={() => { strada = 'codice'; errore = ''; }}>{t('Ho un codice dell\'admin')}</button>
     </div>
@@ -107,11 +108,11 @@
   .recupero { max-width: 480px; }
   .testa { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--inchiostro); padding-bottom: 12px; }
   header { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
   .strade { display: flex; flex-wrap: wrap; gap: 6px; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  form { display: flex; flex-direction: column; gap: 16px; }
   form .pulsante { margin-top: 6px; }
-  .spunta { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; }
+  .spunta { display: flex; align-items: flex-start; gap: 8px; font-size: var(--t-m); }
   .collegamento { align-self: center; }
   .vecchio { margin-top: -14px; color: var(--attenuato); }
 </style>

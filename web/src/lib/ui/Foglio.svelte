@@ -27,10 +27,10 @@
 <style>
   dialog { position: fixed; inset: auto 0 0 0; width: 100%; max-width: 620px; max-height: calc(100dvh - 48px); margin: 0 auto; padding: 0; border: 0; border-radius: 18px 18px 0 0; background: var(--sfondo); color: var(--inchiostro); overflow-y: auto; overscroll-behavior: contain; }
   dialog::backdrop { background: rgba(15, 15, 18, .5); }
-  .foglio { display: flex; flex-direction: column; gap: 20px; padding: 10px var(--margine) calc(28px + var(--basso)); }
+  .foglio { display: flex; flex-direction: column; gap: 16px; padding: 10px var(--margine) calc(28px + var(--basso)); }
   .maniglia { align-self: center; width: 36px; height: 4px; border-radius: 2px; background: var(--filetto); }
   .testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 8px; }
-  h2 { font-size: 36px; line-height: 1.05; }
+  h2 { font-size: var(--t-4xl); line-height: 1.05; }
   @media (prefers-reduced-motion: no-preference) {
     dialog { animation: sale .24s cubic-bezier(.22, .61, .36, 1); }
     dialog::backdrop { animation: appare .24s ease-out; }

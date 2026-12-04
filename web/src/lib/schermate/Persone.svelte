@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   import { onMount } from 'svelte';
   import Avatar from '../ui/Avatar.svelte';
@@ -153,11 +154,11 @@
   <a href={admin ? '#/profilo' : '#/impostazioni'} class="torna"><Icona nome="sinistra" size={20} />{admin ? t('Profilo') : t('Impostazioni')}</a>
   <span class="dato occhio">{admin ? t('Pannello admin') : t('Rappresentante')}</span>
   <header>
-    <h1>{admin ? t('Persone') : t('Classe')}</h1>
+    <h1 class:lungo={!admin}>{admin ? t('Persone') : t('Gestione classe')}</h1>
     <button type="button" class="pulsante pieno" onclick={invita}><Icona nome="piu" size={16} spessore={1.8} />{t('Invita')}</button>
   </header>
 
-  <div role="tablist" aria-label={t('Sezioni')} class="schede">
+  <div role="tablist" {@attach frecce} aria-label={t('Sezioni')} class="schede">
     {#each SCHEDE as [id, nome] (id)}
       <button type="button" role="tab" aria-selected={scheda === id} onclick={() => (scheda = id)}>{nome}{#if id === 'inviti' && attesa.length}<span class="pallino">{attesa.length}</span>{/if}</button>
     {/each}
@@ -173,7 +174,7 @@
       <span class="nascosto">{t('Cerca persone')}</span>
       <input type="search" bind:value={cerca} placeholder={t('Cerca per nome')} />
     </label>
-    <div role="radiogroup" aria-label={t('Filtra per ruolo')} class="ruoli">
+    <div role="radiogroup" {@attach frecce} aria-label={t('Filtra per ruolo')} class="ruoli">
       {#each FILTRI as [id, nome] (id)}
         <button type="button" role="radio" class="scelta" aria-checked={filtro === id} onclick={() => (filtro = id)}>{nome} <span class="mono">{conta(id)}</span></button>
       {/each}
@@ -276,7 +277,7 @@
     {/if}
     <fieldset>
       <legend class="dato">{t('Ruolo')}</legend>
-      <div class="scelte" role="radiogroup" aria-label={t('Ruolo')}>
+      <div class="scelte" role="radiogroup" {@attach frecce} aria-label={t('Ruolo')}>
         {#each Object.entries(NOMI_RUOLO) as [id, nome] (id)}
           <button type="button" role="radio" class="scelta" aria-checked={ruolo === id} disabled={io} onclick={() => (ruolo = id as Ruolo)}>{nome}</button>
         {/each}
@@ -360,26 +361,27 @@
   .persone { gap: 16px; }
   .occhio { letter-spacing: .1em; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: -8px; }
-  h1 { font-size: 58px; line-height: .9; }
-  header .pulsante { min-height: 42px; border: 0; font-size: 14px; }
+  h1 { font-size: var(--t-6xl); line-height: .9; }
+  h1.lungo { font-size: var(--t-4xl); line-height: 1; }
+  header .pulsante { min-height: 42px; border: 0; font-size: var(--t-m); }
   .cerca { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--filetto); background: var(--superficie); }
   .cerca :global(svg) { color: var(--attenuato); }
-  .cerca input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 15px; outline-offset: 4px; }
+  .cerca input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--t-b); outline-offset: 4px; }
   .ruoli { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ruoli .scelta { min-height: 34px; font-size: 13px; padding: 0 11px; }
-  .ruoli .mono { font-size: 11px; opacity: .75; }
-  .chi { flex: 1; font-size: 15px; }
-  .chi .tenue { font-size: 12px; }
+  .ruoli .scelta { min-height: 34px; font-size: var(--t-s); padding: 0 11px; }
+  .ruoli .mono { font-size: var(--t-xs); opacity: .75; }
+  .chi { flex: 1; font-size: var(--t-b); }
+  .chi .tenue { font-size: var(--t-s); }
   .disattivato .chi { color: var(--attenuato); }
-  .cambia { min-height: 44px; padding: 0 2px 0 8px; display: flex; align-items: center; gap: 4px; font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .07em; }
+  .cambia { min-height: 44px; padding: 0 2px 0 8px; display: flex; align-items: center; gap: 4px; font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .07em; }
   .elenco > li.gruppo { min-height: 76px; }
   .gruppo .voce { flex: 1; min-width: 0; }
-  .gruppo .serif { font-size: 30px; line-height: 1.05; overflow-wrap: anywhere; }
-  .gruppo .mono { font-size: 13px; }
+  .gruppo .serif { font-size: var(--t-3xl); line-height: 1.05; overflow-wrap: anywhere; }
+  .gruppo .mono { font-size: var(--t-s); }
   .comandi { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
-  .codice { font-family: var(--font-dati); font-size: 24px; letter-spacing: .12em; }
-  .due { display: flex; gap: 10px; padding-top: 8px; }
-  .due .pulsante { flex: 1; min-height: 42px; font-size: 14px; }
+  .codice { font-family: var(--font-dati); font-size: var(--t-2xl); letter-spacing: .12em; }
+  .due { display: flex; gap: 8px; padding-top: 8px; }
+  .due .pulsante { flex: 1; min-height: 42px; font-size: var(--t-m); }
   .genera { margin-top: 6px; }
   .richieste { padding-top: 6px; }
   .azioni { display: flex; gap: 6px; }
@@ -388,8 +390,8 @@
   legend { padding: 0 0 10px; }
   .spiega { padding-top: 10px; }
   .elimina { align-self: center; color: var(--accento); }
-  .spunta { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--filetto); }
+  .spunta { display: flex; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--filetto); }
   .dettagli { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-  .genere { padding: 1px 7px; font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; background: #FFE1A8; color: #4A2F00; }
+  .genere { padding: 1px 7px; font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .06em; text-transform: uppercase; background: #FFE1A8; color: #4A2F00; }
   .genere.classe { background: var(--accento); color: var(--su-accento); }
 </style>

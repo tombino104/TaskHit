@@ -137,8 +137,8 @@
       <a {href}><span class="serif">{titolo}</span><span class="valore">{valore}<Icona nome="destra" size={16} /></span></a>
     {/snippet}
     {@render riga('#/aspetto', t('Aspetto e tema'), nomeTema)}
-    {#if !admin && classe}{@render riga('#/classe', t('La mia classe'), t('{n} persone', { n: mieiGruppi.find((g) => g.kind === 'classe')!.members.length }))}{/if}
-    {#if !admin}{@render riga('#/aspetto', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
+    {#if !admin && classe}{@render riga('#/classe', t('Compagni di classe'), t('{n} persone', { n: mieiGruppi.find((g) => g.kind === 'classe')!.members.length }))}{/if}
+    {#if !admin}{@render riga('#/notifiche', t('Notifiche'), notifiche.attive ? t('Attive') : t('Disattivate'))}{/if}
     {@render riga('#/dispositivi', t('Dispositivi collegati'), utente.sessions === 1 ? t('1 dispositivo') : t('{n} dispositivi', { n: utente.sessions }))}
     <!-- Su schermo largo Impostazioni è già nella barra laterale. -->
     <div class="solo-telefono">{@render riga('#/impostazioni', t('Impostazioni'), app.meta?.pending && utente.role === 'rappresentante' ? t('{n} in attesa', { n: app.meta.pending }) : '')}</div>
@@ -146,7 +146,7 @@
       <span class="serif">{t('Privacy e sicurezza')}</span>
       <span class="valore"><Icona nome="destra" size={16} /></span>
     </button>
-    <button type="button" class="voce-menu esci" onclick={chiediUscita}><span class="serif">{t('Esci')}</span></button>
+    <button type="button" class="voce-menu" onclick={chiediUscita}><span class="serif">{t('Esci')}</span></button>
   </nav>
 
   <p class="piede">TaskHit {__VERSIONE__} · {location.host}<br />
@@ -220,26 +220,25 @@
 
 <style>
   .testa { display: flex; align-items: center; justify-content: space-between; }
-  .testa .dato { font-size: 11px; letter-spacing: .1em; }
-  .identita { display: flex; align-items: flex-end; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--inchiostro); }
+  .testa .dato { font-size: var(--t-xs); letter-spacing: .1em; }
+  .identita { display: flex; align-items: flex-end; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--inchiostro); }
   .foto { position: relative; flex: none; display: flex; }
-  .foto :global(> span) { font-family: var(--font-titoli); font-weight: 400; font-size: 46px !important; }
+  .foto :global(> span) { font-family: var(--font-titoli); font-weight: 400; font-size: var(--t-5xl) !important; }
   .scatta { position: absolute; right: -4px; bottom: -4px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--sfondo); background: var(--inchiostro); color: var(--sfondo); display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .scatta.ferma { opacity: .6; cursor: default; }
   .scatta:focus-within { outline: 2px solid var(--accento); outline-offset: 2px; }
   .chi { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   /* Nome e cognome su due righe, come in una testata. */
-  h1 { width: min-content; max-width: 100%; font-size: 46px; line-height: .9; overflow-wrap: break-word; }
-  .chi div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--inchiostro-2); }
-  .ruolo { min-height: 24px; padding: 0 8px; display: inline-flex; align-items: center; background: var(--accento); color: var(--su-accento); font-family: var(--font-dati); font-size: 10px; letter-spacing: .08em; }
-  .sblocca { margin-left: 8px; font-size: 13px; color: var(--accento); text-decoration: underline; text-underline-offset: 3px; }
+  h1 { width: min-content; max-width: 100%; font-size: var(--t-5xl); line-height: .9; overflow-wrap: break-word; }
+  .chi div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-s); color: var(--inchiostro-2); }
+  .ruolo { min-height: 24px; padding: 0 8px; display: inline-flex; align-items: center; background: var(--accento); color: var(--su-accento); font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .08em; }
+  .sblocca { margin-left: 8px; font-size: var(--t-s); color: var(--accento); text-decoration: underline; text-underline-offset: 3px; }
   nav { display: flex; flex-direction: column; }
   nav a, .voce-menu { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--filetto); text-align: left; }
-  nav .serif { font-size: 24px; }
-  .valore { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--attenuato); }
-  .esci { color: var(--attenuato); }
+  nav .serif { font-size: var(--t-2xl); }
+  .valore { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--attenuato); }
   .solo-telefono { display: flex; flex-direction: column; }
   @media (min-width: 900px) { .solo-telefono { display: none; } }
-  .piede { font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .04em; color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  .piede { font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .04em; color: var(--attenuato); line-height: 1.6; overflow-wrap: anywhere; }
+  form { display: flex; flex-direction: column; gap: 16px; }
 </style>

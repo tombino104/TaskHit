@@ -127,13 +127,13 @@
 {/if}
 
 <style>
-  .materie { gap: 20px; }
+  .materie { gap: 16px; }
   .titolo { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
   section { display: flex; flex-direction: column; gap: 8px; }
   .elenco > li { min-height: 56px; }
-  .nota { font-size: 13px; color: var(--inchiostro-2); }
+  .nota { font-size: var(--t-s); color: var(--inchiostro-2); }
   .colore { flex: none; width: 14px; height: 14px; border-radius: 50%; }
-  .chi { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  .chi { flex: 1; min-width: 0; font-size: var(--t-b); overflow-wrap: anywhere; }
+  form { display: flex; flex-direction: column; gap: 16px; }
   .elimina { align-self: center; color: var(--accento); }
 </style>

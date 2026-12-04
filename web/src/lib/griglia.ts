@@ -11,8 +11,16 @@ export const minutiDi = (d: Date): number => d.getHours() * 60 + d.getMinutes();
 
 type Durata = { starts_at: number; ends_at: number | null };
 
-/** In una pila ogni evento ha bisogno di almeno questi minuti di altezza per il suo titolo. */
-const MINUTI_PER_RIGA = 22;
+/** In una pila ogni riga ha bisogno di almeno questi minuti di altezza: il titolo si legge e si tocca. */
+const MINUTI_PER_RIGA = 26;
+/** Quante righe può avere una pila: con più eventi l'ultima dice quanti ne restano. */
+const IN_PILA = 3;
+
+/** Gli eventi di una pila che si disegnano, e quanti restano fuori. */
+export function inVista<E>(eventi: E[]): { mostrati: E[]; altri: number } {
+  const mostrati = eventi.length > IN_PILA ? eventi.slice(0, IN_PILA - 1) : eventi;
+  return { mostrati, altri: eventi.length - mostrati.length };
+}
 
 /**
  * Un riquadro dentro il suo giorno: minuti dalla mezzanotte, colonna tra quelli che si sovrappongono.
@@ -31,7 +39,7 @@ export function blocchi<E extends Durata>(eventi: E[]): Blocco<E>[] {
     const durata = evento.ends_at === null ? 60 : Math.round((evento.ends_at - evento.starts_at) / 60);
     const b = pile.get(inizio) ?? { eventi: [], inizio, fine: inizio, colonna: 0, colonne: 1 };
     b.eventi.push(evento);
-    b.fine = Math.min(24 * 60, Math.max(b.fine, inizio + Math.max(durata, MINUTI_MINIMI, b.eventi.length * MINUTI_PER_RIGA)));
+    b.fine = Math.min(24 * 60, Math.max(b.fine, inizio + Math.max(durata, MINUTI_MINIMI, Math.min(b.eventi.length, IN_PILA) * MINUTI_PER_RIGA)));
     pile.set(inizio, b);
   }
   const ordinati = [...pile.values()].sort((a, b) => a.inizio - b.inizio);

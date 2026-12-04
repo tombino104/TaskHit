@@ -133,22 +133,22 @@
 {/if}
 
 <style>
-  .lavori { gap: 20px; }
+  .lavori { gap: 16px; }
   header { display: flex; flex-direction: column; gap: 16px; margin-top: -8px; }
   .titolo { font-size: clamp(42px, 12vw, 54px); }
-  section { display: flex; flex-direction: column; gap: 10px; }
+  section { display: flex; flex-direction: column; gap: 8px; }
   .testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; border-bottom: 1px solid var(--inchiostro); }
   article { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--superficie); border: 1px solid var(--filetto); }
   article.chiuso { background: transparent; }
   .riga { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .riga .serif { font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
-  li { display: flex; align-items: baseline; gap: 8px; font-size: 14px; padding: 2px 0; }
+  .riga .serif { font-size: var(--t-3xl); line-height: 1.1; overflow-wrap: anywhere; }
+  li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-m); padding: 2px 0; }
   li.capo { font-weight: 600; }
   li .dato { color: var(--accento); }
   legend { padding: 0 0 8px; }
   .membro { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--filetto); }
-  .membro label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .membro label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .membro label:first-child { flex: 1; }
-  .radio { font-size: 13px; }
+  .radio { font-size: var(--t-s); }
   .radio input { width: 18px; height: 18px; margin: 0; accent-color: var(--accento); }
 </style>

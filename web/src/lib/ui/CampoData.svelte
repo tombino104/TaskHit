@@ -18,6 +18,6 @@
 <style>
   label { position: relative; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--inchiostro); padding: 0 0 8px; min-height: 52px; cursor: pointer; }
   label:focus-within { outline: 2px solid var(--accento); outline-offset: 2px; }
-  .valore { font-size: 16px; white-space: nowrap; }
+  .valore { font-size: var(--t-l); white-space: nowrap; }
   input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 </style>

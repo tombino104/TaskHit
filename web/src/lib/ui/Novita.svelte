@@ -25,6 +25,6 @@
 
 <style>
   ul { display: flex; flex-direction: column; }
-  li { padding: 12px 0; border-bottom: 1px solid var(--filetto); font-size: 14.5px; line-height: 1.4; text-wrap: pretty; }
+  li { padding: 12px 0; border-bottom: 1px solid var(--filetto); font-size: var(--t-b); line-height: 1.4; text-wrap: pretty; }
   li:first-child { padding-top: 0; }
 </style>

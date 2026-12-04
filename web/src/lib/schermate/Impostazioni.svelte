@@ -37,6 +37,6 @@
 <style>
   nav { display: flex; flex-direction: column; }
   nav a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--filetto); }
-  .serif { font-size: 24px; }
-  .valore { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--attenuato); }
+  .serif { font-size: var(--t-2xl); }
+  .valore { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--attenuato); }
 </style>

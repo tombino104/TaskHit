@@ -57,6 +57,6 @@
 <style>
   section { display: flex; flex-direction: column; }
   h2 { margin-bottom: 4px; }
-  p { margin-top: 10px; }
-  .prova { margin-top: 16px; font-size: 14px; }
+  p { margin-top: 8px; }
+  .prova { margin-top: 16px; font-size: var(--t-m); }
 </style>

@@ -80,7 +80,7 @@
 
 <div class="approvazioni">
   <header>
-    {#if caricate}<span class="mono">{restanti ? t('{n} IN ATTESA', { n: restanti }) : t('TUTTO FATTO')}</span>{/if}
+    {#if caricate && proposte.length}<span class="mono">{restanti ? t('{n} IN ATTESA', { n: restanti }) : t('TUTTO FATTO')}</span>{/if}
     <p class="lede">{decide ? t('Proposte in attesa. Nella classe decidono i rappresentanti, nei gruppi di lavoro il capogruppo; chi propone riceve l’esito nell’Inbox.') : t('Le tue modifiche in attesa. Riceverai l’esito nell’Inbox.')}</p>
   </header>
 
@@ -147,28 +147,28 @@
 <style>
   .approvazioni { display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
-  header .mono { font-size: 13px; color: var(--inchiostro-2); }
-  .lede { font-size: 14px; }
-  article { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--inchiostro); padding: 14px 0 6px; }
+  header .mono { font-size: var(--t-s); color: var(--inchiostro-2); }
+  .lede { font-size: var(--t-m); }
+  article { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--inchiostro); padding: 14px 0 6px; }
   article.fatta > :not(.esito) { opacity: .6; }
-  .autore { display: flex; align-items: center; gap: 10px; }
-  .nome { font-size: 14px; font-weight: 500; }
-  .ruolo { margin-left: 4px; font-family: var(--font-dati); font-size: 10px; letter-spacing: .08em; font-weight: 400; padding: 1px 6px; border: 1px solid var(--filetto); color: var(--inchiostro-2); }
-  .autore .piccolo { font-size: 12px; }
+  .autore { display: flex; align-items: center; gap: 8px; }
+  .nome { font-size: var(--t-m); font-weight: 500; }
+  .ruolo { margin-left: 4px; font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .08em; font-weight: 400; padding: 1px 6px; border: 1px solid var(--filetto); color: var(--inchiostro-2); }
+  .autore .piccolo { font-size: var(--t-s); }
   .dato.accento { color: var(--accento); }
   .dato.pieno { color: var(--inchiostro); }
-  h2 { margin-top: -4px; font-size: 30px; line-height: 1.02; overflow-wrap: anywhere; }
+  h2 { margin-top: -4px; font-size: var(--t-3xl); line-height: 1.02; overflow-wrap: anywhere; }
   .barrato { text-decoration: line-through; }
-  .riga-meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--inchiostro-2); }
-  .tabella { display: flex; flex-direction: column; border: 1px solid var(--filetto); background: var(--superficie); font-size: 13px; }
+  .riga-meta { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); color: var(--inchiostro-2); }
+  .tabella { display: flex; flex-direction: column; border: 1px solid var(--filetto); background: var(--superficie); font-size: var(--t-s); }
   .tabella > div { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
   .tabella > div + div { border-top: 1px solid var(--filetto); }
-  .intesta { font-family: var(--font-dati); font-size: 10px; letter-spacing: .07em; color: var(--attenuato); }
-  .campo-nome { font-family: var(--font-dati); font-size: 10.5px; letter-spacing: .06em; color: var(--inchiostro-2); padding-top: 1px; }
+  .intesta { font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .07em; color: var(--attenuato); }
+  .campo-nome { font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .06em; color: var(--inchiostro-2); padding-top: 1px; }
   .prima { color: var(--attenuato); text-decoration: line-through; overflow-wrap: anywhere; }
   .dopo { font-weight: 500; overflow-wrap: anywhere; }
-  .citazione { padding-left: 12px; border-left: 1px solid var(--inchiostro); font-family: var(--font-titoli); font-style: italic; font-size: 18px; line-height: 1.3; color: var(--inchiostro-2); }
-  .bivio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-top: 4px; }
-  .esito { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding-top: 4px; font-size: 14px; }
+  .citazione { padding-left: 12px; border-left: 1px solid var(--inchiostro); font-family: var(--font-titoli); font-style: italic; font-size: var(--t-xl); line-height: 1.3; color: var(--inchiostro-2); }
+  .bivio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 4px; }
+  .esito { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding-top: 4px; font-size: var(--t-m); }
   .esito span { display: flex; align-items: center; gap: 8px; }
 </style>

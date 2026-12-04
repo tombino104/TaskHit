@@ -20,8 +20,8 @@
   }
 </script>
 
-<div role="group" aria-label={etichetta}>
-  <span class="dato" aria-hidden="true">{etichetta}</span>
+<div role="group" aria-label={facoltativo ? `${etichetta} ${t('· facoltativo')}` : etichetta}>
+  <span class="dato" aria-hidden="true">{etichetta}{#if facoltativo} <span class="facolt">{t('· facoltativo')}</span>{/if}</span>
   <span class="valore mono">
     <select aria-label={t('{campo}: ore', { campo: etichetta })} value={ore} {disabled} onchange={(e) => scegli(e.currentTarget.value, minuti)}>
       {#if facoltativo}<option value="">—</option>{/if}
@@ -36,6 +36,7 @@
 
 <style>
   div { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--inchiostro); padding: 0 0 8px; min-height: 52px; }
-  .valore { display: flex; align-items: center; gap: 4px; font-size: 16px; }
-  select { appearance: none; -webkit-appearance: none; min-width: 48px; min-height: 32px; padding: 0 10px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); text-align: center; text-align-last: center; cursor: pointer; }
+  .facolt { margin-left: 4px; text-transform: none; letter-spacing: 0; color: var(--attenuato); }
+  .valore { display: flex; align-items: center; gap: 4px; font-size: var(--t-l); }
+  select { appearance: none; -webkit-appearance: none; min-width: 48px; min-height: 40px; padding: 0 10px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); text-align: center; text-align-last: center; cursor: pointer; }
 </style>

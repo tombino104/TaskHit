@@ -45,7 +45,7 @@
   .priv { fill: var(--attenuato); fill-opacity: .75; }
   .curva { fill: none; stroke: var(--accento); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .punto { position: absolute; width: var(--punto); height: var(--punto); margin: 0 0 calc(var(--punto) / -2) calc(var(--punto) / -2); border-radius: 50%; background: var(--accento); }
-  .giorni { display: flex; font-family: var(--font-dati); font-size: 11px; color: var(--inchiostro-2); }
+  .giorni { display: flex; font-family: var(--font-dati); font-size: var(--t-xs); color: var(--inchiostro-2); }
   .giorni span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
   .oggi { font-weight: 700; color: var(--inchiostro); }
 </style>

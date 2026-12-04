@@ -36,7 +36,7 @@
 
 <div class="schermata con-menu classe">
   <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
-  <h1 class="titolo sottolineato">{t('La mia classe')}</h1>
+  <h1 class="titolo sottolineato">{t('Compagni di classe')}</h1>
   {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
 
   {#each classi as c (c.id)}
@@ -92,11 +92,11 @@
 {#if scelto}<Moderazione persona={scelto} onclose={() => (scelto = null)} onfatto={carica} />{/if}
 
 <style>
-  .classe { gap: 20px; }
+  .classe { gap: 16px; }
   .titolo { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
   section { display: flex; flex-direction: column; gap: 8px; }
   .elenco > li { min-height: 68px; }
-  .chi { flex: 1; font-size: 15px; }
-  .chi .tenue { font-size: 12px; }
-  .richiesta { flex-wrap: wrap; gap: 8px 14px; }
+  .chi { flex: 1; font-size: var(--t-b); }
+  .chi .tenue { font-size: var(--t-s); }
+  .richiesta { flex-wrap: wrap; gap: 8px 12px; }
 </style>

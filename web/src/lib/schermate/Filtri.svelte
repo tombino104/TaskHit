@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   import Foglio from '../ui/Foglio.svelte';
   import { app } from '../store.svelte';
@@ -43,7 +44,7 @@
 
   <fieldset>
     <legend class="dato">{t('Visibilità')}</legend>
-    <div role="radiogroup" aria-label={t('Visibilità')} class="segmenti">
+    <div role="radiogroup" {@attach frecce} aria-label={t('Visibilità')} class="segmenti">
       {#each VISIBILITA as [id, nome] (id)}
         <button type="button" role="radio" aria-checked={app.filtri.visibilita === id} onclick={() => (app.filtri.visibilita = id)}>{nome}</button>
       {/each}
@@ -56,5 +57,5 @@
 <style>
   legend { padding: 0 0 10px; }
   .materie { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-  label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--filetto); font-size: 14.5px; cursor: pointer; }
+  label { display: flex; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--filetto); font-size: var(--t-b); cursor: pointer; }
 </style>

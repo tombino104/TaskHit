@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   import Icona from '../ui/Icona.svelte';
-  import Notifiche from '../ui/Notifiche.svelte';
   import Lingue from '../ui/Lingue.svelte';
   import CampoOrario from '../ui/CampoOrario.svelte';
   import { app, caricaTemi, riapplicaTema, scegliPreferenze } from '../store.svelte';
@@ -24,9 +24,9 @@
 
 </script>
 
-<div class="schermata aspetto">
+<div class="schermata con-menu aspetto">
   <a href="#/profilo" class="torna"><Icona nome="sinistra" size={20} />{t('Profilo')}</a>
-  <h1 class="titolo sottolineato">{t('Aspetto')}{#if app.utente?.role !== 'admin'}{' '}<em>&amp;</em> {t('notifiche')}{/if}</h1>
+  <h1 class="titolo sottolineato">{t('Aspetto e tema')}</h1>
 
   <section>
     <h2 class="dato">{t('Lingua')}</h2>
@@ -35,7 +35,7 @@
 
   <section>
     <h2 class="dato">{t('Modalità')}</h2>
-    <div role="radiogroup" aria-label={t('Modalità colore')} class="segmenti">
+    <div role="radiogroup" {@attach frecce} aria-label={t('Modalità colore')} class="segmenti">
       {#each MODI as [id, nome] (id)}
         <button type="button" role="radio" aria-checked={app.preferenze.modo === id} onclick={() => scegliPreferenze({ modo: id })}>{nome}</button>
       {/each}
@@ -51,7 +51,7 @@
 
   <section>
     <h2 class="dato">{t('Temi installati')}</h2>
-    <div role="radiogroup" aria-label={t('Tema')} class="temi">
+    <div role="radiogroup" {@attach frecce} aria-label={t('Tema')} class="temi">
       {#each app.temi as tema (tema.id)}
         <button type="button" role="radio" aria-checked={scelto?.id === tema.id} onclick={() => scegliPreferenze({ tema: tema.id })}>
           <span class="anteprima" aria-hidden="true">
@@ -71,26 +71,22 @@
       <p class="nota">{t('Un tema è un solo file con font e colori, chiari e scuri. Il caricamento da qui è in arrivo: per ora l\'admin copia il file nella cartella dei temi del server, e chiunque può sceglierlo.')}</p>
     {/if}
   </section>
-
-  {#if app.utente?.role !== 'admin'}
-    <Notifiche />
-  {/if}
 </div>
 
 <style>
-  .aspetto { gap: 22px; }
-  .titolo { margin-top: -8px; font-size: 50px; line-height: .95; }
+  .aspetto { gap: 24px; }
+  .titolo { margin-top: -8px; font-size: var(--t-5xl); line-height: .95; }
   section { display: flex; flex-direction: column; gap: 12px; }
-  .segmenti > * { min-height: 44px; font-size: 14px; }
+  .segmenti > * { min-height: 44px; font-size: var(--t-m); }
   .temi { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   .temi button { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 10px; border: 1px solid var(--filetto); text-align: left; }
   .temi [aria-checked='true'] { border: 1.5px solid var(--inchiostro); }
-  .anteprima { display: grid; grid-template-columns: 1fr 1fr; height: 72px; border: 1px solid rgba(127, 127, 127, .25); font-family: var(--font-titoli); font-size: 22px; line-height: 1; }
+  .anteprima { display: grid; grid-template-columns: 1fr 1fr; height: 72px; border: 1px solid rgba(127, 127, 127, .25); font-family: var(--font-titoli); font-size: var(--t-2xl); line-height: 1; }
   .meta { display: flex; flex-direction: column; justify-content: space-between; padding: 10px; min-width: 0; }
   .segni { display: flex; align-items: center; gap: 6px; }
   .segni i:first-child { height: 3px; width: 46%; }
   .segni i:last-child { width: 10px; height: 10px; border-radius: 50%; }
   .nome { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .nome .serif { font-size: 22px; line-height: 1; overflow-wrap: anywhere; }
-  .orari { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+  .nome .serif { font-size: var(--t-2xl); line-height: 1; overflow-wrap: anywhere; }
+  .orari { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
 </style>

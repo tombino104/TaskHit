@@ -13,6 +13,6 @@
 </div>
 
 <style>
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
-  .chiave { font-family: var(--font-dati); font-size: 18px; letter-spacing: .06em; line-height: 1.8; padding: 16px; background: var(--superficie); border: 1px dashed var(--inchiostro); overflow-wrap: anywhere; user-select: all; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
+  .chiave { font-family: var(--font-dati); font-size: var(--t-xl); letter-spacing: .06em; line-height: 1.8; padding: 16px; background: var(--superficie); border: 1px dashed var(--inchiostro); overflow-wrap: anywhere; user-select: all; }
 </style>

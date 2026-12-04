@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { linguaAttiva, t } from '../i18n';
   import Grafico from '../ui/Grafico.svelte';
   import Icona from '../ui/Icona.svelte';
@@ -61,7 +62,7 @@
   }
 </script>
 
-<div class="schermata plugin">
+<div class="schermata con-menu plugin">
   <a href="#/impostazioni" class="torna"><Icona nome="sinistra" size={20} />{t('Impostazioni')}</a>
   <h1 class="titolo sottolineato">{t('Plugin')}</h1>
 
@@ -72,7 +73,7 @@
     <section aria-label={t('Grafico della settimana')} class="carta">
       <div class="testa"><span class="dato">{t('Carico di lavoro')}</span><span class="dato tenue">{intestazione}</span></div>
       <p class="frase">{titolo}</p>
-      <div role="radiogroup" aria-label={t('Periodo')} class="segmenti">
+      <div role="radiogroup" {@attach frecce} aria-label={t('Periodo')} class="segmenti">
         {#each PERIODI as [id, nome] (id)}
           <button type="button" role="radio" aria-checked={periodo === id} onclick={() => (periodo = id)}>{nome}</button>
         {/each}
@@ -119,21 +120,21 @@
 </div>
 
 <style>
-  .plugin { gap: 20px; }
+  .plugin { gap: 16px; }
   .titolo { margin-top: -8px; }
-  .carta { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 16px; background: var(--superficie); border: 1px solid var(--filetto); }
+  .carta { display: flex; flex-direction: column; gap: 12px; padding: 18px 16px 16px; background: var(--superficie); border: 1px solid var(--filetto); }
   .testa { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .frase { margin-top: -6px; font-family: var(--font-titoli); font-size: 30px; line-height: 1.05; text-wrap: balance; }
-  .segmenti > * { min-height: 36px; font-size: 12.5px; padding: 0 4px; }
-  .scelta { min-height: 34px; font-size: 13px; }
+  .frase { margin-top: -6px; font-family: var(--font-titoli); font-size: var(--t-3xl); line-height: 1.05; text-wrap: balance; }
+  .segmenti > * { min-height: 36px; font-size: var(--t-s); padding: 0 4px; }
+  .scelta { min-height: 34px; font-size: var(--t-s); }
   .scelta[aria-pressed='false'] { border-color: var(--filetto); color: var(--attenuato); }
   .pub { background: var(--accento); }
   .priv { background: var(--attenuato); }
   section h2 { margin-bottom: 4px; }
-  .voce-plugin { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--filetto); font-size: 13px; color: var(--inchiostro-2); }
+  .voce-plugin { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--filetto); font-size: var(--t-s); color: var(--inchiostro-2); }
   .riga { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--inchiostro); }
-  .voce-plugin .serif { font-size: 26px; line-height: 1.1; }
-  .voce-plugin .mono { font-size: 10.5px; }
-  .plugin-uno { margin-bottom: 18px; }
+  .voce-plugin .serif { font-size: var(--t-3xl); line-height: 1.1; }
+  .voce-plugin .mono { font-size: var(--t-xs); }
+  .plugin-uno { margin-bottom: 16px; }
   .plugin-uno .nota { padding-top: 10px; }
 </style>

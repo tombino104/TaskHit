@@ -30,5 +30,5 @@
   .schermata { max-width: 480px; }
   .testa { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--inchiostro); padding-bottom: 12px; }
   header { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
 </style>

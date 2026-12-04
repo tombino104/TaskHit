@@ -35,7 +35,7 @@
 
 <style>
   .nome { max-width: 480px; }
-  h1 { font-size: 44px; line-height: .98; text-wrap: balance; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: var(--t-5xl); line-height: .98; text-wrap: balance; }
+  form { display: flex; flex-direction: column; gap: 16px; }
   .collegamento { align-self: center; }
 </style>

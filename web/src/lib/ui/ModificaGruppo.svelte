@@ -55,6 +55,6 @@
 </Foglio>
 
 <style>
-  form { display: flex; flex-direction: column; gap: 18px; }
+  form { display: flex; flex-direction: column; gap: 16px; }
   .elimina { align-self: center; color: var(--accento); }
 </style>

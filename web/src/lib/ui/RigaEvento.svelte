@@ -54,17 +54,17 @@
 <style>
   a { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; margin-top: 8px; padding: 12px 12px 12px 10px; border-left: 4px solid var(--materia, var(--filetto)); }
   a.compatta { grid-template-columns: 50px minmax(0, 1fr); padding-block: 10px; }
-  .orari { display: flex; flex-direction: column; font-family: var(--font-dati); font-size: 13px; padding-top: 2px; }
+  .orari { display: flex; flex-direction: column; font-family: var(--font-dati); font-size: var(--t-s); padding-top: 2px; }
   .corpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .compatta .corpo { gap: 3px; }
+  .compatta .corpo { gap: 4px; }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; letter-spacing: .06em; }
-  .nome { font-family: var(--font-titoli); font-size: 27px; line-height: 1.05; overflow-wrap: break-word; hyphens: manual; }
-  .compatta .nome { font-size: 23px; line-height: 1.1; }
-  .chi { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--inchiostro-2); }
+  .nome { font-family: var(--font-titoli); font-size: var(--t-3xl); line-height: 1.05; overflow-wrap: break-word; hyphens: manual; }
+  .compatta .nome { font-size: var(--t-2xl); line-height: 1.1; }
+  .chi { display: flex; align-items: center; gap: 4px; font-size: var(--t-s); color: var(--inchiostro-2); }
   .per, .stato { color: var(--inchiostro); font-weight: 600; }
   /* Non ancora visibile alla classe: contorno tratteggiato se programmato, punteggiato se deve ancora partire. */
   a.in-attesa { border-left-style: dotted; outline: 1.5px dotted var(--attenuato); outline-offset: -1.5px; }
   a.programmato { border-left-style: dashed; outline: 1.5px dashed var(--inchiostro-2); outline-offset: -1.5px; }
   .fine { color: var(--inchiostro-2); }
-  .intero { font-family: var(--font-testo); font-size: 11.5px; line-height: 1.25; color: var(--inchiostro-2); }
+  .intero { font-family: var(--font-testo); font-size: var(--t-xs); line-height: 1.25; color: var(--inchiostro-2); }
 </style>

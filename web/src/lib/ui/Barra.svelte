@@ -5,6 +5,9 @@
   import { slide } from 'svelte/transition';
   import { DURATA, ridotte } from '../anima';
   import Avatar from './Avatar.svelte';
+  import Crea from './Crea.svelte';
+  import { gruppiPerAnnunci } from '../annunci';
+  import { stato } from '../schermate/vistaCalendario.svelte';
   import Icona, { type NomeIcona } from './Icona.svelte';
   import { barraCompressa, materieChiuse } from '../barra';
   import { ricaricaApp } from '../ricarica';
@@ -26,6 +29,7 @@
         { id: 'oggi', icona: 'oggi', nome: t('Oggi') },
         { id: 'calendario', icona: 'calendario', nome: t('Calendario') },
         { id: 'orario', icona: 'orologio', nome: t('Orario') },
+        { id: 'cerca', icona: 'cerca', nome: t('Cerca') },
         { id: 'inbox', icona: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve) },
         ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', icona: 'persone' as const, nome: t('Gruppi di lavoro') }] : []),
         { id: 'impostazioni', icona: 'ingranaggio', nome: t('Impostazioni'), anche: ['persone', 'materie', 'plugin'], stacca: true,
@@ -33,7 +37,7 @@
       ]);
   const qui = (s: Sezione) => rotta.nome === s.id || !!s.anche?.includes(rotta.nome);
   /** Le pagine che si aprono dal profilo. */
-  const nelProfilo = $derived(['profilo', 'aspetto', 'dispositivi', 'classe'].includes(rotta.nome));
+  const nelProfilo = $derived(['profilo', 'aspetto', 'notifiche', 'dispositivi', 'classe'].includes(rotta.nome));
 
   const tutte = $derived(app.meta?.tags.map((t) => t.id) ?? []);
   const visibile = (id: string) => !app.filtri.materie.length || app.filtri.materie.includes(id);
@@ -42,6 +46,11 @@
   /** In tutte le pagine, così le voci centrate non si spostano passando dall'una all'altra. */
   const conMaterie = $derived(!admin && !!app.meta);
   const quanteVisibili = $derived(tutte.filter(visibile).length);
+
+  /** Come il «+» del telefono: dal calendario l'evento nasce nel giorno scelto. */
+  const nuovo = $derived(rotta.nome === 'calendario' && stato.giorno ? `nuovo/${stato.giorno}` : 'nuovo');
+  const sceglie = $derived(gruppiPerAnnunci(app.utente, app.meta).length > 0);
+  let crea = $state(false);
 
   let compressa = $state(barraCompressa.leggi());
   function commuta() {
@@ -68,6 +77,13 @@
   </div>
 
   <div class="centro">
+    {#if !admin}
+      {#if sceglie}
+        <button type="button" class="pulsante pieno crea" aria-haspopup="dialog" aria-label={t('Crea')} title={compressa ? t('Crea') : undefined} onclick={() => (crea = true)}><Icona nome="piu" size={18} spessore={1.8} />{#if !compressa}<span aria-hidden="true">{t('Crea')}</span>{/if}</button>
+      {:else}
+        <a href="#/{nuovo}" class="pulsante pieno crea" aria-label={t('Nuovo evento')} title={compressa ? t('Nuovo evento') : undefined}><Icona nome="piu" size={18} spessore={1.8} />{#if !compressa}<span aria-hidden="true">{t('Nuovo evento')}</span>{/if}</a>
+      {/if}
+    {/if}
     <nav aria-label={t('Sezioni')}>
       {#each sezioni as s (s.id)}
         {#if s.stacca}<span class="divisore" aria-hidden="true"></span>{/if}
@@ -123,23 +139,27 @@
   {/if}
 </aside>
 
+{#if crea}<Crea percorso={nuovo} onclose={() => (crea = false)} />{/if}
+
 <style>
   aside { display: none; }
   /* Tre righe: le due esterne sono uguali, così ciò che sta in mezzo è centrato in altezza. */
   @media (min-width: 900px) {
-    aside { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; gap: 28px; width: var(--barra); flex: none; height: 100dvh; position: sticky; top: 0; overflow-y: auto; padding: 28px 24px; border-right: 1px solid var(--filetto); }
+    aside { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; gap: 24px; width: var(--barra); flex: none; height: 100dvh; position: sticky; top: 0; overflow-y: auto; padding: 28px 24px; border-right: 1px solid var(--filetto); }
   }
   /* La testa rispecchia il profilo in fondo: un cerchio, un nome e la barretta. */
   .testa { align-self: start; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--filetto); }
-  .casa { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .casa { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .logo { flex: none; display: inline-flex; align-items: baseline; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accento-tenue); color: var(--inchiostro); font: italic 20px/36px var(--font-titoli); }
   .logo i { width: 4px; height: 4px; margin-left: 1px; border-radius: 50%; background: var(--accento); }
-  .marchio { font-size: 30px; }
+  .marchio { font-size: var(--t-3xl); }
   .comandi { display: flex; margin: -4px -10px -4px 0; }
   .comandi .tondo { width: 40px; }
   .testa .tondo, .filtrate { color: var(--attenuato); }
   .testa .tondo:hover, .filtrate:hover { color: var(--inchiostro); }
-  .centro { display: flex; flex-direction: column; gap: 28px; }
+  .centro { display: flex; flex-direction: column; gap: 24px; }
+  .crea { width: 100%; min-height: 44px; }
+  .compressa .crea { width: 44px; align-self: center; padding: 0; }
   nav { display: flex; flex-direction: column; }
   nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--inchiostro-2); border-bottom: 1px solid var(--filetto); }
   nav a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; border-bottom-color: var(--inchiostro); }
@@ -157,13 +177,13 @@
   }
   aside { overflow-x: hidden; }
   .etichetta, .marchio { white-space: nowrap; }
-  label { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; cursor: pointer; }
+  label { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--t-m); cursor: pointer; }
   label input { width: 16px; height: 16px; }
-  .utente { align-self: end; display: flex; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--filetto); }
+  .utente { align-self: end; display: flex; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--filetto); }
   .utente[aria-current='page'] { border-top-color: var(--inchiostro); }
   .utente[aria-current='page'] .nome { font-weight: 600; }
-  .nome { font-size: 14px; font-weight: 500; }
-  .utente .tenue { font-size: 12px; }
+  .nome { font-size: var(--t-m); font-weight: 500; }
+  .utente .tenue { font-size: var(--t-s); }
   /* Compressa: poco più larga delle icone. Logo, barretta e poi il comando per espandere. */
   .compressa { padding-left: 14px; padding-right: 14px; }
   .compressa .testa { flex-direction: column; justify-content: flex-start; gap: 8px; padding: 0; border: 0; }
@@ -175,4 +195,12 @@
   .compressa nav .pallino { position: absolute; top: 3px; right: -5px; }
   .compressa .filtrate { align-self: center; }
   .compressa .utente { justify-content: center; }
+  /* Sugli schermi bassi si stringe, perché il profilo in fondo resti in vista. */
+  @media (min-width: 900px) and (max-height: 920px) {
+    aside { gap: 16px; padding-top: 20px; padding-bottom: 16px; }
+    .centro { gap: 16px; }
+    nav a { min-height: 36px; }
+    .divisore { margin: 8px 0 4px; }
+    label { min-height: 30px; }
+  }
 </style>

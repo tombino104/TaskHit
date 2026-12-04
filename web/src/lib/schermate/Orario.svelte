@@ -136,29 +136,29 @@
 <style>
   .orario { --margine: 12px; gap: 16px; }
   .intesta { margin-top: -8px; font-size: clamp(42px, 12vw, 54px); }
-  form { display: flex; flex-direction: column; gap: 14px; }
+  form { display: flex; flex-direction: column; gap: 12px; }
   .barra { display: flex; flex-wrap: wrap; gap: 8px; }
   .tabella { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
   form table { min-width: 660px; }
-  th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: 11px; line-height: 1.25; hyphens: manual; vertical-align: middle; }
+  th, td { padding: 8px 2px; border-bottom: 1px solid var(--filetto); text-align: center; font-size: var(--t-xs); line-height: 1.25; hyphens: manual; vertical-align: middle; }
   /* Le parole non si spezzano mai: se la settimana non ci sta, la tabella scorre di lato e le ore restano ferme. */
   tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--sfondo); }
-  @media (min-width: 560px) { th, td { font-size: 14px; padding: 10px 6px; } }
+  @media (min-width: 560px) { th, td { font-size: var(--t-m); padding: 10px 6px; } }
   /* Su schermo largo la tabella usa lo spazio: le materie non si spezzano. */
-  @media (min-width: 900px) { .orario { --margine: 24px; max-width: 1040px; } th, td { font-size: 15px; } tbody td { height: 66px; } }
+  @media (min-width: 900px) { .orario { --margine: 24px; max-width: 1040px; } th, td { font-size: var(--t-b); } tbody td { height: 66px; } }
   thead th { border-bottom: 1px solid var(--inchiostro); }
   tbody th { width: 44px; text-align: left; font-weight: 500; }
   .oggi { background: color-mix(in srgb, var(--accento) 12%, transparent); }
-  input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 13px; text-align: center; }
+  input { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: var(--t-s); text-align: center; }
   input.ora { text-align: left; }
-  input.quando { margin-top: 4px; font-size: 11px; }
+  input.quando { margin-top: 4px; font-size: var(--t-xs); }
   th .quando { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 400; color: var(--attenuato); }
-  select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: 12px; }
+  select { width: 100%; min-width: 0; padding: 6px 2px; border: 1px solid var(--filetto); border-left: 4px solid var(--filetto); border-radius: 0; background: var(--superficie); font: inherit; font-size: var(--t-s); }
   tbody td { height: 58px; }
   tbody th { vertical-align: top; padding-top: 6px; }
   td.piena { padding: 4px 3px; border: 2px solid var(--sfondo); background: color-mix(in srgb, var(--colore) 42%, var(--superficie)); font-weight: 600; }
   .materia { display: block; }
   .sala { display: block; margin-top: 2px; font-size: 0.85em; font-style: italic; font-weight: 400; }
-  input.aula { margin-top: 4px; font-size: 11px; }
+  input.aula { margin-top: 4px; font-size: var(--t-xs); }
 </style>

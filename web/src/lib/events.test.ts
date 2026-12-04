@@ -75,6 +75,9 @@ describe('eventi', () => {
     expect(fraseOggi(lista, meta, D.daChiave('2026-11-24'))).toBe('Oggi hai un impegno. Giovedì ci sono due verifiche.');
     expect(fraseOggi([], meta, D.daChiave('2026-11-24'))).toBe('Oggi non hai impegni.');
   });
+  it('dice subito se oggi ci sono verifiche', () => {
+    expect(fraseOggi(lista, meta, D.daChiave('2026-11-26'))).toBe('Oggi hai due verifiche.');
+  });
   it('racconta uno spostamento senza ripetere la fine se la durata non cambia', () => {
     const changes = { starts_at: [quando('2026-11-24', '10:00'), quando('2026-11-24')] as [number, number], ends_at: [quando('2026-11-24', '11:50'), quando('2026-11-24', '09:50')] as [number, number] };
     expect(righeModifiche(meta, changes).map((r) => r.campo)).toEqual(['ORA']);

@@ -40,7 +40,7 @@
 {/if}
 
 <style>
-  .riga { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 12px; border: 1px dashed var(--attenuato); font-size: 13.5px; text-align: left; }
+  .riga { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 12px; border: 1px dashed var(--attenuato); font-size: var(--t-m); text-align: left; }
   .sblocca { margin-left: auto; color: var(--accento); text-decoration: underline; text-underline-offset: 3px; }
-  form { display: flex; flex-direction: column; gap: 18px; }
+  form { display: flex; flex-direction: column; gap: 16px; }
 </style>

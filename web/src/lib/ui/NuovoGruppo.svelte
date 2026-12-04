@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   import Foglio from './Foglio.svelte';
   import { api, type Gruppo } from '../api';
@@ -30,7 +31,7 @@
   <form onsubmit={crea}>
     <label class="campo"><span class="dato">{t('Nome')}</span><input bind:value={nome} required maxlength="40" placeholder={admin ? t('es. 4ªB') : t('es. 4ªB laboratorio')} /></label>
     {#if admin}
-      <div role="radiogroup" aria-label={t('Tipo')} class="segmenti">
+      <div role="radiogroup" {@attach frecce} aria-label={t('Tipo')} class="segmenti">
         <button type="button" role="radio" aria-checked={tipo === 'classe'} onclick={() => (tipo = 'classe')}>{t('Classe')}</button>
         <button type="button" role="radio" aria-checked={tipo === 'gruppo'} onclick={() => (tipo = 'gruppo')}>{t('Gruppo')}</button>
       </div>
@@ -47,5 +48,5 @@
 </Foglio>
 
 <style>
-  form { display: flex; flex-direction: column; gap: 18px; }
+  form { display: flex; flex-direction: column; gap: 16px; }
 </style>

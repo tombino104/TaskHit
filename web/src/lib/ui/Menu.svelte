@@ -63,12 +63,12 @@
 
 <style>
   nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; padding: 6px 10px calc(6px + max(var(--basso), 6px)); background: var(--sfondo); border-top: 1px solid var(--filetto); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; max-width: 620px; margin: 0 auto; }
-  a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; color: var(--attenuato); font-size: 11px; }
+  a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; color: var(--attenuato); font-size: var(--t-xs); }
   nav.gestione { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   a[aria-current='page'] { color: var(--inchiostro); font-weight: 600; }
   .foto { display: flex; border-radius: 50%; outline: 2px solid transparent; outline-offset: 1px; }
   .foto.attiva { outline-color: var(--inchiostro); }
   .aggiungi { display: flex; align-items: center; justify-content: center; justify-self: center; width: 50px; height: 50px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); }
-  .conta { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accento); color: var(--su-accento); font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .conta { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accento); color: var(--su-accento); font-size: var(--t-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
   @media (min-width: 900px) { nav { display: none; } }
 </style>

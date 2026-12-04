@@ -1,7 +1,4 @@
 <script lang="ts">
-  import Crea from '../ui/Crea.svelte';
-  import { gruppiPerAnnunci } from '../annunci';
-  let crea = $state(false);
   import { t } from '../i18n';
   import Icona from '../ui/Icona.svelte';
   import RigaEvento from '../ui/RigaEvento.svelte';
@@ -110,6 +107,13 @@
     } else if (nuovo.giorno !== prima.giorno) sfuma(radice.querySelectorAll(':scope > .giornata'));
   });
   const LINEE_NEL_MESE = 4;
+  /** Le materie che hanno una linea in questo mese: toccandone una restano accese solo le sue. */
+  const materieDelMese = $derived.by(() => {
+    const ids = new Set(settimaneMese.flatMap((s) => s.linee.filter((f) => !aCasa(app.meta, f.evento)).map((f) => f.evento.tag_id)));
+    return app.meta?.tags.filter((m) => ids.has(m.id)) ?? [];
+  });
+  let evidenziata = $state<string | null>(null);
+  const solo = $derived(materieDelMese.some((m) => m.id === evidenziata) ? evidenziata : null);
   const VISTE = [['giorno', t('Giorno')], ['settimana', t('Settimana')], ['mese', t('Mese')]] as const;
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
 </script>
@@ -149,11 +153,6 @@
     <button type="button" class="filtra" onclick={() => (stato.filtriAperti = true)}>
       <Icona nome="filtro" size={18} />{t('Filtra')}{#if filtriAttivi(app.filtri)}<span class="pallino">{filtriAttivi(app.filtri)}</span>{/if}
     </button>
-    {#if gruppiPerAnnunci(app.utente, app.meta).length}
-      <button type="button" class="pulsante pieno nuovo" aria-haspopup="dialog" onclick={() => (crea = true)}><Icona nome="piu" size={16} spessore={1.8} />{t('Crea')}</button>
-    {:else}
-      <a href="#/nuovo/{chiave(scelto)}" class="pulsante pieno nuovo"><Icona nome="piu" size={16} spessore={1.8} />{t('Nuovo evento')}</a>
-    {/if}
   </div>
   </div>
   </div>
@@ -177,10 +176,17 @@
                 <span class="numero">{d.getDate()}</span>
               </button>
             {/each}
-            {#if righe}<div class="linee"><Fasce linee={s.linee} massimo={LINEE_NEL_MESE} /></div>{/if}
+            {#if righe}<div class="linee"><Fasce linee={s.linee} massimo={LINEE_NEL_MESE} {solo} /></div>{/if}
           </div>
         {/each}
       </div>
+      {#if materieDelMese.length > 1}
+        <div class="scelte chiave-colori" role="group" aria-label={t('Metti in risalto una materia')}>
+          {#each materieDelMese as m (m.id)}
+            <button type="button" class="scelta contorno" aria-pressed={solo === m.id} onclick={() => (evidenziata = solo === m.id ? null : m.id)}><i class="quadratino grande" style:background={m.color}></i>{m.name}</button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -230,11 +236,9 @@
   <Filtri onclose={() => (stato.filtriAperti = false)} conta={(f) => nelPeriodo(filtra(app.eventi, f))} />
 {/if}
 
-{#if crea}<Crea percorso="nuovo/{chiave(scelto)}" onclose={() => (crea = false)} />{/if}
-
 <style>
-  .calendario { --margine: 20px; gap: 14px; touch-action: pan-y; }
-  .cima { display: flex; flex-direction: column; gap: 14px; }
+  .calendario { --margine: 20px; gap: 12px; touch-action: pan-y; }
+  .cima { display: flex; flex-direction: column; gap: 12px; }
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 0 4px; }
   /* In settimana il titolo cambia lunghezza: le frecce stanno sopra, a destra, e non si spostano. */
   header.sett { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'occhio frecce' 'titolo titolo'; align-items: center; row-gap: 4px; }
@@ -243,21 +247,23 @@
   header.sett h1 { grid-area: titolo; }
   header.sett .frecce { grid-area: frecce; }
   .testata { container-type: inline-size; }
-  .intestazione { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  .intestazione { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
   h1 { font-size: clamp(46px, 15vw, 60px); line-height: .9; letter-spacing: -.01em; }
   .occhio { width: 100%; }
   h1.settimanale { font-size: clamp(38px, 11vw, 64px); line-height: .95; }
   h1 em { color: var(--inchiostro-2); }
-  .anno { width: 100%; font-size: 13px; color: var(--inchiostro-2); }
+  .anno { width: 100%; font-size: var(--t-s); color: var(--inchiostro-2); }
   .frecce { display: flex; align-items: center; }
-  .adesso { height: 34px; padding: 0 10px; border: 1px solid var(--filetto); font-size: 13px; }
-  .barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; }
-  .viste > * { flex: none; min-height: 34px; font-size: 13px; }
+  .adesso { height: 44px; padding: 0 10px; border: 1px solid var(--filetto); font-size: var(--t-s); }
+  .barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+  .viste > * { flex: none; min-height: 44px; font-size: var(--t-s); }
   .viste > [aria-pressed='false'] { color: var(--inchiostro-2); }
-  .filtra { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 13px; }
-  .nuovo { display: none; }
+  .filtra { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: var(--t-s); }
   .mese { display: flex; flex-direction: column; }
-  .sigle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-family: var(--font-dati); font-size: 10px; letter-spacing: .06em; color: var(--attenuato); border-bottom: 1px solid var(--inchiostro); padding-bottom: 6px; text-align: center; }
+  .chiave-colori { padding: 12px 4px 0; gap: 8px 6px; }
+  .chiave-colori .scelta { min-height: 32px; padding: 0 8px; gap: 6px; font-size: var(--t-s); }
+  .chiave-colori .scelta[aria-pressed='true'] { border-color: var(--inchiostro); box-shadow: inset 0 0 0 1px var(--inchiostro); font-weight: 600; }
+  .sigle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .06em; color: var(--attenuato); border-bottom: 1px solid var(--inchiostro); padding-bottom: 6px; text-align: center; }
   .griglia { display: flex; flex-direction: column; }
   /* Le linee stanno sopra le caselle, sotto il numero del giorno: il tocco passa sotto. */
   .riga-mese { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -265,30 +271,30 @@
   .griglia button { min-height: 52px; border-bottom: 1px solid var(--filetto); padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .griglia button[aria-pressed='true'] { background: var(--superficie); outline: 1px solid var(--inchiostro); outline-offset: -1px; }
   .griglia button:focus-visible { outline: 2px solid var(--accento); outline-offset: -2px; }
-  .numero { font-size: 14px; line-height: 1; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .numero { font-size: var(--t-m); line-height: 1; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   button[aria-pressed='true'] .numero, .griglia .presente .numero { font-weight: 600; }
   .griglia .presente .numero { background: var(--inchiostro); color: var(--sfondo); }
   .fuori .numero { color: var(--attenuato); }
   .giornata .occhiello > span:first-child { display: flex; align-items: center; gap: 6px; }
   .giornata.presente .occhiello { color: var(--inchiostro); }
   .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--accento); }
-  .linea-adesso { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; color: var(--accento); }
+  .linea-adesso { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--t-xs); color: var(--accento); }
   .linea-adesso::after { content: ''; flex: 1; height: 2px; background: var(--accento); }
   .giornata { display: flex; flex-direction: column; padding: 4px 4px 0; }
-  .titolo-giorno { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--inchiostro); }
-  .titolo-giorno h2 { font-style: italic; font-size: 28px; line-height: 1.1; }
-  .vuoto { padding: 18px 0; font-size: 14px; color: var(--attenuato); }
+  .titolo-giorno { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--inchiostro); }
+  .titolo-giorno h2 { font-style: italic; font-size: var(--t-3xl); line-height: 1.1; }
+  .vuoto { padding: 18px 0; font-size: var(--t-m); color: var(--attenuato); }
   .vuoto.stretto { padding: 8px 0; }
 
   @media (min-width: 900px) {
     .calendario { max-width: 1180px; }
     .griglia button { min-height: 92px; }
-    .numero { font-size: 15px; width: 28px; height: 28px; }
-    .calendario.ampia { max-width: none; --margine: 36px; gap: 22px; }
+    .numero { font-size: var(--t-b); width: 28px; height: 28px; }
+    .calendario.ampia { max-width: none; --margine: 36px; gap: 24px; }
     header, .barra, .giornata { padding-left: 0; padding-right: 0; }
-    .frecce { gap: 10px; }
+    .frecce { gap: 8px; }
     .frecce .tondo { width: 40px; height: 40px; border: 1px solid var(--filetto); }
-    .adesso { height: 40px; padding: 0 14px; font-size: 13.5px; }
+    .adesso { height: 40px; padding: 0 14px; font-size: var(--t-m); }
     /* I comandi stanno sempre a destra, e il loro posto non dipende da quanto è lungo il titolo. */
     .cima { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'titolo' 'frecce' 'barra'; gap: 12px 24px; border-bottom: 1px solid var(--inchiostro); padding-bottom: 16px; }
     header, header.sett { display: contents; }
@@ -302,13 +308,12 @@
     @container (min-width: 1200px) {
       .cima { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'titolo frecce barra'; }
     }
-    .viste > * { min-height: 38px; padding: 0 14px; font-size: 13.5px; }
-    .nuovo { display: inline-flex; min-height: 40px; margin-left: 6px; font-size: 14px; }
+    .viste > * { min-height: 38px; padding: 0 14px; font-size: var(--t-m); }
   }
 
-  .carico { display: flex; flex-direction: column; gap: 10px; }
+  .carico { display: flex; flex-direction: column; gap: 8px; }
   .legenda { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-  .chiavi { display: flex; gap: 16px; font-size: 12.5px; color: var(--inchiostro-2); }
+  .chiavi { display: flex; gap: 16px; font-size: var(--t-s); color: var(--inchiostro-2); }
   .chiavi > span { display: flex; align-items: center; gap: 6px; }
   .pub { background: var(--accento); }
   .priv { background: var(--attenuato); }

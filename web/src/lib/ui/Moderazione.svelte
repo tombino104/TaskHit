@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { frecce } from '../frecce';
   import { t } from '../i18n';
   // Le azioni su un account: usata dall'admin (Persone) e dai rappresentanti (La mia classe), che qui scelgono anche tra alunno e nerd.
   import Foglio from './Foglio.svelte';
@@ -66,7 +67,7 @@
 {#snippet gruppo(titolo: string, voci: [Azione | 'ruolo', string][])}
   <fieldset>
     <legend class="dato">{titolo}</legend>
-    <div class="scelte" role="radiogroup" aria-label={titolo}>
+    <div class="scelte" role="radiogroup" {@attach frecce} aria-label={titolo}>
       {#each voci as [id, nome] (id)}
         <button type="button" role="radio" class="scelta" aria-checked={azione === id} onclick={() => { azione = id; errore = ''; }}>{nome}</button>
       {/each}
@@ -96,7 +97,7 @@
   {#if azione === 'sospendi'}
     <fieldset>
       <legend class="dato">{t('Durata')}</legend>
-      <div class="scelte" role="radiogroup" aria-label={t('Durata')}>
+      <div class="scelte" role="radiogroup" {@attach frecce} aria-label={t('Durata')}>
         {#each DURATE as [n, nome] (nome)}<button type="button" role="radio" class="scelta" aria-checked={giorni === n} onclick={() => (giorni = n)}>{nome}</button>{/each}
       </div>
     </fieldset>
@@ -111,6 +112,6 @@
 <style>
   legend { padding: 0 0 8px; }
   .spiega { padding-top: 8px; }
-  .spunta { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--filetto); }
+  .spunta { display: flex; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--filetto); }
   label textarea { margin-top: 6px; }
 </style>

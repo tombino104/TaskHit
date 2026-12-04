@@ -27,6 +27,6 @@
 {/if}
 
 <style>
-  aside { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--inchiostro); background: var(--superficie); font-size: 14px; line-height: 1.45; }
-  div { display: flex; align-items: center; gap: 18px; }
+  aside { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--inchiostro); background: var(--superficie); font-size: var(--t-m); line-height: 1.45; }
+  div { display: flex; align-items: center; gap: 16px; }
 </style>
