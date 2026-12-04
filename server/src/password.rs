@@ -314,6 +314,7 @@ async fn reset(
             }
             tx.execute("DELETE FROM events WHERE owner_id = ?1 AND visibility = 'private'", params![id])?;
             tx.execute("DELETE FROM personal_notes WHERE user_id = ?1", params![id])?;
+            tx.execute("DELETE FROM files WHERE owner_id = ?1 AND group_id IS NULL", params![id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?1", params![id])?;
             common::audit(&tx, &id, "password_reset", None)?;
             tx.commit()?;

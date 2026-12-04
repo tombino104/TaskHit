@@ -7,16 +7,25 @@
   import { history, redo, undo } from 'prosemirror-history';
   import { keymap } from 'prosemirror-keymap';
   import { Slice, type MarkType, type Node } from 'prosemirror-model';
-  import { EditorState, type Command } from 'prosemirror-state';
+  import { EditorState, NodeSelection, Selection, type Command } from 'prosemirror-state';
   import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, tableEditing } from 'prosemirror-tables';
   import { EditorView, type NodeViewConstructor } from 'prosemirror-view';
   import 'prosemirror-view/style/prosemirror.css';
   import { t } from '../i18n';
   import Icona, { type NomeIcona } from './Icona.svelte';
   import { COLORI, EVIDENZIATORI, indirizzoSicuro, leggi, RICHIAMI, schema, scrivi } from '../note/markdown';
-  import { blocco, comandoBarra, contesto, elenco, m, n, pulisciFormato, regole, riquadro, rientra, rigaInFondo, segno, serveRiga, sporgi, tasti, togliRiquadro, type Contesto } from '../note/comandi';
+  import { genereDi, mimeDi, peso, riferimenti } from '../note/allegati';
+  import { avvisa, messaggio } from '../store.svelte';
+  import { blocco, comandoBarra, contesto, elenco, m, n, pulisciFormato, regole, riquadro, rientra, rigaInFondo, segno, serveRiga, mettiAllegato, sporgi, tasti, togliRiquadro, type Contesto } from '../note/comandi';
 
-  let { valore, modifica = false, etichetta = '', onchange }: { valore: string; modifica?: boolean; etichetta?: string; onchange?: (markdown: string) => void } = $props();
+  /** Da dove vengono e dove vanno gli allegati di questa nota. */
+  export interface Allegati {
+    apri(id: string): Promise<ArrayBuffer>;
+    aggiungi?(f: File): Promise<{ id: string; nome: string }>;
+    /** Incollato da un'altra nota: restituisce l'id da usare qui. */
+    adotta?(id: string): Promise<string>;
+  }
+  let { valore, modifica = false, etichetta = '', onchange, allegati }: { valore: string; modifica?: boolean; etichetta?: string; onchange?: (markdown: string) => void; allegati?: Allegati } = $props();
 
   /** Senza mouse la tastiera è sullo schermo: la barra le sta appoggiata sopra. */
   const tocco = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
@@ -24,7 +33,7 @@
   let vista: EditorView | undefined;
   /** L'ultimo testo uscito dall'editor: quello che torna indietro non va ricaricato. */
   let mio = '';
-  let dove = $state<Contesto>({ blocco: 'p', segni: new Set(), tabella: false, richiamo: null, elenco: false });
+  let dove = $state<Contesto>({ blocco: 'p', segni: new Set(), allegato: false, tabella: false, richiamo: null, elenco: false });
   let pannello = $state<'' | 'stile' | 'blocchi' | 'evidenzia' | 'colore' | 'link'>('');
   let indirizzo = $state('');
   let erroreLink = $state(false);
@@ -35,6 +44,7 @@
 
   interface Voce { id: string; nome: string; icona?: NomeIcona; segno?: string }
   const INSERTI: Voce[] = [
+    { id: 'file', nome: t('Immagine o file'), icona: 'graffetta' },
     { id: 'compiti', nome: t('Cose da fare'), icona: 'compiti' },
     { id: 'punti', nome: t('Elenco puntato'), icona: 'elenco' },
     { id: 'numeri', nome: t('Elenco numerato'), icona: 'numerato' },
@@ -75,7 +85,8 @@
   function scegliBarra(id: string) {
     if (!vista || !barra) return;
     vista.dispatch(vista.state.tr.delete(barra.da, barra.a));
-    esegui(blocco(id));
+    if (id === 'file') scegliFile();
+    else esegui(blocco(id));
   }
   function tastoBarra(e: KeyboardEvent): boolean {
     if (!barra) return false;
@@ -123,6 +134,127 @@
     };
   };
 
+  // --- Allegati ---
+  let ingresso = $state<HTMLInputElement>();
+  /** File che si stanno preparando. */
+  let inArrivo = $state(0);
+  // Il selettore si apre solo se chiamato mentre si sta toccando o premendo un tasto.
+  const scegliFile = () => ingresso?.click();
+  async function allega(file: File[]) {
+    if (!allegati?.aggiungi) return;
+    inArrivo += file.length;
+    for (const f of file) {
+      try {
+        const a = await allegati.aggiungi(f);
+        if (vista) mettiAllegato(a)(vista.state, vista.dispatch);
+      } catch (e) { avvisa(messaggio(e)); }
+      finally { inArrivo--; }
+    }
+  }
+  function scelti(e: Event & { currentTarget: HTMLInputElement }) {
+    const file = [...(e.currentTarget.files ?? [])];
+    e.currentTarget.value = '';
+    void allega(file);
+  }
+  /** Gli allegati arrivati incollando testo da altre note. */
+  async function adotta(ids: string[]) {
+    for (const id of ids) {
+      const nuovo = await allegati?.adotta?.(id).catch(() => id);
+      if (!vista || !nuovo || nuovo === id) continue;
+      const tr = vista.state.tr;
+      vista.state.doc.descendants((x, p) => { if (x.type === n.allegato && x.attrs.id === id) tr.setNodeMarkup(p, undefined, { ...x.attrs, id: nuovo }); });
+      vista.dispatch(tr);
+    }
+  }
+  const idsIn = (pezzo: Slice): string[] => {
+    const out: string[] = [];
+    pezzo.content.descendants((x) => { if (x.type === n.allegato) out.push(x.attrs.id as string); });
+    return out;
+  };
+
+  /** Quello che si è già scaricato in questa pagina: indirizzi temporanei, da liberare alla fine. */
+  const scaricati = new Map<string, Promise<{ url: string; byte: number }>>();
+  function temporaneo(id: string, nome: string): Promise<{ url: string; byte: number }> {
+    let p = scaricati.get(id);
+    if (!p) {
+      // Il tipo lo decide il nome, tra quelli che il browser mostra senza eseguire niente.
+      p = (allegati ? allegati.apri(id) : Promise.reject(new Error())).then((d) => ({ url: URL.createObjectURL(new Blob([d], { type: mimeDi(nome) })), byte: d.byteLength }));
+      scaricati.set(id, p);
+      p.catch(() => scaricati.delete(id));
+    }
+    return p;
+  }
+  $effect(() => () => { for (const p of scaricati.values()) void p.then((x) => URL.revokeObjectURL(x.url)).catch(() => {}); });
+  async function scarica(id: string, nome: string) {
+    try {
+      const { url } = await temporaneo(id, nome);
+      Object.assign(document.createElement('a'), { href: url, download: nome }).click();
+    } catch (e) { avvisa(messaggio(e)); }
+  }
+
+  const vistaAllegato: NodeViewConstructor = (nodo) => {
+    const { id, nome } = nodo.attrs as { id: string; nome: string };
+    const genere = genereDi(nome);
+    const dom = Object.assign(document.createElement('span'), { className: 'allegato' });
+    dom.dataset.genere = genere;
+    dom.contentEditable = 'false';
+    const pulsante = (testo: string, fai: () => void) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'collegamento', textContent: testo });
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', fai);
+      return b;
+    };
+    const scheda = Object.assign(document.createElement('span'), { className: 'scheda' });
+    const titolo = Object.assign(document.createElement('span'), { className: 'nome', textContent: nome });
+    const stato = Object.assign(document.createElement('span'), { className: 'dato tenue' });
+    scheda.append(titolo, stato);
+
+    /** Scarica i byte e li mette in un'immagine o in un lettore; se non si può, lo dice. */
+    function mostra(elemento: HTMLImageElement | HTMLAudioElement | HTMLVideoElement) {
+      stato.textContent = t('Carico…');
+      temporaneo(id, nome).then((x) => {
+        stato.textContent = peso(x.byte);
+        elemento.src = x.url;
+        dom.classList.add('pronto');
+      }).catch((e) => {
+        stato.textContent = messaggio(e);
+        const riprova = pulsante(t('Riprova'), () => { riprova.remove(); mostra(elemento); });
+        scheda.append(riprova);
+      });
+    }
+
+    if (genere === 'immagine') {
+      const img = Object.assign(document.createElement('img'), { alt: nome });
+      // Un formato che questo browser non sa disegnare resta un file da scaricare.
+      img.addEventListener('error', () => { dom.classList.remove('pronto'); img.remove(); scheda.append(pulsante(t('Scarica'), () => void scarica(id, nome))); });
+      const giu = pulsante('', () => void scarica(id, nome));
+      giu.className = 'in-angolo';
+      giu.setAttribute('aria-label', t('Scarica {nome}', { nome }));
+      giu.textContent = '↓';
+      dom.append(img, scheda, giu);
+      mostra(img);
+    } else {
+      dom.append(scheda);
+      if (genere === 'audio' || genere === 'video') {
+        const apri_ = pulsante(genere === 'audio' ? t('Ascolta') : t('Guarda'), () => {
+          const lettore = document.createElement(genere);
+          lettore.controls = true;
+          if (lettore instanceof HTMLVideoElement) lettore.playsInline = true;
+          apri_.remove();
+          dom.append(lettore);
+          mostra(lettore);
+        });
+        scheda.append(apri_);
+      }
+      scheda.append(pulsante(t('Scarica'), () => void scarica(id, nome)));
+    }
+    return {
+      dom,
+      stopEvent: (e: Event) => e.target instanceof HTMLButtonElement || e.target instanceof HTMLMediaElement,
+      ignoreMutation: () => true,
+    };
+  };
+
   const estensioni = () => [
     regole,
     keymap({
@@ -160,7 +292,27 @@
         const bianco = stato.doc.childCount === 1 && stato.doc.firstChild!.type === n.paragraph && !stato.doc.firstChild!.content.size;
         return { class: bianco ? 'testo-nota bianco' : 'testo-nota', style: `--aiuto: ${JSON.stringify(t('Scrivi qui…'))}`, role: 'textbox', 'aria-multiline': 'true', 'aria-label': etichetta };
       },
-      nodeViews: { list_item: vistaVoce, richiamo: vistaRiquadro },
+      nodeViews: { list_item: vistaVoce, richiamo: vistaRiquadro, allegato: vistaAllegato },
+      handlePaste: (_v, e) => {
+        const file = [...(e.clipboardData?.files ?? [])];
+        if (!file.length || !allegati?.aggiungi) return false;
+        void allega(file);
+        return true;
+      },
+      handleDrop: (v, e, _pezzo, spostato) => {
+        const file = spostato ? [] : [...(e.dataTransfer?.files ?? [])];
+        if (!file.length || !allegati?.aggiungi) return false;
+        e.preventDefault();
+        const punto = v.posAtCoords({ left: e.clientX, top: e.clientY });
+        if (punto) v.dispatch(v.state.tr.setSelection(Selection.near(v.state.doc.resolve(punto.pos))));
+        void allega(file);
+        return true;
+      },
+      transformPasted: (pezzo) => {
+        const ids = idsIn(pezzo);
+        if (ids.length) setTimeout(() => void adotta(ids));
+        return pezzo;
+      },
       scrollThreshold: margine,
       scrollMargin: margine,
       handleKeyDown: (_v, e) => tastoBarra(e),
@@ -226,7 +378,7 @@
     comando(vista.state, vista.dispatch, vista);
     vista.focus();
   }
-  function scegli(id: string) { pannello = ''; esegui(blocco(id)); }
+  function scegli(id: string) { pannello = ''; if (id === 'file') scegliFile(); else esegui(blocco(id)); }
   function colora(tipo: MarkType, attrs: Record<string, string> | null) { esegui(segno(tipo, attrs)); pannello = ''; }
   const apri = (quale: 'stile' | 'blocchi' | 'evidenzia' | 'colore') => (pannello = pannello === quale ? '' : quale);
 
@@ -311,6 +463,11 @@
     <div class="menu">
       {#each pannello === 'blocchi' ? INSERTI : STILI as v (v.id)}{@render voce(v, () => scegli(v.id), pannello === 'stile' && dove.blocco === v.id)}{/each}
     </div>
+  {:else if dove.allegato}
+    <div class="contesto" role="toolbar" aria-label={t('Allegato')}>
+      <button type="button" onclick={() => { const s = vista!.state.selection; if (s instanceof NodeSelection) void scarica(s.node.attrs.id, s.node.attrs.nome); }}>{t('Scarica')}</button>
+      <button type="button" onclick={() => esegui((stato, invia) => { invia?.(stato.tr.deleteSelection()); return true; })}>{t('Togli l’allegato')}</button>
+    </div>
   {:else if dove.tabella}
     <div class="contesto" role="toolbar" aria-label={t('Tabella')}>
       <button type="button" onclick={() => esegui(addRowAfter)}>{t('+ riga')}</button>
@@ -344,6 +501,7 @@
         {@render bottone(t('Riquadro'), !!dove.richiamo, () => scegli('riquadro'), { icona: 'riquadro' })}
         {@render bottone(t('Citazione'), dove.blocco === 'citazione', () => scegli('citazione'), { segno: '❝' })}
         {@render bottone(t('Linea di separazione'), false, () => scegli('linea'), { icona: 'linea' })}
+        {#if allegati?.aggiungi}{@render bottone(t('Immagine o file'), false, scegliFile, { icona: 'graffetta' })}{/if}
         <i class="stacco"></i>
         {@render storia()}
       </div>
@@ -351,6 +509,8 @@
     </div>
   {/if}
   <div {@attach monta}></div>
+  {#if modifica && allegati?.aggiungi}<input bind:this={ingresso} class="nascosto" type="file" multiple tabindex="-1" aria-hidden="true" onchange={scelti} />{/if}
+  {#if inArrivo}<p class="aiuto" role="status">{t('Aggiungo il file…')}</p>{/if}
   {#if modifica && !tocco}<p class="aiuto">{t('Scrivi «/» su una riga vuota per inserire tabelle, riquadri ed elenchi.')}</p>{/if}
   {#if barra && !tocco}
     <div class="comparsa" role="listbox" aria-label={t('Inserisci')} tabindex="-1" style:left="min({barra.x}px, calc(100% - 240px))" style:top="{barra.y}px" onpointerdown={tieni} onmousedown={tieni}>
@@ -367,6 +527,7 @@
       <div class="riga">
         <div class="strumenti scorre" role="toolbar" aria-label={t('Formattazione')}>
           {@render bottone(t('Inserisci'), pannello === 'blocchi', () => apri('blocchi'), { icona: 'piu' })}
+          {#if allegati?.aggiungi}{@render bottone(t('Immagine o file'), false, () => { pannello = ''; scegliFile(); }, { icona: 'graffetta' })}{/if}
           {@render bottone(t('Stile del paragrafo'), pannello === 'stile', () => apri('stile'), { segno: 'Aa' })}
           {@render elenchi()}
           {@render segni()}
@@ -446,6 +607,20 @@
   .editor :global(.testo-nota a) { color: var(--accento); text-decoration: underline; }
   .editor :global(.testo-nota hr) { border: 0; border-top: 1px solid var(--inchiostro); }
   .editor :global(.testo-nota u) { text-underline-offset: 3px; }
+
+  /* Allegati */
+  .editor :global(.testo-nota .allegato) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; position: relative; vertical-align: bottom; }
+  .editor :global(.testo-nota .allegato .scheda) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--filetto); background: var(--superficie); font-size: var(--t-m); line-height: 1.4; }
+  .editor :global(.testo-nota .allegato .nome) { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+  .editor :global(.testo-nota .allegato button) { min-height: 32px; }
+  .editor :global(.testo-nota .allegato img) { display: block; max-width: 100%; max-height: 70dvh; height: auto; }
+  .editor :global(.testo-nota .allegato:not(.pronto) img) { display: none; }
+  .editor :global(.testo-nota .allegato.pronto[data-genere='immagine'] .scheda) { display: none; }
+  .editor :global(.testo-nota .allegato .in-angolo) { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border: 1px solid var(--inchiostro); background: var(--sfondo); color: var(--inchiostro); }
+  .editor :global(.testo-nota .allegato:not(.pronto) .in-angolo) { display: none; }
+  .editor :global(.testo-nota .allegato video) { max-width: 100%; max-height: 60dvh; }
+  .editor :global(.testo-nota .allegato audio) { width: min(360px, 100%); }
+  .editor :global(.testo-nota .ProseMirror-selectednode) { outline: 2px solid var(--accento); outline-offset: 2px; }
 
   /* Cose da fare */
   .editor :global(.testo-nota li[data-fatto]) { list-style: none; position: relative; }

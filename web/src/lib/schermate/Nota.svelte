@@ -16,6 +16,9 @@
   import { alberoCartelle, leggiLuogo, pulisciPercorso } from '../note/cartelle';
   import { nomeFile, pulito } from '../note/markdown';
   import { bozza, type Campi } from '../note/bozza';
+  import { allegatiDi, nomiUnici, riferimenti } from '../note/allegati';
+  import { adotta, aggiungi, apri, cifraDaParte, portaNellaClasse, scarta } from '../note/file';
+  import { zip } from '../note/zip';
 
   // La pagina si ricrea quando cambia l'indirizzo: questi valgono per tutta la sua vita.
   const arg = rotta.arg;
@@ -86,6 +89,22 @@
     created_at: personale?.created_at ?? nato, updated_at: Math.floor(Date.now() / 1000),
   });
 
+  /** Gli allegati che la nota salvata ha già. */
+  const gia = $derived(new Set(riferimenti([personale?.body, classe?.body, classe?.draft?.body].join('\n'))));
+  const perLeggere = { apri: (id: string) => apri(io, id, !!personale) };
+  const perScrivere = {
+    apri: (id: string) => apri(io, id, privata),
+    aggiungi: (f: File) => aggiungi(io, f, privata),
+    adotta: (id: string) => adotta(io, id, privata, gia),
+  };
+  /** Una nota nuova si è già salvata tra le private mentre si scriveva. */
+  let salvataPrivata = false;
+  async function tieniPrivata(id: string) {
+    await cifraDaParte(io, campi.corpo);
+    await salvaPersonale(comePersonale(id));
+    salvataPrivata = true;
+  }
+
   // Le private si salvano da sole mentre si scrive; quelle della classe tengono una bozza sul dispositivo.
   let timer: ReturnType<typeof setTimeout> | undefined;
   function cambiata() {
@@ -98,7 +117,7 @@
     if (!modifica || !toccata) return;
     toccata = false;
     if (privata) {
-      if (app.sbloccato && scritta()) await salvaPersonale(comePersonale(idPersonale ?? idNuovo)).catch((e) => (errore = messaggio(e)));
+      if (app.sbloccato && scritta()) await tieniPrivata(idPersonale ?? idNuovo).catch((e) => (errore = messaggio(e)));
     } else bozza.scrivi(chiaveBozza(), $state.snapshot(campi));
   }
   const nascosta = () => { if (document.visibilityState === 'hidden') void tieni(); };
@@ -115,11 +134,13 @@
     try {
       if (privata) {
         const id = idPersonale ?? idNuovo;
-        await salvaPersonale(comePersonale(id));
+        await tieniPrivata(id);
         modifica = false;
         avvisa(app.online ? t('Salvato.') : t('Salvata sul dispositivo: partirà quando torna il server.'));
         if (nuova) sostituisci(`nota/p.${id}`);
       } else {
+        // Prima i file: la nota non deve citare allegati che il gruppo non ha.
+        campi.corpo = await portaNellaClasse(io, campi.corpo, campi.dove, gia);
         const contenuto = { title: campi.titolo.trim(), body: campi.corpo, tag_id: campi.materia || null, folder_id: campi.cartella || null };
         const chiave = chiaveBozza();
         let id = idClasse;
@@ -128,6 +149,8 @@
         else ({ id, published: pubblicata } = await api.creaNota({ ...contenuto, group_id: campi.dove }));
         modifica = false;
         bozza.togli(chiave);
+        // Nata privata e poi destinata alla classe: la copia privata non serve più.
+        if (nuova && salvataPrivata) await eliminaPersonale(idNuovo);
         await aggiorna();
         versione = 'attesa';
         avvisa(pubblicata ? t('Nota pubblicata.') : t('Mandata a chi la deve approvare.'));
@@ -139,19 +162,20 @@
     clearTimeout(timer);
     if (privata) { void tieni(); modifica = false; if (nuova) { if (scritta() && app.sbloccato) sostituisci(`nota/p.${idNuovo}`); else indietro('note'); } return; }
     bozza.togli(chiaveBozza());
+    void scarta(io, riferimenti(campi.corpo).filter((id) => !gia.has(id)));
     modifica = false;
     if (nuova) indietro('note');
   }
 
   // --- Azioni ---
-  let foglio = $state<'' | 'modifiche' | 'elimina' | 'condividi'>('');
+  let foglio = $state<'' | 'modifiche' | 'elimina' | 'condividi' | 'evento'>('');
   let commento = $state('');
   let gruppoScelto = $state('');
   let sblocco = $state(false);
 
   async function esegui(op: () => Promise<unknown>, fatto: string, dopo?: () => void) {
     errore = ''; occupato = true;
-    try { await op(); await aggiorna(); foglio = ''; avvisa(fatto); dopo?.(); }
+    try { await op(); await aggiorna(); foglio = ''; if (fatto) avvisa(fatto); dopo?.(); }
     catch (e) { errore = messaggio(e); if (!foglio) avvisa(errore); } finally { occupato = false; }
   }
   const approvala = () => void esegui(() => api.decidiNota(classe!.id, classe!.rev, true), t('Nota pubblicata.'), () => void sincronizza().catch(() => {}));
@@ -168,17 +192,53 @@
     const n = personale!;
     let id = '';
     void esegui(async () => {
-      ({ id } = await api.creaNota({ group_id: gruppoScelto, title: n.title || t('Senza titolo'), body: n.body, tag_id: n.tag_id, folder_id: null }));
+      const body = await portaNellaClasse(io, n.body, gruppoScelto, new Set());
+      ({ id } = await api.creaNota({ group_id: gruppoScelto, title: n.title || t('Senza titolo'), body, tag_id: n.tag_id, folder_id: null }));
       await eliminaPersonale(n.id);
     }, approva ? t('Nota pubblicata.') : t('Mandata a chi la deve approvare.'), () => sostituisci(`nota/${id}`));
   }
 
-  function scarica() {
-    const n = letta!;
-    const url = URL.createObjectURL(new Blob([pulito(n.title, n.body)], { type: 'text/markdown' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: nomeFile(n.title) });
-    a.click();
+  // --- Eventi collegati ---
+  const collegata = $derived(classe ? note.collegamenti.filter((l) => l.note_id === classe.id) : []);
+  let cercaEvento = $state('');
+  /** Gli eventi pubblici da ieri in poi, tolti quelli a cui è già collegata. */
+  const eventi = $derived.by(() => {
+    if (foglio !== 'evento') return [];
+    const ieri = Date.now() / 1000 - 86_400;
+    const presi = new Set(collegata.map((l) => l.event_id));
+    const cerca = cercaEvento.trim().toLocaleLowerCase();
+    return app.eventi.filter((e) => !e.privato && !e.attesa && e.starts_at >= ieri && !presi.has(e.id) && e.title.toLocaleLowerCase().includes(cerca)).slice(0, 40);
+  });
+  function collega(evento: string) {
+    let attesa = false;
+    void esegui(async () => { attesa = (await api.collegaAppunti(evento, { note_id: classe!.id })).pending; }, '', () => avvisa(attesa ? t('Richiesta mandata a chi la deve approvare.') : t('Appunti collegati.')));
+  }
+
+  function salvaFile(dati: Blob, nome: string) {
+    const url = URL.createObjectURL(dati);
+    Object.assign(document.createElement('a'), { href: url, download: nome }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+  /** La nota come file markdown; se ha allegati, uno zip con il testo e la loro cartella. */
+  async function scarica() {
+    const n = letta!;
+    const allegati = allegatiDi(n.body);
+    let testo = pulito(n.title, n.body);
+    if (!allegati.length) return salvaFile(new Blob([testo], { type: 'text/markdown' }), nomeFile(n.title));
+    occupato = true;
+    const nomi = nomiUnici(allegati.map((a) => a.nome));
+    const dentro: { nome: string; dati: Uint8Array }[] = [];
+    let mancanti = 0;
+    for (const [i, a] of allegati.entries()) {
+      try {
+        dentro.push({ nome: `allegati/${nomi[i]}`, dati: new Uint8Array(await perLeggere.apri(a.id)) });
+        testo = testo.replaceAll(`](allegato:${a.id})`, `](allegati/${encodeURI(nomi[i]!)})`);
+      } catch { mancanti++; }
+    }
+    occupato = false;
+    const nome = nomeFile(n.title);
+    salvaFile(new Blob(zip([{ nome, dati: new TextEncoder().encode(testo) }, ...dentro]) as BlobPart[], { type: 'application/zip' }), nome.replace(/\.md$/, '.zip'));
+    if (mancanti) avvisa(t('{n} allegati non si sono potuti scaricare.', { n: mancanti }));
   }
   if (nuova) {
     const l = partenza;
@@ -221,7 +281,7 @@
         {/if}
       </div>
 
-      <EditorNota valore={campi.corpo} modifica etichetta={t('Testo della nota')} onchange={(m) => { campi.corpo = m; cambiata(); }} />
+      <EditorNota valore={campi.corpo} modifica etichetta={t('Testo della nota')} allegati={perScrivere} onchange={(m) => { campi.corpo = m; cambiata(); }} />
 
       {#if privata && !app.sbloccato}
         <button type="button" class="pulsante" onclick={() => (sblocco = true)}><Icona nome="lucchetto" size={18} />{t('Sblocca le note private')}</button>
@@ -273,14 +333,26 @@
         </div>
       {/if}
 
-      <EditorNota valore={letta.body} />
+      <EditorNota valore={letta.body} allegati={perLeggere} />
+
+      {#if collegata.length}
+        <section class="collegata">
+          <h2 class="dato">{t('Collegata a')}</h2>
+          {#each collegata as l (l.id)}
+            <a href="#/evento/{l.event_id}"><Icona nome="calendario" size={18} /><span>{l.event_title} · {dataBreve(daSecondi(l.event_starts_at))}{l.pending ? ` · ${t('in attesa')}` : ''}</span></a>
+          {/each}
+        </section>
+      {/if}
     </article>
 
     <div class="azioni">
       {#if personale || classe?.can_edit}
         <button type="button" class="pulsante pieno" disabled={!!classe && !app.online} onclick={inizia}><Icona nome="matita" size={18} />{t('Modifica')}</button>
       {/if}
-      <button type="button" class="pulsante" onclick={scarica}>{t('Scarica .md')}</button>
+      <button type="button" class="pulsante" disabled={occupato} onclick={() => void scarica()}>{letta && riferimenti(letta.body).length ? t('Scarica .zip') : t('Scarica .md')}</button>
+      {#if classe?.published}
+        <button type="button" class="pulsante" disabled={!app.online} onclick={() => { cercaEvento = ''; errore = ''; foglio = 'evento'; }}>{approva ? t('Collega a un evento') : t('Chiedi di collegarla a un evento')}</button>
+      {/if}
       {#if personale && gruppi.length}
         <button type="button" class="pulsante" disabled={!app.online} onclick={() => { gruppoScelto = gruppi[0]!.id; errore = ''; foglio = 'condividi'; }}>{t('Condividi con la classe')}</button>
       {/if}
@@ -315,6 +387,21 @@
     {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
     <button type="button" class="pulsante pieno grande" disabled={occupato} onclick={elimina}>{t('Elimina la nota')}</button>
   </Foglio>
+{:else if foglio === 'evento'}
+  <Foglio titolo={approva ? t('Collega a un evento') : t('Chiedi di collegarla a un evento')} onclose={() => (foglio = '')}>
+    <input type="search" class="cerca" bind:value={cercaEvento} placeholder={t('Cerca un evento')} aria-label={t('Cerca un evento')} />
+    {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
+    <ul class="eventi">
+      {#each eventi as e (e.id)}
+        <li><button type="button" disabled={occupato} onclick={() => collega(e.id)}>
+          <i class="quadratino" style:background={colore(app.meta, e.tag_id)}></i>
+          <span class="voce"><span>{e.title}</span><span class="dato tenue">{dataBreve(daSecondi(e.starts_at))}</span></span>
+        </button></li>
+      {:else}
+        <li class="chi">{t('Nessun evento in arrivo.')}</li>
+      {/each}
+    </ul>
+  </Foglio>
 {:else if foglio === 'condividi'}
   <Foglio titolo={t('Condividi con la classe')} onclose={() => (foglio = '')}>
     <form onsubmit={condividi}>
@@ -340,6 +427,12 @@
   .commento { white-space: pre-wrap; overflow-wrap: anywhere; }
   textarea { width: 100%; border: 1px solid var(--inchiostro); border-radius: 0; background: transparent; padding: 8px; font: inherit; font-size: var(--t-l); resize: vertical; }
   .foglio { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .collegata { display: flex; flex-direction: column; border-top: 1px solid var(--inchiostro); padding-top: 8px; }
+  .collegata a { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--filetto); overflow-wrap: anywhere; }
+  .cerca { width: 100%; min-height: 44px; border: 0; border-bottom: 1px solid var(--inchiostro); border-radius: 0; background: transparent; font-size: var(--t-l); }
+  .eventi { display: flex; flex-direction: column; max-height: 46dvh; overflow-y: auto; }
+  .eventi li { display: flex; border-bottom: 1px solid var(--filetto); }
+  .eventi button { display: flex; flex: 1; align-items: center; gap: 10px; min-height: 52px; text-align: left; }
   aside { display: none; }
   @media (min-width: 900px) { .schermata.dettaglio { max-width: 760px; } }
   /* Sugli schermi larghi le cartelle restano a sinistra anche mentre si legge o si scrive. */

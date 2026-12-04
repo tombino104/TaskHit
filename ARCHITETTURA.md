@@ -22,12 +22,12 @@ Stato del documento: **fase 3 (calendario e interfaccia)**. Dice cosa è stato d
 Browser (PWA)  ──HTTPS──►  Cloudflare Tunnel  ──►  Umbrel app  ──►  taskhit-server (Rust)
  │  Argon2id, HKDF, AES-GCM                                          │  Axum + tower layers
  │  IndexedDB (cache offline)                                        │  SQLite/SQLCipher in /data
- └─ service worker                                                   └─ /data/{taskhit.db, secrets/, themes/, languages/, backups/}
+ └─ service worker                                                   └─ /data/{taskhit.db, secrets/, themes/, languages/, backups/, allegati/}
 ```
 
 Il server serve sia le API (`/api/*`) sia i file della PWA. I percorsi senza estensione ricadono su `index.html`; un file mancante (`/assets/x.js`) risponde 404.
 
-Livelli applicati a ogni richiesta, dall'esterno all'interno: limite per IP e load shedding (503 oltre `max_in_flight`) → tracciamento → compressione → intestazioni di cache → timeout → limite del corpo → controllo dell'origine (CSRF) → route. Intestazioni di sicurezza su tutte le risposte (CSP restrittiva, con `'wasm-unsafe-eval'` per il solo Argon2id in WebAssembly, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS con HTTPS).
+Livelli applicati a ogni richiesta, dall'esterno all'interno: limite per IP e load shedding (503 oltre `max_in_flight`) → tracciamento → compressione → intestazioni di cache → timeout (più lungo, 10 minuti, per allegati e caricamento dei backup) → limite del corpo → controllo dell'origine (CSRF) → route. Intestazioni di sicurezza su tutte le risposte (CSP restrittiva, con `'wasm-unsafe-eval'` per il solo Argon2id in WebAssembly, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, HSTS con HTTPS).
 
 ## 3. Modello di sicurezza
 
@@ -60,7 +60,7 @@ DEK  ──AES-256-GCM(chiave di recupero)──► recovery_wrapped_key  → al
 
 ### Cosa resta sul dispositivo
 
-Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e, in IndexedDB, le note (quelle della classe in chiaro, le personali **cifrate**), più in `localStorage` la bozza non ancora inviata di una nota della classe, e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo sbloccato, con l'accesso ancora attivo, **legge anche gli eventi privati**: la protezione è il blocco schermo del dispositivo. La chiave salvata si può usare ma non esportare dall'app (chi copia l'intero profilo del browser può comunque usarla). Tutto viene cancellato con «Esci» o quando la sessione scade; in quest'ultimo caso restano, cifrate, solo le note personali non ancora arrivate al server, che partono al nuovo accesso (con «Esci» si perdono anche quelle).
+Per la consultazione offline il browser conserva in `localStorage` l'ultima risposta del server (profilo, gruppi con i nomi dei membri, eventi pubblici **in chiaro**, eventi privati **cifrati**, Inbox) e, in IndexedDB, le note (quelle della classe in chiaro, le personali **cifrate**) con gli allegati già visti o appena aggiunti (quelli delle note personali **cifrati**), più in `localStorage` la bozza non ancora inviata di una nota della classe, e il necessario per sbloccare senza rete (salt, parametri Argon2id e DEK **cifrata**). Chi ha in mano il dispositivo sbloccato, con l'accesso ancora attivo, **legge anche gli eventi privati**: la protezione è il blocco schermo del dispositivo. La chiave salvata si può usare ma non esportare dall'app (chi copia l'intero profilo del browser può comunque usarla). Tutto viene cancellato con «Esci» o quando la sessione scade; in quest'ultimo caso restano, cifrate, solo le note personali non ancora arrivate al server, che partono al nuovo accesso (con «Esci» si perdono anche quelle).
 
 ### Limiti dichiarati (leggere prima di fidarsi)
 
@@ -86,7 +86,9 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `events` | pubblici: campi in chiaro; privati: **solo** `payload` cifrato. Un `CHECK` del database impone la separazione. Creatore/modificatore e timestamp registrati dal server, `rev` per la concorrenza, cancellazione logica |
 | `reminders` | promemoria opzionali per evento |
 | `class_notes`, `note_folders` | note della classe in markdown, in chiaro: versione pubblicata, modifica in attesa (`draft`) con stato e commento, `rev`; cartelle annidate (fino a 5 livelli) dentro le materie |
-| `personal_notes` | note personali: per ognuna un solo `payload` cifrato dal dispositivo e la `rev` |
+| `personal_notes` | note personali: per ognuna un solo `payload` cifrato dal dispositivo, la `rev` e gli identificativi degli allegati che usa |
+| `files` | allegati delle note: chi li ha caricati, gruppo (nessuno se personali), dimensione e chiave del file; nomi e tipi stanno solo nel testo della nota |
+| `event_notes` | note, cartelle o cartelle di materia collegate a un evento, anche in attesa di approvazione |
 | `proposals` | modifiche dei «Nerd» in attesa di approvazione (`create`/`update`/`delete`, stato) |
 | `inbox` | notifiche per utente: aggiunto, modificato, eliminato, proposta, decisione |
 | `changes` | registro ordinato (`seq`) per la sincronizzazione |
@@ -112,8 +114,10 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 - **Della classe**: stanno nei gruppi stabili (non nei gruppi di lavoro), in chiaro sul server, ordinate per materia e cartelle. Rappresentanti e nerd del gruppo pubblicano subito; le note degli altri aspettano la loro approvazione, con possibile richiesta di modifiche. Mentre una modifica aspetta, la classe continua a leggere la versione di prima. Offline si leggono soltanto.
 - **Personali**: cifrate con la DEK (dato aggiuntivo `note:<id>`), con materia e cartella dentro il blob. Si leggono e si scrivono anche offline: il dispositivo le tiene in IndexedDB e le manda quando può. Se la stessa nota è cambiata su due dispositivi, la versione del server resta e l'altra diventa una copia: non si perde testo.
 - Le richieste di approvazione arrivano nell'Inbox di chi approva; pubblicazioni, modifiche ed eliminazioni a tutto il gruppo; richieste di modifiche e decisioni all'autore.
-- Limiti: 60.000 caratteri per nota, 1.000 note della classe per autore (30 in attesa), 2.000 note personali, 300 cartelle per gruppo.
-- Non ci sono ancora: allegati, legame con gli eventi, disegni e diagrammi, pagine a quadretti o righe, condivisione tra singole persone.
+- **Allegati**: nel testo sono `![nome](allegato:<id>)`. Il file sta in `/data/allegati/<id>`, cifrato con una chiave sua (AES-256-GCM) tenuta nel database; quelli delle note personali arrivano già cifrati dal dispositivo. L'identificativo lo sceglie il dispositivo, così un invio ripetuto non raddoppia. Lo scarica chi lo ha caricato o chi può leggere una nota dello stesso gruppo che lo usa. Il server lo consegna sempre come file generico da scaricare; il tipo lo decide l'app dall'estensione, e SVG e HTML non vengono mai mostrati. Le foto JPEG oltre 1 MB sono ridotte a 2200 px. Un allegato che nessuna nota usa si elimina dopo 7 giorni. «Scarica .zip» dà il markdown con la cartella `allegati/`.
+- **Collegamento agli eventi**: a un evento pubblico si collegano note, cartelle o cartelle di materia dello stesso ambito. Rappresentanti e nerd del gruppo dell'evento lo fanno da sé; gli altri lo chiedono, e la richiesta arriva nell'Inbox di chi decide.
+- Limiti: 60.000 caratteri per nota, 1.000 note della classe per autore (30 in attesa), 2.000 note personali, 300 cartelle per gruppo; allegati fino a 25 MB l'uno, 500 MB a persona, 5 GB in tutto, 300 invii all'ora.
+- Non ci sono ancora: disegni e diagrammi, pagine a quadretti o righe, condivisione tra singole persone.
 
 ## Notifiche push
 
@@ -138,6 +142,8 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 | `GET /api/proposals`, `POST …/{id}/decide` | approvazioni |
 | `GET /api/notes`, `POST /api/notes`, `PUT /api/notes/{id}`, `POST …/review`, `…/delete`, `POST /api/note-folders`, `PUT …/{id}`, `POST …/delete`, `POST /api/inbox/notes/{id}/read` | note della classe e cartelle |
 | `GET /api/personal-notes`, `PUT …/{id}`, `POST …/delete` | note personali (blob cifrati) |
+| `PUT /api/files/{id}`, `GET …` | allegati delle note |
+| `POST /api/note-links`, `POST …/{id}/decide`, `…/delete` | appunti collegati agli eventi |
 | `GET /api/inbox`, `POST /api/inbox/read` | notifiche e annunci |
 | `POST /api/announcements`, `POST …/{id}/delete` | annunci (rappresentanti) |
 | `GET /api/push`, `PUT …/subscription`, `POST …/subscription/delete`, `PUT …/prefs`, `POST …/test`, `PUT /api/events/{id}/reminders` | notifiche push e promemoria degli eventi privati |
@@ -153,10 +159,10 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 
 ## Backup
 
-- Un backup è un `.tar` autosufficiente: `manifest.json`, copia coerente del database (`VACUUM INTO`, cifrata se si usa SQLCipher), `db.key` e temi. L'elenco è il contenuto della cartella, non la tabella `backups` (non usata).
+- Un backup è un `.tar` autosufficiente: `manifest.json`, copia coerente del database (`VACUUM INTO`, cifrata se si usa SQLCipher), `db.key`, temi e allegati. L'elenco è il contenuto della cartella, non la tabella `backups` (non usata).
 - Pianificazione (giorni, ora nel fuso dell'istanza, quanti conservarne) nelle `settings`; il server controlla ogni minuto e recupera l'ultimo orario saltato. L'eliminazione dei vecchi avviene solo quando ne nasce uno nuovo.
 - Ripristino: l'archivio è controllato in una cartella di lavoro privata (si leggono solo le voci previste, `integrity_check`, schema non più recente, almeno un admin, migrazioni), poi il contenuto sostituisce il database attivo in un'unica transazione (API di backup di SQLite). La chiave dell'installazione resta la sua, le sessioni vengono chiuse. Dall'admin richiede la password e salva prima una copia di sicurezza.
-- Limiti: il file caricato non può superare 64 MB; la copia esterna non è verificata né sfoltita; il contenuto dell'archivio non è protetto da una password propria.
+- Limiti: il file caricato non può superare 6 GB (il database dentro, 256 MB); attraverso il tunnel di Cloudflare i file grandi possono essere rifiutati, e allora conviene caricarli dalla rete locale; la copia esterna non è verificata né sfoltita; il contenuto dell'archivio non è protetto da una password propria.
 
 ## 6. Ruoli
 

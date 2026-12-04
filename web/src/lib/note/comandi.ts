@@ -3,7 +3,7 @@ import { chainCommands, exitCode, lift, setBlockType, wrapIn } from 'prosemirror
 import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirror-inputrules';
 import type { Mark, MarkType, Node, NodeType, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
-import { Plugin, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
+import { NodeSelection, Plugin, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
 import { addRowAfter, goToNextCell, selectedRect } from 'prosemirror-tables';
 import { schema } from './markdown';
 
@@ -19,7 +19,7 @@ function antenato($p: ResolvedPos, ...tipi: NodeType[]): number {
 export interface Contesto {
   blocco: string;
   segni: Set<string>;
-  tabella: boolean;
+  allegato: boolean; tabella: boolean;
   /** Il tipo del riquadro in cui si è, se si è in un riquadro. */
   richiamo: string | null;
   elenco: boolean;
@@ -40,8 +40,27 @@ export function contesto(stato: EditorState): Contesto {
     if (nodo.type === n.blockquote) { blocco = 'citazione'; break; }
   }
   const r = antenato($from, n.richiamo!);
-  return { blocco, segni, tabella: antenato($from, n.table!) > 0, richiamo: r > 0 ? ($from.node(r).attrs.tipo as string) : null, elenco: antenato($from, n.list_item!) > 0 };
+  const allegato = stato.selection instanceof NodeSelection && stato.selection.node.type === n.allegato;
+  return { blocco, segni, allegato, tabella: antenato($from, n.table!) > 0, richiamo: r > 0 ? ($from.node(r).attrs.tipo as string) : null, elenco: antenato($from, n.list_item!) > 0 };
 }
+
+/** Mette un allegato dove si sta scrivendo, su una riga sua quando si è in un paragrafo. */
+export const mettiAllegato = (attrs: { id: string; nome: string }): Command => (stato, invia) => {
+  const nodo = n.allegato!.create(attrs);
+  let tr = stato.tr.deleteSelection();
+  const $qui = tr.selection.$from;
+  if (!$qui.parent.canReplaceWith($qui.index(), $qui.index(), n.allegato!)) {
+    // Nel codice non entra: va nel paragrafo dopo.
+    tr = tr.insert($qui.after(), n.paragraph!.create(null, nodo));
+  } else {
+    const paragrafo = $qui.parent.type === n.paragraph;
+    if (paragrafo && $qui.parentOffset > 0) tr = tr.split(tr.selection.from);
+    tr = tr.replaceSelectionWith(nodo, false);
+    if (paragrafo) tr = tr.split(tr.selection.from);
+  }
+  invia?.(tr.scrollIntoView());
+  return true;
+};
 
 // --- Elenchi e cose da fare ---
 

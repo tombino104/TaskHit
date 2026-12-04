@@ -154,6 +154,7 @@ impl Config {
     pub fn themes_dir(&self) -> PathBuf { self.paths.data_dir.join("themes") }
     pub fn languages_dir(&self) -> PathBuf { self.paths.data_dir.join("languages") }
     pub fn backups_dir(&self) -> PathBuf { self.paths.data_dir.join("backups") }
+    pub fn files_dir(&self) -> PathBuf { self.paths.data_dir.join("allegati") }
 
     /// Nome del cookie di sessione. Con HTTPS usa il prefisso __Host-, che il browser accetta
     /// solo se il cookie e' Secure, senza Domain e con Path=/.

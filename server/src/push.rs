@@ -513,6 +513,9 @@ fn note_message(n: &News, en: bool) -> Message {
         "updated" => ("Nota aggiornata", "Note updated"),
         "approved" => ("Nota approvata", "Note approved"),
         "changes" => ("Modifiche richieste alla nota", "Changes requested on your note"),
+        "link" => ("Richiesta di collegare appunti", "Request to link notes"),
+        "linked" => ("Appunti collegati all'evento", "Notes linked to the event"),
+        "refused" => ("Collegamento non accettato", "Link request declined"),
         _ => ("Nota eliminata", "Note deleted"),
     };
     let title = n.payload["note"]["title"].as_str().unwrap_or("");
@@ -520,9 +523,12 @@ fn note_message(n: &News, en: bool) -> Message {
         Some(a) => format!("{a}: {}", excerpt(title)),
         None => excerpt(title),
     };
-    let url = match (n.payload["action"].as_str(), n.payload["note"]["id"].as_str()) {
-        (Some("deleted"), _) | (_, None) => "/#/inbox".to_owned(),
-        (_, Some(id)) => format!("/#/nota/{id}"),
+    // I collegamenti portano all'evento.
+    let url = match (n.payload["action"].as_str(), n.payload["event"]["id"].as_str(), n.payload["note"]["id"].as_str()) {
+        (Some("deleted"), _, _) => "/#/inbox".to_owned(),
+        (_, Some(event), _) => format!("/#/evento/{event}"),
+        (_, None, Some(id)) => format!("/#/nota/{id}"),
+        (_, None, None) => "/#/inbox".to_owned(),
     };
     Message { title: (if en { en_title } else { it_title }).into(), body, url, tag: n.id.clone(), urgent: false }
 }

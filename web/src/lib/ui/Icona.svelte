@@ -1,6 +1,8 @@
 <script lang="ts" module>
   // Icone a linea, disegnate nel codice: nessuna dipendenza e nessuna richiesta esterna.
   const ICONE = {
+    graffetta: '<path d="M20 11.500l-7.800 7.800a5 5 0 0 1-7.100-7.100l8.500-8.500a3.400 3.400 0 0 1 4.800 4.800l-8.500 8.500a1.700 1.700 0 0 1-2.400-2.400L15 7"/>',
+    scaricare: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
     elenco: '<path d="M9.5 7h11M9.5 12h11M9.5 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/>',
     numerato: '<path d="M10 7h10.5M10 12h10.5M10 17h10.5M3.500 6l1.700-1v5M3.500 15.500c0-1.800 3-1.700 3 0 0 1.200-3 2.300-3 3.500h3.200"/>',
     compiti: '<path d="M3.500 4.500h7v7h-7zM5 8l1.500 1.500L9.200 6.500M14 8h6.500M3.500 14.500h7v6h-7zM14 17.500h6.500"/>',

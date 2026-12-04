@@ -25,6 +25,9 @@
       if (a === 'updated') return { testo: t('→ Nota aggiornata'), tono: 'pieno' };
       if (a === 'approved') return { testo: t('✓ Nota approvata'), tono: 'pieno' };
       if (a === 'changes') return { testo: t('→ Modifiche richieste'), tono: 'accento' };
+      if (a === 'link') return { testo: t('? Appunti da collegare'), tono: 'accento' };
+      if (a === 'linked') return { testo: t('✓ Appunti collegati'), tono: 'pieno' };
+      if (a === 'refused') return { testo: t('× Collegamento rifiutato'), tono: 'tenue' };
       return { testo: t('× Nota eliminata'), tono: 'tenue' };
     }
     if (n.payload.turns) return { testo: t('+ Turni aperti'), tono: 'accento' };
@@ -42,7 +45,7 @@
   };
   /** Dove porta la notifica: l'approvazione, l'evento se esiste ancora, altrimenti niente. */
   const destinazione = (n: Notifica): string | undefined =>
-    n.kind === 'note' ? (n.payload.action === 'deleted' ? undefined : `#/nota/${n.payload.note!.id}`) :
+    n.kind === 'note' ? (n.payload.action === 'deleted' ? undefined : n.payload.event ? `#/evento/${n.payload.event.id}` : `#/nota/${n.payload.note!.id}`) :
     n.kind === 'proposal' ? '#/inbox/approvazioni' : n.event_id && app.eventi.some((e) => e.id === n.event_id) ? `#/evento/${n.event_id}` : undefined;
 
   const gruppi = $derived.by(() => {
@@ -165,6 +168,7 @@
             </span>
             {#if n.kind === 'note'}
               <span class="nome">{n.payload.note!.title}</span>
+              {#if n.payload.event}<span class="riga">{t('Per l’evento «{titolo}»', { titolo: n.payload.event.title })}</span>{/if}
               {#if n.payload.comment}<span class="riga">{n.payload.comment}</span>{/if}
             {:else}
             <span class="nome">{n.payload.event.title}</span>

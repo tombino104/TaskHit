@@ -353,6 +353,7 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
     for sql in [
         "DELETE FROM events WHERE owner_id = ?1 AND visibility = 'private'",
         "DELETE FROM personal_notes WHERE user_id = ?1",
+        "DELETE FROM files WHERE owner_id = ?1 AND group_id IS NULL",
         // Le note gia' pubblicate restano alla classe; quelle mai approvate no.
         "DELETE FROM class_notes WHERE author_id = ?1 AND published = 0",
         "UPDATE class_notes SET draft = NULL, draft_status = NULL, draft_comment = NULL WHERE author_id = ?1",

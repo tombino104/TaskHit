@@ -1,7 +1,7 @@
 //! Backup e ripristino.
 //!
 //! Un backup e' un archivio tar che basta a se stesso: una copia coerente del database, la chiave che
-//! lo apre (se cifrato) e i temi. Chi ha il file ha i dati: gli eventi privati restano comunque
+//! lo apre (se cifrato), i temi, le lingue e gli allegati delle note. Chi ha il file ha i dati: gli eventi privati restano comunque
 //! cifrati dal dispositivo di chi li ha scritti.
 //!
 //! L'elenco dei backup e' il contenuto della cartella, non una tabella: sopravvive a un ripristino
@@ -14,12 +14,13 @@ use crate::{
     config::Config,
     db::{self, Db},
     error::ApiError,
+    files,
     state::{AppState, ClientIp},
 };
 use anyhow::Context;
 use axum::{
     Extension, Json, Router,
-    body::{Body, Bytes},
+    body::Body,
     extract::{Path as UrlPath, Request, State},
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
@@ -27,17 +28,23 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Duration as Days, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
+use http_body_util::BodyExt;
 use rusqlite::{Connection, OptionalExtension, backup::StepResult, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
 use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
 
-/// Dimensione massima di un archivio caricato. Il database di una classe e' di pochi MB.
-pub const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+/// Dimensione massima di un archivio caricato: il database e' di pochi MB, il resto sono allegati.
+pub const MAX_UPLOAD_BYTES: usize = 6 * 1024 * 1024 * 1024;
+/// La parte di un archivio che si legge in memoria: database, chiave, temi.
+const MAX_DATABASE_BYTES: u64 = 256 * 1024 * 1024;
 const FORMAT: u32 = 1;
 const MAX_KEEP: u32 = 90;
 const MAX_THEME_BYTES: u64 = 64 * 1024;
@@ -275,7 +282,7 @@ impl Drop for Staging {
     }
 }
 
-fn private_dir(dir: &Path) -> anyhow::Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("creazione di {}", dir.display()))?;
     #[cfg(unix)]
     {
@@ -310,8 +317,12 @@ fn write_file(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> anyhow
 }
 
 fn append(tar: &mut tar::Builder<&mut fs::File>, name: &str, data: &[u8]) -> std::io::Result<()> {
+    append_from(tar, name, data.len() as u64, data)
+}
+
+fn append_from(tar: &mut tar::Builder<&mut fs::File>, name: &str, size: u64, data: impl Read) -> std::io::Result<()> {
     let mut header = tar::Header::new_gnu();
-    header.set_size(data.len() as u64);
+    header.set_size(size);
     header.set_mode(0o600);
     header.set_mtime(now() as u64);
     tar.append_data(&mut header, name, data)
@@ -354,6 +365,14 @@ async fn create(st: &AppState, kind: Kind) -> Result<Item, ApiError> {
                         append(&mut tar, &format!("{folder}/{file_name}"), &fs::read(f.path())?)?;
                     }
                 }
+            }
+            // Gli allegati, uno alla volta: insieme possono pesare molto piu' della memoria disponibile.
+            for f in fs::read_dir(cfg.files_dir()).into_iter().flatten().flatten() {
+                let Some(file_name) = f.file_name().into_string().ok().filter(|n| common::valid_id(n)) else { continue };
+                // Sparito proprio ora (pulizia): non serve piu' a nessuno.
+                let Ok(source) = fs::File::open(f.path()) else { continue };
+                let size = source.metadata()?.len();
+                append_from(&mut tar, &format!("allegati/{file_name}"), size, source.take(size))?;
             }
             tar.finish()?;
             Ok(())
@@ -441,24 +460,41 @@ struct Opened {
     source: Connection,
     /// Temi e lingue: cartella di destinazione, nome del file e contenuto.
     files: Vec<(PathBuf, String, Vec<u8>)>,
-    _staging: Staging,
+    /// Allegati gia' estratti nella cartella di lavoro: nome sul disco.
+    attachments: Vec<String>,
+    staging: Staging,
 }
 
 const NOT_A_BACKUP: ApiError = ApiError::BadRequest("il file non è un backup di TaskHit valido");
 
 /// Legge solo le voci previste, senza mai estrarre percorsi presi dall'archivio.
-fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
-    let (mut manifest, mut database, mut key, mut files) = (None, None, None, vec![]);
-    let mut archive = tar::Archive::new(bytes);
+fn open_archive(cfg: &Config, path: &Path) -> Result<Opened, ApiError> {
+    let staging = Staging::new(cfg)?;
+    let extracted = staging.0.join("allegati");
+    private_dir(&extracted)?;
+    let (mut manifest, mut database, mut key, mut files, mut attachments) = (None, None, None, vec![], vec![]);
+    let mut archive = tar::Archive::new(fs::File::open(path).map_err(ApiError::internal)?);
     for entry in archive.entries().map_err(|_| NOT_A_BACKUP)? {
         let mut entry = entry.map_err(|_| NOT_A_BACKUP)?;
-        if !entry.header().entry_type().is_file() || entry.size() > MAX_UPLOAD_BYTES as u64 {
+        if !entry.header().entry_type().is_file() {
             return Err(NOT_A_BACKUP);
         }
-        let path = entry.path().map_err(|_| NOT_A_BACKUP)?.to_string_lossy().into_owned();
+        let name = entry.path().map_err(|_| NOT_A_BACKUP)?.to_string_lossy().into_owned();
+        if let Some(id) = name.strip_prefix("allegati/") {
+            if !common::valid_id(id) || entry.size() > files::MAX_STORED_BYTES {
+                return Err(NOT_A_BACKUP);
+            }
+            let mut out = fs::File::create(extracted.join(id)).map_err(ApiError::internal)?;
+            std::io::copy(&mut entry, &mut out).map_err(|_| NOT_A_BACKUP)?;
+            attachments.push(id.to_owned());
+            continue;
+        }
+        if entry.size() > MAX_DATABASE_BYTES {
+            return Err(NOT_A_BACKUP);
+        }
         let mut data = vec![];
         entry.read_to_end(&mut data).map_err(|_| NOT_A_BACKUP)?;
-        match path.as_str() {
+        match name.as_str() {
             "manifest.json" => manifest = serde_json::from_slice::<Manifest>(&data).ok(),
             "taskhit.db" => database = Some(data),
             "db.key" => key = Some(data),
@@ -491,7 +527,6 @@ fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
         None
     };
 
-    let staging = Staging::new(cfg)?;
     let path = staging.0.join("taskhit.db");
     fs::File::create(&path).and_then(|mut f| f.write_all(&database)).map_err(ApiError::internal)?;
     let mut source = Connection::open(&path)?;
@@ -508,13 +543,14 @@ fn open_archive(cfg: &Config, bytes: &[u8]) -> Result<Opened, ApiError> {
     if admins == 0 {
         return Err(ApiError::BadRequest("il backup non contiene un amministratore: non si può ripristinare"));
     }
-    Ok(Opened { source, files, _staging: staging })
+    Ok(Opened { source, files, attachments, staging })
 }
 
 /// Sostituisce il contenuto del database con quello del backup, in un'unica transazione.
 /// La chiave del database di questa installazione resta la stessa. Tutti dovranno accedere di nuovo.
 async fn apply(st: &AppState, opened: Opened, only_if_empty: bool) -> Result<(), ApiError> {
     let themes_dir = st.cfg.themes_dir();
+    let files_dir = st.cfg.files_dir();
     st.db
         .run(move |live| {
             if only_if_empty {
@@ -532,6 +568,10 @@ async fn apply(st: &AppState, opened: Opened, only_if_empty: bool) -> Result<(),
             }
             live.execute("DELETE FROM sessions", [])?;
             live.execute("INSERT INTO audit_log (at, action) VALUES (?1, 'backup_restored')", params![now()])?;
+            private_dir(&files_dir)?;
+            for id in &opened.attachments {
+                fs::rename(opened.staging.0.join("allegati").join(id), files_dir.join(id)).map_err(ApiError::internal)?;
+            }
             for (dir, name, data) in &opened.files {
                 fs::create_dir_all(dir).map_err(ApiError::internal)?;
                 fs::write(dir.join(name), data).map_err(ApiError::internal)?;
@@ -543,9 +583,32 @@ async fn apply(st: &AppState, opened: Opened, only_if_empty: bool) -> Result<(),
         .await
 }
 
-async fn open_blocking(st: &AppState, bytes: Bytes) -> Result<Opened, ApiError> {
+async fn open_blocking(st: &AppState, path: PathBuf) -> Result<Opened, ApiError> {
     let cfg = st.cfg.clone();
-    tokio::task::spawn_blocking(move || open_archive(&cfg, &bytes)).await.map_err(ApiError::internal)?
+    tokio::task::spawn_blocking(move || open_archive(&cfg, &path)).await.map_err(ApiError::internal)?
+}
+
+/// Scrive su disco, un pezzo alla volta, l'archivio che sta arrivando.
+async fn receive(st: &AppState, mut body: Body) -> Result<(Staging, PathBuf, u64), ApiError> {
+    const BROKEN: ApiError = ApiError::BadRequest("file troppo grande o incompleto");
+    let staging = Staging::new(&st.cfg)?;
+    let path = staging.0.join("arrivato.tar");
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&path).await.map_err(ApiError::internal)?;
+    let mut size = 0u64;
+    while let Some(frame) = body.frame().await {
+        let Ok(data) = frame.map_err(|_| BROKEN)?.into_data() else { continue };
+        size += data.len() as u64;
+        if size > MAX_UPLOAD_BYTES as u64 {
+            return Err(BROKEN);
+        }
+        file.write_all(&data).await.map_err(ApiError::internal)?;
+    }
+    file.sync_all().await.map_err(ApiError::internal)?;
+    Ok((staging, path, size))
 }
 
 // --- API -------------------------------------------------------------------------------------
@@ -603,10 +666,14 @@ fn stored(st: &AppState, name: &str) -> Result<PathBuf, ApiError> {
 async fn download(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPath<String>) -> Result<Response, ApiError> {
     common::require_admin(&user)?;
     let path = stored(&st, &name)?;
-    let bytes = tokio::fs::read(path).await.map_err(ApiError::internal)?;
+    // A pezzi: con gli allegati un backup puo' essere piu' grande della memoria.
+    let file = ServeFile::new(path).oneshot(Request::new(Body::empty())).await.map_err(ApiError::internal)?;
     st.db.run(move |c| common::audit(c, &user.id, "backup_downloaded", None)).await?;
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")).map_err(ApiError::internal)?;
-    Ok(([(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar")), (header::CONTENT_DISPOSITION, disposition)], Body::from(bytes)).into_response())
+    let mut res = file.map(Body::new).into_response();
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar"));
+    res.headers_mut().insert(header::CONTENT_DISPOSITION, disposition);
+    Ok(res)
 }
 
 async fn delete(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPath<String>) -> Result<Json<Value>, ApiError> {
@@ -618,19 +685,21 @@ async fn delete(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPa
 }
 
 /// Aggiunge all'elenco un backup salvato altrove, dopo averlo controllato. Non ripristina nulla.
-async fn upload(State(st): State<AppState>, user: AuthUser, bytes: Bytes) -> Result<Json<Item>, ApiError> {
+async fn upload(State(st): State<AppState>, user: AuthUser, body: Body) -> Result<Json<Item>, ApiError> {
     common::require_admin(&user)?;
     if !st.limiter.hit(&format!("backup:{}", user.id), 6, 60) {
         return Err(ApiError::TooManyRequests);
     }
+    let (_staging, path, size) = receive(&st, body).await?;
     let _guard = st.backup_lock.lock().await;
-    drop(open_blocking(&st, bytes.clone()).await?);
+    drop(open_blocking(&st, path.clone()).await?);
     let created_at = now();
     let tz = schedule(&st.db).await?.tz;
     let name = new_name(&st.cfg.backups_dir(), Kind::Caricato, created_at, tz);
-    write_file(&st.cfg.backups_dir(), &name, |f| Ok(f.write_all(&bytes)?))?;
+    private_dir(&st.cfg.backups_dir())?;
+    tokio::fs::rename(&path, st.cfg.backups_dir().join(&name)).await.map_err(ApiError::internal)?;
     st.db.run(move |c| common::audit(c, &user.id, "backup_uploaded", None)).await?;
-    Ok(Json(Item { name, kind: Kind::Caricato, created_at, size: bytes.len() as u64 }))
+    Ok(Json(Item { name, kind: Kind::Caricato, created_at, size }))
 }
 
 #[derive(Deserialize)]
@@ -652,8 +721,7 @@ async fn restore_stored(State(st): State<AppState>, user: AuthUser, UrlPath(name
         return Err(ApiError::Forbidden("password errata"));
     }
     let _guard = st.backup_lock.lock().await;
-    let bytes = Bytes::from(tokio::fs::read(stored(&st, &name)?).await.map_err(ApiError::internal)?);
-    let opened = open_blocking(&st, bytes).await?;
+    let opened = open_blocking(&st, stored(&st, &name)?).await?;
     let safety = create(&st, Kind::Sicurezza).await?;
     apply(&st, opened, false).await?;
     tracing::info!("ripristinato il backup {name}; copia di sicurezza: {}", safety.name);
@@ -666,9 +734,9 @@ async fn restore_at_setup(State(st): State<AppState>, Extension(ClientIp(ip)): E
     if api::user_count(&st).await? > 0 {
         return Err(ApiError::Conflict("la configurazione iniziale è già stata completata"));
     }
-    let bytes = axum::body::to_bytes(req.into_body(), MAX_UPLOAD_BYTES).await.map_err(|_| ApiError::BadRequest("file troppo grande o incompleto"))?;
+    let (_staging, path, _) = receive(&st, req.into_body()).await?;
     let _guard = st.backup_lock.lock().await;
-    let opened = open_blocking(&st, bytes).await?;
+    let opened = open_blocking(&st, path).await?;
     apply(&st, opened, true).await?;
     Ok(Json(json!({ "ok": true })))
 }

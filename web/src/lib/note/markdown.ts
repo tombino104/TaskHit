@@ -2,12 +2,13 @@
 //
 // Oltre al markdown comune, quello che scrive anche Obsidian: ==evidenziato== (giallo), ~~barrato~~, tabelle,
 // «- [ ]» cose da fare, riquadri «> [!tipo] Titolo», <u>, <sup>, <sub>. Poi due segni di TaskHit per i colori,
-// <mark class="verde">…</mark> e <span class="rosso">…</span>. Nessun altro HTML viene interpretato: resta
+// <mark class="verde">…</mark> e <span class="rosso">…</span>. I file allegati sono «![nome](allegato:id)». Nessun altro HTML viene interpretato: resta
 // testo. «Scarica .md» toglie i colori e lascia solo ==…==.
 import MarkdownIt from 'markdown-it';
 import { Schema, type Mark, type Node } from 'prosemirror-model';
 import { defaultMarkdownParser, defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, schema as base } from 'prosemirror-markdown';
 import { tableNodes } from 'prosemirror-tables';
+import { nomeAllegato } from './allegati';
 
 export const EVIDENZIATORI = ['giallo', 'verde', 'azzurro', 'rosa'] as const;
 export const COLORI = ['rosso', 'blu', 'verde', 'viola'] as const;
@@ -43,8 +44,15 @@ const marchi = base.spec.marks.update('link', {
 const compito = (v: string | null | undefined): boolean | null => (v === 'si' ? true : v === 'no' ? false : null);
 const tipoRichiamo = (v: string | null | undefined): string => (v && /^[a-z-]{1,20}$/.test(v) ? v : 'note');
 
-// Le immagini arriveranno con gli allegati: per ora non fanno parte del documento.
+// Le immagini del markdown (indirizzi altrui) restano testo: nel documento entrano solo gli allegati.
 const nodi = base.spec.nodes.remove('image')
+  .addBefore('hard_break', 'allegato', {
+    inline: true, group: 'inline', atom: true, draggable: true,
+    attrs: { id: {}, nome: { default: 'file' } },
+    leafText: (n: Node) => n.attrs.nome as string,
+    parseDOM: [{ tag: 'span[data-allegato]', getAttrs: (d: HTMLElement) => (/^[0-9a-f]{32}$/.test(d.getAttribute('data-allegato') ?? '') ? { id: d.getAttribute('data-allegato'), nome: nomeAllegato(d.getAttribute('data-nome') ?? '') } : false) }],
+    toDOM: (n: Node) => ['span', { 'data-allegato': n.attrs.id, 'data-nome': n.attrs.nome }, n.attrs.nome],
+  })
   .update('heading', { ...base.spec.nodes.get('heading')!, content: 'inline*' })
   // `fatto` nullo: voce normale; altrimenti una cosa da fare, spuntata o no.
   .update('list_item', {
@@ -126,6 +134,19 @@ function etichette(s: StateInline, silenzioso: boolean): boolean {
   return true;
 }
 
+function allegato(s: StateInline, silenzioso: boolean): boolean {
+  if (!s.src.startsWith('![', s.pos)) return false;
+  const m = /^!\[([^\]\n]*)\]\(allegato:([0-9a-f]{32})\)/.exec(s.src.slice(s.pos, s.pos + 300));
+  if (!m) return false;
+  if (!silenzioso) {
+    const t = s.push('allegato', 'span', 0);
+    t.attrSet('id', m[2]!);
+    t.attrSet('nome', nomeAllegato(m[1]!));
+  }
+  s.pos += m[0].length;
+  return true;
+}
+
 type RegolaBlocchi = Parameters<ReturnType<typeof MarkdownIt>['core']['ruler']['before']>[2];
 
 /** Prima di leggere il testo: riconosce le cose da fare («[ ]») e i riquadri («[!tipo] Titolo»). */
@@ -165,6 +186,7 @@ const lettore = MarkdownIt('commonmark', { html: false }).disable('image').enabl
 lettore.core.ruler.before('inline', 'th_blocchi', blocchiDiObsidian);
 lettore.inline.ruler.before('emphasis', 'th_uguali', uguali);
 lettore.inline.ruler.before('emphasis', 'th_etichette', etichette);
+lettore.inline.ruler.before('link', 'th_allegato', allegato);
 
 const allineata = (stile: unknown): string | null => /text-align:(left|center|right)/.exec(String(stile ?? ''))?.[1] ?? null;
 /** Un attributo scritto da una regola di questo file. */
@@ -183,6 +205,7 @@ const interprete = new MarkdownParser(schema, lettore, {
   richiamo: { block: 'richiamo', getAttrs: (t) => ({ tipo: tipoRichiamo(dato(t.attrGet('tipo'))), piega: dato(t.attrGet('piega')) ?? '' }) },
   richiamo_titolo: { block: 'richiamo_titolo' },
   s: { mark: 'barrato' },
+  allegato: { node: 'allegato', getAttrs: (t) => ({ id: dato(t.attrGet('id')), nome: dato(t.attrGet('nome')) }) },
   evidenzia: { mark: 'evidenzia', getAttrs: (t) => ({ colore: t.attrGet('colore') }) },
   colore: { mark: 'colore', getAttrs: (t) => ({ colore: t.attrGet('colore') }) },
   sottolineato: { mark: 'sottolineato' },
@@ -203,6 +226,7 @@ const etichetta = (nome: string) => ({ open: `<${nome}>`, close: `</${nome}>`, m
 const { image: _figura, ...blocchi } = defaultMarkdownSerializer.nodes;
 const scrittore = new MarkdownSerializer({
   ...blocchi,
+  allegato: (s, n) => s.write(`![${n.attrs.nome}](allegato:${n.attrs.id})`),
   list_item: (s, n) => {
     if (n.attrs.fatto !== null) s.write(n.attrs.fatto ? '[x] ' : '[ ] ');
     s.renderContent(n);
@@ -266,5 +290,5 @@ export const nomeFile = (titolo: string): string => `${titolo.replace(/[\\/:*?"<
 
 /** Le prime parole, senza segni: per gli elenchi e la ricerca. */
 export function testoSemplice(markdown: string): string {
-  try { const d = leggi(markdown); return d.textBetween(0, d.content.size, ' ', ' '); } catch { return markdown; }
+  try { const d = leggi(markdown); return d.textBetween(0, d.content.size, ' ', (x) => (x.type.name === 'allegato' ? (x.attrs.nome as string) : ' ')); } catch { return markdown; }
 }

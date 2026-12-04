@@ -54,12 +54,12 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// Chi approva: rappresentanti e nerd, nei gruppi di cui fanno parte.
-fn reviews(c: &Connection, u: &AuthUser, group_id: &str) -> Result<bool, ApiError> {
+pub(crate) fn reviews(c: &Connection, u: &AuthUser, group_id: &str) -> Result<bool, ApiError> {
     Ok(matches!(u.role.as_str(), "rappresentante" | "nerd") && common::can_access_group(c, u, group_id)?)
 }
 
 /// Le note stanno nei gruppi stabili di cui si fa parte.
-fn require_group(c: &Connection, u: &AuthUser, group_id: &str) -> Result<(), ApiError> {
+pub(crate) fn require_group(c: &Connection, u: &AuthUser, group_id: &str) -> Result<(), ApiError> {
     if !common::can_access_group(c, u, group_id)? || work::is_work_group(c, group_id)? {
         return Err(ApiError::NotFound);
     }
@@ -67,8 +67,8 @@ fn require_group(c: &Connection, u: &AuthUser, group_id: &str) -> Result<(), Api
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Content {
-    title: String,
+pub(crate) struct Content {
+    pub(crate) title: String,
     #[serde(default)]
     body: String,
     #[serde(default)]
@@ -94,11 +94,11 @@ fn clean(c: &Connection, group_id: &str, mut n: Content) -> Result<Content, ApiE
     Ok(n)
 }
 
-struct Note {
-    group_id: String,
+pub(crate) struct Note {
+    pub(crate) group_id: String,
     author_id: String,
-    content: Content,
-    published: bool,
+    pub(crate) content: Content,
+    pub(crate) published: bool,
     draft: Option<Content>,
     status: Option<String>,
     rev: i64,
@@ -125,7 +125,7 @@ fn load(c: &Connection, id: &str) -> Result<Option<Note>, ApiError> {
 }
 
 /// La nota, solo se questa persona la puo' vedere.
-fn visible(c: &Connection, u: &AuthUser, id: &str) -> Result<(Note, bool), ApiError> {
+pub(crate) fn visible(c: &Connection, u: &AuthUser, id: &str) -> Result<(Note, bool), ApiError> {
     let note = load(c, id)?.ok_or(ApiError::NotFound)?;
     require_group(c, u, &note.group_id)?;
     let reviewer = reviews(c, u, &note.group_id)?;
@@ -136,14 +136,18 @@ fn visible(c: &Connection, u: &AuthUser, id: &str) -> Result<(Note, bool), ApiEr
 }
 
 /// Avvisa nell'Inbox. `to`: una persona sola, i revisori del gruppo, oppure tutti i suoi membri.
-enum To<'a> {
+pub(crate) enum To<'a> {
     One(&'a str),
     Reviewers,
     Everyone,
 }
 
-fn tell(c: &Connection, actor: &str, id: &str, group_id: &str, title: &str, action: &str, comment: Option<&str>, to: To<'_>) -> Result<(), ApiError> {
-    let payload = json!({ "note": { "id": id, "group_id": group_id, "title": title }, "action": action, "comment": comment }).to_string();
+pub(crate) fn tell(c: &Connection, actor: &str, id: &str, group_id: &str, title: &str, action: &str, comment: Option<&str>, event: Option<Value>, to: To<'_>) -> Result<(), ApiError> {
+    let mut payload = json!({ "note": { "id": id, "group_id": group_id, "title": title }, "action": action, "comment": comment });
+    if let Some(event) = event {
+        payload["event"] = event;
+    }
+    let payload = payload.to_string();
     let (only, reviewers) = match to {
         To::One(who) => (Some(who), false),
         To::Reviewers => (None, true),
@@ -166,11 +170,11 @@ fn tell(c: &Connection, actor: &str, id: &str, group_id: &str, title: &str, acti
     Ok(())
 }
 
-/// Le richieste di approvazione di una nota sono evase per tutti.
-fn settle(c: &Connection, id: &str) -> Result<(), ApiError> {
+/// Le richieste (di approvazione, di collegamento) su una cosa sono evase per tutti.
+pub(crate) fn settle(c: &Connection, id: &str, action: &str) -> Result<(), ApiError> {
     c.execute(
-        "UPDATE inbox SET read_at = ?2 WHERE kind = 'note' AND read_at IS NULL AND json_extract(diff, '$.action') = 'review' AND json_extract(diff, '$.note.id') = ?1",
-        params![id, now()],
+        "UPDATE inbox SET read_at = ?2 WHERE kind = 'note' AND read_at IS NULL AND json_extract(diff, '$.action') = ?3 AND json_extract(diff, '$.note.id') = ?1",
+        params![id, now(), action],
     )?;
     Ok(())
 }
@@ -226,7 +230,7 @@ async fn list(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>,
                                "parent_id": r.get::<_, Option<String>>(3)?, "name": r.get::<_, String>(4)? }))
                 })?
                 .collect::<Result<_, _>>()?;
-            Ok(json!({ "notes": notes, "folders": folders }))
+            Ok(json!({ "notes": notes, "folders": folders, "links": crate::links::list(c, &user)? }))
         })
         .await?;
     Ok(Json(res))
@@ -265,7 +269,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(req): Json<Crea
                 params![id, req.group_id, user.id, n.tag_id, n.folder_id, n.title, n.body, direct, draft, (!direct).then_some("pending"), now()],
             )?;
             let (action, to) = if direct { ("published", To::Everyone) } else { ("review", To::Reviewers) };
-            tell(&tx, &user.id, &id, &req.group_id, &n.title, action, None, to)?;
+            tell(&tx, &user.id, &id, &req.group_id, &n.title, action, None, None, to)?;
             tx.commit()?;
             Ok(json!({ "id": id, "published": direct }))
         })
@@ -303,9 +307,9 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                             draft_comment = NULL, rev = rev + 1, updated_at = ?6, updated_by = ?7 WHERE id = ?1",
                     params![id, n.title, n.body, n.tag_id, n.folder_id, now(), user.id],
                 )?;
-                settle(&tx, &id)?;
+                settle(&tx, &id, "review")?;
                 let action = if note.published { "updated" } else { "published" };
-                tell(&tx, &user.id, &id, &note.group_id, &n.title, action, None, To::Everyone)?;
+                tell(&tx, &user.id, &id, &note.group_id, &n.title, action, None, None, To::Everyone)?;
             } else {
                 let draft = serde_json::to_string(&n).map_err(ApiError::internal)?;
                 tx.execute(
@@ -313,7 +317,7 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     params![id, draft],
                 )?;
                 // Chi approva ha gia' la richiesta se non l'ha ancora aperta: se ne tiene una.
-                tell(&tx, &user.id, &id, &note.group_id, &n.title, "review", None, To::Reviewers)?;
+                tell(&tx, &user.id, &id, &note.group_id, &n.title, "review", None, None, To::Reviewers)?;
             }
             tx.commit()?;
             Ok(json!({ "ok": true, "published": reviewer }))
@@ -364,10 +368,10 @@ async fn review(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                             draft_comment = NULL, rev = rev + 1, updated_at = ?6, updated_by = author_id WHERE id = ?1",
                     params![id, draft.title, draft.body, draft.tag_id, draft.folder_id, now()],
                 )?;
-                settle(&tx, &id)?;
-                tell(&tx, &user.id, &id, &note.group_id, &draft.title, "approved", comment.as_deref(), To::One(&note.author_id))?;
+                settle(&tx, &id, "review")?;
+                tell(&tx, &user.id, &id, &note.group_id, &draft.title, "approved", comment.as_deref(), None, To::One(&note.author_id))?;
                 let action = if note.published { "updated" } else { "published" };
-                tell(&tx, &user.id, &id, &note.group_id, &draft.title, action, None, To::Everyone)?;
+                tell(&tx, &user.id, &id, &note.group_id, &draft.title, action, None, None, To::Everyone)?;
                 // L'autore ha gia' saputo dell'approvazione: non serve dirglielo due volte.
                 tx.execute(
                     "DELETE FROM inbox WHERE kind = 'note' AND read_at IS NULL AND user_id = ?2 AND json_extract(diff, '$.note.id') = ?1 AND json_extract(diff, '$.action') = ?3",
@@ -375,8 +379,8 @@ async fn review(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                 )?;
             } else {
                 tx.execute("UPDATE class_notes SET draft_status = 'changes', draft_comment = ?2, rev = rev + 1 WHERE id = ?1", params![id, comment])?;
-                settle(&tx, &id)?;
-                tell(&tx, &user.id, &id, &note.group_id, &draft.title, "changes", comment.as_deref(), To::One(&note.author_id))?;
+                settle(&tx, &id, "review")?;
+                tell(&tx, &user.id, &id, &note.group_id, &draft.title, "changes", comment.as_deref(), None, To::One(&note.author_id))?;
             }
             common::audit(&tx, &user.id, if req.approve { "note_approved" } else { "note_changes" }, Some(&id))?;
             tx.commit()?;
@@ -399,7 +403,7 @@ async fn delete(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
             tx.execute("DELETE FROM inbox WHERE kind = 'note' AND json_extract(diff, '$.note.id') = ?1", params![id])?;
             tx.execute("DELETE FROM class_notes WHERE id = ?1", params![id])?;
             if note.author_id != user.id {
-                tell(&tx, &user.id, &id, &note.group_id, &title, "deleted", None, To::One(&note.author_id))?;
+                tell(&tx, &user.id, &id, &note.group_id, &title, "deleted", None, None, To::One(&note.author_id))?;
             }
             common::audit(&tx, &user.id, "note_deleted", Some(&id))?;
             tx.commit()?;
@@ -516,7 +520,7 @@ async fn mark_read(State(st): State<AppState>, user: AuthUser, Path(id): Path<St
         .run(move |c| {
             c.execute(
                 "UPDATE inbox SET read_at = ?3 WHERE user_id = ?1 AND kind = 'note' AND read_at IS NULL
-                    AND json_extract(diff, '$.note.id') = ?2 AND json_extract(diff, '$.action') <> 'review'",
+                    AND json_extract(diff, '$.note.id') = ?2 AND json_extract(diff, '$.action') NOT IN ('review', 'link')",
                 params![user.id, id, now()],
             )?;
             Ok(())
@@ -546,12 +550,17 @@ struct PersonalReq {
     payload: String,
     /// La revisione da cui parte la modifica; 0 per una nota nuova.
     rev: i64,
+    /// Gli allegati che la nota usa: il testo e' cifrato, quindi li dichiara il dispositivo.
+    #[serde(default)]
+    files: Vec<String>,
 }
+
+const MAX_NOTE_FILES: usize = 200;
 
 /// L'id lo sceglie il dispositivo: una nota scritta senza rete si puo' rimandare senza doppioni.
 async fn save_personal(State(st): State<AppState>, user: AuthUser, Path(id): Path<String>, Json(req): Json<PersonalReq>) -> Result<Json<Value>, ApiError> {
     common::require_class_member(&user)?;
-    if !common::valid_id(&id) || !auth::valid_b64(&req.payload, None, MAX_PAYLOAD) {
+    if !common::valid_id(&id) || !auth::valid_b64(&req.payload, None, MAX_PAYLOAD) || req.files.len() > MAX_NOTE_FILES || !req.files.iter().all(|f| common::valid_id(f)) {
         return Err(ApiError::BadRequest("nota non valida o troppo lunga"));
     }
     if !st.limiter.hit(&format!("personal:{}", user.id), MAX_PERSONAL as u32 + WRITES_PER_HOUR, 3600) {
@@ -569,8 +578,8 @@ async fn save_personal(State(st): State<AppState>, user: AuthUser, Path(id): Pat
                 Some((rev, payload)) if payload == req.payload => rev,
                 Some((rev, _)) if rev == req.rev => {
                     tx.execute(
-                        "UPDATE personal_notes SET payload = ?3, rev = rev + 1, updated_at = ?4 WHERE user_id = ?1 AND id = ?2",
-                        params![user.id, id, req.payload, now()],
+                        "UPDATE personal_notes SET payload = ?3, rev = rev + 1, updated_at = ?4, files = ?5 WHERE user_id = ?1 AND id = ?2",
+                        params![user.id, id, req.payload, now(), req.files.join(" ")],
                     )?;
                     rev + 1
                 }
@@ -578,7 +587,7 @@ async fn save_personal(State(st): State<AppState>, user: AuthUser, Path(id): Pat
                     if tx.query_row("SELECT COUNT(*) FROM personal_notes WHERE user_id = ?1", params![user.id], |r| r.get::<_, i64>(0))? >= MAX_PERSONAL {
                         return Err(ApiError::BadRequest("hai troppe note personali"));
                     }
-                    tx.execute("INSERT INTO personal_notes (user_id, id, payload, updated_at) VALUES (?1, ?2, ?3, ?4)", params![user.id, id, req.payload, now()])?;
+                    tx.execute("INSERT INTO personal_notes (user_id, id, payload, updated_at, files) VALUES (?1, ?2, ?3, ?4, ?5)", params![user.id, id, req.payload, now(), req.files.join(" ")])?;
                     1
                 }
                 _ => return Err(ApiError::Conflict(STALE)),

@@ -8,6 +8,8 @@ export interface Personale {
   payload: string;
   /** La revisione del server da cui parte; 0 se non c'è mai arrivata. */
   rev: number;
+  /** Gli allegati che usa: il server non li può leggere nel testo cifrato. */
+  allegati?: string[];
   /** Cambiata qui e non ancora mandata. */
   sporca: boolean;
   /** Eliminata qui: resta finché il server non lo sa. */
@@ -34,7 +36,7 @@ export function unisci(qui: Personale[], server: DalServer[]): Personale[] {
 }
 
 export interface Canale {
-  salva(id: string, payload: string, rev: number): Promise<{ rev: number }>;
+  salva(id: string, payload: string, rev: number, allegati: string[]): Promise<{ rev: number }>;
   elimina(id: string, rev: number): Promise<unknown>;
   elenco(): Promise<DalServer[]>;
   /** La stessa nota con un id nuovo, segnata come copia: serve quando due dispositivi l'hanno cambiata. */
@@ -60,7 +62,7 @@ export async function spedisci(m: Magazzino, c: Canale, motivo: (e: unknown) => 
         if (n.rev > 0) await c.elimina(id, n.rev);
         await m.cambia((v) => v.filter((x) => x.id !== id));
       } else {
-        const { rev } = await c.salva(id, n.payload, n.rev);
+        const { rev } = await c.salva(id, n.payload, n.rev, n.allegati ?? []);
         await m.cambia((v) => v.map((x) => (x.id === id ? { ...x, rev, sporca: x.payload !== n.payload } : x)));
       }
     } catch (e) {
@@ -112,6 +114,8 @@ async function esegui<T>(modo: IDBTransactionMode, op: (s: IDBObjectStore) => ID
 export const prendi = <T>(chiave: string): Promise<T | undefined> => esegui<T | undefined>('readonly', (s) => s.get(chiave)).catch(() => undefined);
 export const metti = (chiave: string, valore: unknown): Promise<unknown> => esegui('readwrite', (s) => s.put(valore, chiave));
 export const togli = (chiave: string): Promise<unknown> => esegui('readwrite', (s) => s.delete(chiave)).catch(() => undefined);
+export const chiavi = (inizio: string): Promise<string[]> =>
+  esegui<IDBValidKey[]>('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(inizio, `${inizio}\uffff`))).then((k) => k.map(String), () => []);
 
 /** Una modifica alla volta, anche se chiesta da punti diversi dell'app. */
 let fila: Promise<unknown> = Promise.resolve();

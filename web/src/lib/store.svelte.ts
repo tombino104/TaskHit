@@ -243,6 +243,15 @@ export async function cifraNota(id: string, campi: unknown): Promise<string> {
   if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
   return C.encryptJson(dek, campi, `note:${id}`);
 }
+/** Gli allegati delle note personali: stessa chiave, ognuno legato al suo identificativo. */
+export async function cifraByte(id: string, dati: ArrayBuffer): Promise<ArrayBuffer> {
+  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
+  return (await C.encryptBytes(dek, dati, `file:${id}`)).buffer as ArrayBuffer;
+}
+export async function apriByte(id: string, dati: ArrayBuffer): Promise<ArrayBuffer> {
+  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
+  return (await C.decryptBytes(dek, dati, `file:${id}`)).buffer as ArrayBuffer;
+}
 export async function apriNota<T>(id: string, payload: string): Promise<T | null> {
   if (!dek) return null;
   try { return await C.decryptJson<T>(dek, payload, `note:${id}`); } catch { return null; }

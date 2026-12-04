@@ -58,6 +58,22 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
   return ((await chiedi(method, path, body, keepalive, attesa)).data ?? {}) as T;
 }
 
+/** Un allegato: byte, non testo. */
+async function scaricaFile(id: string): Promise<ArrayBuffer> {
+  let res: Response;
+  let dati: ArrayBuffer;
+  try {
+    res = await fetch(`/api/files/${id}`, { credentials: 'same-origin' });
+    dati = await res.arrayBuffer();
+  } catch {
+    irraggiungibile();
+  }
+  if (intermediario(res.status)) irraggiungibile();
+  rete(true);
+  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? t('Il file non c’è più.') : t('Errore {n}', { n: res.status }));
+  return dati;
+}
+
 // --- Solo ciò che è cambiato ---
 /** L'ultima risposta di una lettura, con il segno che il server le ha dato. */
 interface Vista { versione: string; testo: string }
@@ -223,12 +239,12 @@ export type Fotografia = Pick<DatiPubblici, 'title' | 'tag_id' | 'label_id' | 's
   /** Assente nelle notifiche salvate prima della 0.8. */
   & { subject_id?: string | null };
 export type TipoProposta = 'create' | 'update' | 'delete';
-export type AzioneNota = 'review' | 'published' | 'updated' | 'approved' | 'changes' | 'deleted';
+export type AzioneNota = 'review' | 'published' | 'updated' | 'approved' | 'changes' | 'deleted' | 'link' | 'linked' | 'refused';
 export interface Notifica {
   id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision' | 'note'; event_id: string | null; at: number; read: boolean;
   actor: string | null;
-  payload: { event: Fotografia; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected';
-    /** Solo per le notizie sulle note, che non hanno `event`. */
+  payload: { event: Fotografia & { id?: string }; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected';
+    /** Solo per le notizie sulle note. Quelle sui collegamenti hanno in `event` solo id e titolo dell’evento. */
     note?: { id: string; group_id: string; title: string }; action?: AzioneNota; comment?: string | null };
 }
 export interface Annuncio {
@@ -284,7 +300,14 @@ export interface NotaClasse extends BozzaNota {
   can_edit: boolean; can_review: boolean; can_delete: boolean;
 }
 export interface CartellaNote { id: string; group_id: string; tag_id: string | null; parent_id: string | null; name: string }
-export interface NoteClasse { notes: NotaClasse[]; folders: CartellaNote[] }
+/** Appunti collegati a un evento: una nota, una cartella o la cartella di una materia. */
+export interface Collegamento {
+  id: string; event_id: string; group_id: string; note_id: string | null; folder_id: string | null; tag_id: string | null;
+  /** Chiesto da chi non può collegare: aspetta una decisione. */
+  pending: boolean; requester: string | null; event_title: string; event_starts_at: number; can_decide: boolean; can_delete: boolean;
+}
+export type Collegato = { note_id: string } | { folder_id: string } | { tag_id: string; group_id: string };
+export interface NoteClasse { notes: NotaClasse[]; folders: CartellaNote[]; links: Collegamento[] }
 
 export const api = {
   note: () => letta<NoteClasse>('/api/notes'),
@@ -297,7 +320,13 @@ export const api = {
   rinominaCartellaNote: (id: string, name: string) => call('PUT', `/api/note-folders/${id}`, { name }),
   eliminaCartellaNote: (id: string) => call('POST', `/api/note-folders/${id}/delete`, {}),
   notePersonali: () => call<{ notes: { id: string; payload: string; rev: number }[] }>('GET', '/api/personal-notes'),
-  salvaNotaPersonale: (id: string, payload: string, rev: number) => call<{ rev: number }>('PUT', `/api/personal-notes/${id}`, { payload, rev }, false, 15_000),
+  salvaNotaPersonale: (id: string, payload: string, rev: number, files: string[]) => call<{ rev: number }>('PUT', `/api/personal-notes/${id}`, { payload, rev, files }, false, 15_000),
+  /** Senza gruppo è un file di una nota personale, già cifrato. */
+  caricaFile: (id: string, dati: Blob, gruppo?: string) => call<Ok>('PUT', `/api/files/${id}${gruppo ? `?group_id=${encodeURIComponent(gruppo)}` : ''}`, dati),
+  scaricaFile,
+  collegaAppunti: (event_id: string, cosa: Collegato) => call<{ id: string; pending: boolean }>('POST', '/api/note-links', { event_id, ...cosa }),
+  decidiCollegamento: (id: string, approve: boolean) => call('POST', `/api/note-links/${id}/decide`, { approve }),
+  togliCollegamento: (id: string) => call('POST', `/api/note-links/${id}/delete`, {}),
   eliminaNotaPersonale: (id: string, rev: number) => call('POST', `/api/personal-notes/${id}/delete`, { rev }),
 
   setupStatus: () => call<SetupStatus>('GET', '/api/setup/status'),

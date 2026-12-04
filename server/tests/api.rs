@@ -2369,3 +2369,138 @@ async fn personal_notes_are_blobs_of_their_owner_only() {
     assert_eq!(c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 2}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/personal-notes", &anna).await.1["notes"], json!([]));
 }
+
+async fn raw(app: &Router, method: Method, uri: &str, body: Vec<u8>, cookie: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let req = Request::builder().method(method).uri(uri).header(header::HOST, "localhost").header("cookie", cookie)
+        .header(header::CONTENT_TYPE, "application/octet-stream").header(header::ACCEPT_ENCODING, "gzip").body(Body::from(body)).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+const FILE: &str = "aaaabbbbccccddddeeeeffff00001111";
+const MINE: &str = "11112222333344445555666677778888";
+
+#[tokio::test]
+async fn attachments_follow_the_notes_that_use_them() {
+    let c = Classe::nuova().await;
+    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
+    let photo: Vec<u8> = (0..400_000u32).map(|i| (i % 7) as u8).collect();
+    let up = format!("/api/files/{FILE}?group_id={}", c.group);
+    let get = format!("/api/files/{FILE}");
+
+    let (s, _, b) = raw(&c.app, Method::PUT, &up, photo.clone(), &anna).await;
+    assert_eq!(s, StatusCode::OK, "piu' grande del limite delle richieste normali: {}", String::from_utf8_lossy(&b));
+    assert_eq!(raw(&c.app, Method::PUT, &up, photo.clone(), &anna).await.0, StatusCode::OK, "rimandato, non cambia niente");
+    assert_eq!(raw(&c.app, Method::PUT, &up, vec![1; 10], &anna).await.0, StatusCode::CONFLICT);
+    assert_eq!(raw(&c.app, Method::PUT, &up, photo.clone(), &luca).await.0, StatusCode::CONFLICT, "non si prende il posto di un altro");
+    let (s, h, bytes) = raw(&c.app, Method::GET, &get, vec![], &anna).await;
+    assert_eq!((s, bytes == photo), (StatusCode::OK, true));
+    assert_eq!(h[header::CONTENT_TYPE], "application/octet-stream");
+    assert!(!h.contains_key(header::CONTENT_ENCODING), "i file non si ricomprimono");
+    let on_disk = std::fs::read(c.state.cfg.files_dir().join(FILE)).unwrap();
+    assert!(on_disk.len() > photo.len() && !on_disk.windows(64).any(|w| w == &photo[..64]), "sul disco e' cifrato");
+
+    // Finche' nessuna nota leggibile lo usa, gli altri non lo scaricano.
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &nerd).await.0, StatusCode::NOT_FOUND);
+    let (s, n) = c.post("/api/notes", json!({"group_id": c.group, "title": "Foto", "body": format!("![lavagna.jpg](allegato:{FILE})")}), &anna).await;
+    assert_eq!(s, StatusCode::OK, "{n}");
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &nerd).await.0, StatusCode::OK, "chi approva lo vede");
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::NOT_FOUND, "i compagni non ancora");
+    c.post(&format!("/api/notes/{}/review", n["id"].as_str().unwrap()), json!({"rev":1,"approve":true}), &nerd).await;
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::OK);
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &c.admin).await.0, StatusCode::FORBIDDEN);
+
+    // Quelli delle note private sono solo di chi li carica.
+    let private = format!("/api/files/{MINE}");
+    assert_eq!(raw(&c.app, Method::PUT, &private, vec![9; 100], &luca).await.0, StatusCode::OK);
+    assert_eq!(raw(&c.app, Method::GET, &private, vec![], &nerd).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(raw(&c.app, Method::PUT, "/api/files/..%2Fsecrets", vec![9; 4], &luca).await.0, StatusCode::BAD_REQUEST);
+    let too_big = vec![0u8; taskhit_server::files::MAX_FILE_BYTES + 1];
+    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{}?group_id={}", "9".repeat(32), c.group), too_big, &luca).await.0, StatusCode::BAD_REQUEST);
+
+    // La nota privata dichiara i suoi: cosi' restano. Quello che nessuno usa sparisce dopo una settimana.
+    let (s, _, b) = send(&c.app, Method::PUT, &format!("/api/personal-notes/{}", "c".repeat(32)), Some(json!({"payload": B64.encode([1u8; 40]), "rev": 0, "files": [MINE]})), &[("cookie", &luca)]).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let lone = "2".repeat(32);
+    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{lone}"), vec![7; 50], &luca).await.0, StatusCode::OK);
+    let now = taskhit_server::ratelimit::now_secs() as i64;
+    taskhit_server::files::purge(&c.state, now).await.unwrap();
+    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{lone}"), vec![], &luca).await.0, StatusCode::OK, "appena arrivato: si aspetta");
+    taskhit_server::files::purge(&c.state, now + 8 * 86_400).await.unwrap();
+    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{lone}"), vec![], &luca).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(raw(&c.app, Method::GET, &private, vec![], &luca).await.0, StatusCode::OK);
+    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn backups_carry_the_attachments() {
+    let c = Classe::nuova().await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let data = vec![42u8; 200_000];
+    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{FILE}"), data.clone(), &anna).await.0, StatusCode::OK);
+    let name = backup_now(&c.app, &c.admin).await;
+    let (s, archive) = download(&c.app, &name, &c.admin).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(archive.len() > data.len());
+
+    let (new, _dir) = app(|_| {});
+    let (s, body) = send_bytes(&new, "/api/setup/restore", archive, &[]).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (s, h, body) = send(&new, Method::POST, "/api/auth/login", Some(json!({"username":"anna Prova","auth_key":key(4)})), &[]).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    let (s, _, bytes) = raw(&new, Method::GET, &format!("/api/files/{FILE}"), vec![], &cookie_of(&h)).await;
+    assert_eq!((s, bytes == data), (StatusCode::OK, true));
+}
+
+#[tokio::test]
+async fn notes_are_linked_to_events_directly_or_on_request() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
+    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
+    c.post("/api/events", c.evento("Verifica"), &rap).await;
+    let event = c.eventi(&anna).await[0]["id"].as_str().unwrap().to_owned();
+    let (_, n) = c.post("/api/notes", json!({"group_id": c.group, "title": "Limiti", "body": "uno"}), &rap).await;
+    let note = n["id"].clone();
+    let (_, f) = c.post("/api/note-folders", json!({"group_id": c.group, "name": "Ripasso"}), &nerd).await;
+    let links = |b: Value| b["links"].as_array().unwrap().clone();
+    let news = |b: &Value| -> Vec<String> {
+        b["items"].as_array().unwrap().iter().filter(|i| i["kind"] == "note" && i["read"] == false).map(|i| i["payload"]["action"].as_str().unwrap().to_owned()).filter(|a| a.starts_with("link") || a == "refused").collect()
+    };
+
+    let (s, asked) = c.post("/api/note-links", json!({"event_id": event, "note_id": note}), &anna).await;
+    assert_eq!((s, asked["pending"].clone()), (StatusCode::OK, json!(true)), "{asked}");
+    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 0, "in attesa: gli altri non la vedono");
+    assert_eq!(links(c.get("/api/notes", &anna).await.1)[0]["can_delete"], true);
+    assert_eq!(news(&c.get("/api/inbox", &nerd).await.1), ["link"]);
+    let decide = format!("/api/note-links/{}/decide", asked["id"].as_str().unwrap());
+    assert_eq!(c.post(&decide, json!({"approve": true}), &luca).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&decide, json!({"approve": true}), &nerd).await.0, StatusCode::OK);
+    assert_eq!(news(&c.get("/api/inbox", &anna).await.1), ["linked"]);
+    assert_eq!(news(&c.get("/api/inbox", &rap).await.1).len(), 0, "la richiesta e' evasa per tutti");
+    let seen = links(c.get("/api/notes", &luca).await.1);
+    assert_eq!((seen[0]["note_id"].clone(), seen[0]["event_title"].clone(), seen[0]["can_delete"].clone()), (note.clone(), json!("Verifica"), json!(false)));
+    let remove = format!("/api/note-links/{}/delete", asked["id"].as_str().unwrap());
+    assert_eq!(c.post(&remove, json!({}), &anna).await.0, StatusCode::FORBIDDEN, "una volta collegata la toglie chi approva");
+
+    // Rappresentanti e nerd collegano subito, anche una cartella; una richiesta si puo' rifiutare.
+    let (s, direct) = c.post("/api/note-links", json!({"event_id": event, "folder_id": f["id"]}), &nerd).await;
+    assert_eq!((s, direct["pending"].clone()), (StatusCode::OK, json!(false)), "{direct}");
+    let (_, meta) = c.get("/api/meta", &rap).await;
+    let (s, subject) = c.post("/api/note-links", json!({"event_id": event, "tag_id": meta["tags"][0]["id"], "group_id": c.group}), &luca).await;
+    assert_eq!(s, StatusCode::OK, "{subject}");
+    c.post(&format!("/api/note-links/{}/decide", subject["id"].as_str().unwrap()), json!({"approve": false}), &rap).await;
+    assert_eq!(news(&c.get("/api/inbox", &luca).await.1), ["refused"]);
+    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 2);
+
+    // Una nota non ancora pubblicata non si collega; un evento che non si vede non esiste.
+    let (_, waiting) = c.post("/api/notes", json!({"group_id": c.group, "title": "Bozza"}), &anna).await;
+    assert_eq!(c.post("/api/note-links", json!({"event_id": event, "note_id": waiting["id"]}), &anna).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(c.post("/api/note-links", json!({"event_id": "0".repeat(32), "note_id": note}), &rap).await.0, StatusCode::NOT_FOUND);
+    c.post(&remove, json!({}), &rap).await;
+    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 1);
+}

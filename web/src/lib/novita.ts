@@ -6,10 +6,10 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.31.0',
+  versione: '0.33.0',
   righe: (): string[] => [
-    t('Ci sono le Note: appunti della classe per materia, scritti in markdown con un editor a pulsanti.'),
-    t('Le note «Solo per me» sono cifrate e si leggono e scrivono anche senza collegamento.'),
+    t('Nelle note si possono allegare foto, PDF, audio, video e altri file, fino a 25 MB l’uno.'),
+    t('Appunti e cartelle si collegano agli eventi: rappresentanti e nerd da sé, gli altri lo chiedono.'),
   ],
 };
 
