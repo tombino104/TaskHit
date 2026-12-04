@@ -11,6 +11,8 @@ pub const COLOR_KEYS: [&str; 8] = ["sfondo", "superficie", "inchiostro", "inchio
 const OPTIONAL_KEYS: [&str; 1] = ["nuovo"];
 /// Il testo scritto sopra "nuovo" (le etichette degli annunci da vedere).
 const ON_NEW: &'static str = "#17171B";
+/// Il pastello con cui «Glicine» era uscito nella 0.25.1: chi l'ha ricevuto passa a quello nuovo.
+const GLICINE_FIRST: [(&str, &str); 2] = [("#5FCFAE", "#F28DBB"), ("#A4E8D2", "#FFB0D3")];
 const FONT_KEYS: [&str; 3] = ["titoli", "testo", "dati"];
 const MAX_FILE_BYTES: u64 = 16 * 1024;
 
@@ -167,12 +169,14 @@ fn add_optional_colors(dir: &Path) -> std::io::Result<()> {
         let path = dir.join(format!("{id}.json"));
         let Ok(text) = fs::read_to_string(&path) else { continue };
         let (Ok(found), Ok(mut before)) = (serde_json::from_str::<Value>(&text), serde_json::from_str::<Value>(body)) else { continue };
+        let first = (id == "glicine").then(|| GLICINE_FIRST.iter().fold(body.to_owned(), |b, (now, then)| b.replace(now, then)));
+        let untouched_first = first.and_then(|b| serde_json::from_str::<Value>(&b).ok()).is_some_and(|b| b == found);
         for side in ["chiaro", "scuro"] {
             if let Some(colors) = before[side].as_object_mut() {
                 colors.retain(|k, _| !OPTIONAL_KEYS.contains(&k.as_str()));
             }
         }
-        if found == before {
+        if found == before || untouched_first {
             fs::write(path, body)?;
         }
     }

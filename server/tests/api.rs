@@ -319,10 +319,13 @@ fn default_themes_gain_the_new_colour_unless_edited() {
     let mio = senza(include_str!("../themes-default/lavagna.json")).replace("Lavagna", "La mia lavagna");
     std::fs::write(dir.join("lavagna.json"), &mio).unwrap();
     std::fs::write(dir.join("buio.json"), carta.replace("#FF9473", "#401000")).unwrap();
+    let glicine = include_str!("../themes-default/glicine.json");
+    std::fs::write(dir.join("glicine.json"), glicine.replace("#5FCFAE", "#F28DBB").replace("#A4E8D2", "#FFB0D3")).unwrap();
 
     themes::prepare_dir(&dir).unwrap();
 
     assert_eq!(std::fs::read_to_string(dir.join("carta.json")).unwrap(), carta);
+    assert_eq!(std::fs::read_to_string(dir.join("glicine.json")).unwrap(), glicine);
     assert_eq!(std::fs::read_to_string(dir.join("lavagna.json")).unwrap(), mio);
     let list = themes::load_dir(&dir);
     assert!(list.themes.iter().any(|t| t.id == "lavagna"), "senza il colore il tema resta valido");
