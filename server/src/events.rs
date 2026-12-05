@@ -27,7 +27,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-const MAX_PAYLOAD_CHARS: usize = 12_000;
+const MAX_PAYLOAD_CHARS: usize = 32_000;
 const MAX_PENDING_PROPOSALS: i64 = 50;
 const MAX_PRIVATE_EVENTS: i64 = 2_000;
 /// 1 gennaio 2100: oltre e' certamente un errore.
@@ -44,6 +44,24 @@ pub fn routes() -> Router<AppState> {
         .route("/events/{id}", put(update))
         .route("/events/{id}/delete", post(delete))
         .route("/events/{id}/history", get(history))
+}
+
+const MAX_LINKS: usize = 10;
+const MAX_URL_BYTES: usize = 1000;
+
+/// Un collegamento a una risorsa che sta altrove: TaskHit ne conserva solo l'indirizzo.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Link {
+    pub url: String,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Solo pagine web: niente `javascript:`, `data:` o indirizzi con spazi.
+fn web_address(url: &str) -> bool {
+    let rest = ["https://", "http://"].iter().find_map(|p| url.get(..p.len()).filter(|s| s.eq_ignore_ascii_case(p)).map(|_| &url[p.len()..]));
+    url.len() <= MAX_URL_BYTES && rest.is_some_and(|r| !r.is_empty() && !r.starts_with('/')) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// I campi di un evento pubblico.
@@ -67,6 +85,8 @@ pub struct Data {
     pub ends_at: Option<i64>,
     #[serde(default)]
     pub alerts: Vec<String>,
+    #[serde(default)]
+    pub links: Vec<Link>,
 }
 
 /// Controlla i campi e li normalizza. Si usa sia in ingresso sia quando si approva una proposta.
@@ -109,6 +129,16 @@ pub fn clean(c: &Connection, mut d: Data) -> Result<Data, ApiError> {
     if d.alerts.iter().any(|a| !ALERTS.contains(&a.as_str())) {
         return Err(ApiError::BadRequest("avviso non valido"));
     }
+    if d.links.len() > MAX_LINKS {
+        return Err(ApiError::BadRequest("troppi link: al massimo 10 per evento"));
+    }
+    for link in &mut d.links {
+        link.url = link.url.trim().to_owned();
+        if !web_address(&link.url) {
+            return Err(ApiError::BadRequest("un link non è valido: deve essere un indirizzo http o https"));
+        }
+        link.name = common::optional_text(link.name.take(), 80, "il nome di un link è troppo lungo")?;
+    }
     // Ordine fisso e senza doppioni, cosi' il confronto tra versioni e' stabile.
     d.alerts = ALERTS.iter().filter(|a| d.alerts.iter().any(|x| x == *a)).map(|a| (*a).to_owned()).collect();
     Ok(d)
@@ -143,11 +173,12 @@ fn data_from_row(r: &Row<'_>, at: usize) -> rusqlite::Result<Option<Data>> {
         starts_at: r.get(at + 7)?,
         ends_at: r.get(at + 8)?,
         alerts: split_alerts(&r.get::<_, String>(at + 9)?),
+        links: serde_json::from_str(&r.get::<_, String>(at + 10)?).unwrap_or_default(),
     }))
 }
 
 const DATA_COLUMNS: &str =
-    "e.group_id, e.title, e.description, e.tag_id, e.label_id, e.sub_kind, e.subject_id, e.starts_at, e.ends_at, e.alerts";
+    "e.group_id, e.title, e.description, e.tag_id, e.label_id, e.sub_kind, e.subject_id, e.starts_at, e.ends_at, e.alerts, e.links";
 
 pub fn load(c: &Connection, id: &str) -> Result<Option<Stored>, ApiError> {
     let sql = format!("SELECT e.visibility, e.owner_id, e.rev, e.deleted_at IS NOT NULL, e.publish_at, {DATA_COLUMNS} FROM events e WHERE e.id = ?1");
@@ -217,9 +248,9 @@ fn record(c: &Connection, kind: &str, event_id: &str, who: &Actor<'_>, d: &Data,
 
 fn insert_row(c: &Connection, id: &str, d: &Data, author: &str, publish_at: Option<i64>) -> Result<(), ApiError> {
     c.execute(
-        "INSERT INTO events (id, visibility, owner_id, group_id, title, description, tag_id, label_id, sub_kind, subject_id, starts_at, ends_at, alerts, created_by, created_at, updated_by, updated_at, publish_at)
-         VALUES (?1, 'public', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?2, ?13, ?2, ?13, ?14)",
-        params![id, author, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), now(), publish_at],
+        "INSERT INTO events (id, visibility, owner_id, group_id, title, description, tag_id, label_id, sub_kind, subject_id, starts_at, ends_at, alerts, created_by, created_at, updated_by, updated_at, publish_at, links)
+         VALUES (?1, 'public', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?2, ?13, ?2, ?13, ?14, ?15)",
+        params![id, author, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), now(), publish_at, json!(d.links).to_string()],
     )?;
     Ok(())
 }
@@ -276,8 +307,8 @@ fn write_update(c: &Connection, id: &str, rev: i64, old: &Data, d: &Data, who: &
     }
     c.execute(
         "UPDATE events SET group_id = ?2, title = ?3, description = ?4, tag_id = ?5, label_id = ?6, sub_kind = ?7, subject_id = ?8,
-                starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, rev = rev + 1 WHERE id = ?1",
-        params![id, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), who.id, now()],
+                starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, links = ?14, rev = rev + 1 WHERE id = ?1",
+        params![id, d.group_id, d.title, d.description, d.tag_id, d.label_id, d.sub_kind, d.subject_id, d.starts_at, d.ends_at, d.alerts.join(","), who.id, now(), json!(d.links).to_string()],
     )?;
     // Una data dei turni spostata a un altro gruppo smette di essere una data dei turni.
     if old.group_id != d.group_id {
@@ -701,8 +732,8 @@ async fn update(State(st): State<AppState>, user: AuthUser, Path(id): Path<Strin
                     };
                     tx.execute(
                         "UPDATE events SET group_id = ?2, title = ?3, description = ?4, tag_id = ?5, label_id = ?6, sub_kind = ?7, subject_id = ?8,
-                                starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, publish_at = ?14, rev = rev + 1 WHERE id = ?1",
-                        params![id, data.group_id, data.title, data.description, data.tag_id, data.label_id, data.sub_kind, data.subject_id, data.starts_at, data.ends_at, data.alerts.join(","), user.id, now(), at],
+                                starts_at = ?9, ends_at = ?10, alerts = ?11, updated_by = ?12, updated_at = ?13, publish_at = ?14, links = ?15, rev = rev + 1 WHERE id = ?1",
+                        params![id, data.group_id, data.title, data.description, data.tag_id, data.label_id, data.sub_kind, data.subject_id, data.starts_at, data.ends_at, data.alerts.join(","), user.id, now(), at, json!(data.links).to_string()],
                     )?;
                     match at {
                         Some(_) => "scheduled",

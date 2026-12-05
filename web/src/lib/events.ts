@@ -1,5 +1,6 @@
 // Il modello degli eventi dell'interfaccia e le funzioni pure che lo trasformano.
 import { t } from './i18n';
+import { testoLink } from './link';
 import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, Turni, VoceStoria } from './api';
 import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
@@ -305,6 +306,7 @@ export function righeModifiche(meta: Meta | null, modifiche: Modifiche): RigaMod
   if (m.group_id) aggiungi('GRUPPO', gruppoDi(meta, m.group_id[0])?.name ?? '—', gruppoDi(meta, m.group_id[1])?.name ?? '—');
   if (m.subject_id) aggiungi('ALUNNO', persone.get(m.subject_id[0]) ?? '—', persone.get(m.subject_id[1]) ?? '—');
   if (m.description) aggiungi('TESTO', m.description[0] ?? '—', m.description[1] ?? '—');
+  if (m.links) aggiungi('LINK', testoLink(m.links[0]), testoLink(m.links[1]));
   if (m.alerts) aggiungi('AVVISO', testoAvvisi(m.alerts[0] ?? []), testoAvvisi(m.alerts[1] ?? []));
   return out;
 }
@@ -329,6 +331,7 @@ export function fraseStoria(meta: Meta | null, v: VoceStoria): string {
     const parti = righeModifiche(meta, v.changes ?? {}).map((r) => {
       if (r.chiave === 'TESTO') return t('ha aggiornato la descrizione');
       if (r.chiave === 'AVVISO') return t('ha cambiato gli avvisi');
+      if (r.chiave === 'LINK') return t('ha aggiornato i link');
       const frase = r.chiave === 'DATA' || r.chiave === 'ORA' ? 'ha spostato {cosa} da {prima} a {dopo}' : 'ha cambiato {cosa} da {prima} a {dopo}';
       return t(frase, { cosa: FRASI[r.chiave] ?? t('un campo'), prima: r.prima, dopo: r.dopo });
     });

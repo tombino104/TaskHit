@@ -14,7 +14,7 @@
     if (q.length < 2) return [];
     // Qui un evento di più giorni compare una volta, nel giorno in cui inizia.
     const per = new Map<string, Evento[]>();
-    for (const e of app.eventi.filter((e) => `${e.title} ${e.description ?? ''} ${riassunto(app.meta, e)}`.toLowerCase().includes(q))) {
+    for (const e of app.eventi.filter((e) => `${e.title} ${e.description ?? ''} ${(e.links ?? []).map((l) => `${l.name ?? ''} ${l.url}`).join(' ')} ${riassunto(app.meta, e)}`.toLowerCase().includes(q))) {
       const k = chiaveDi(e.starts_at);
       per.set(k, [...(per.get(k) ?? []), e]);
     }

@@ -28,6 +28,7 @@
 - **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
+- **Link** a slide, documenti, video e altre pagine dentro ogni evento: sul server resta solo l’indirizzo.
 - **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e i plugin della classe; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici, che si può svuotare; le proposte da approvare sono nella stessa pagina.
 - **Bacheca**: gli annunci dei rappresentanti, con menzioni (`@nome`), sono foglietti appesi in una scheda dell'Inbox, da timbrare con la presa visione; quelli importanti vengono notificati subito.

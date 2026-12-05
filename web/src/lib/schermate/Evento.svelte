@@ -8,6 +8,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import Turni from '../ui/Turni.svelte';
   import { api, type VoceStoria } from '../api';
+  import { apribili, sito } from '../link';
   import { app, avvisa, eliminaEvento, eventoVisto, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
   import { scorrimento, versoFreccia } from '../scorrimento';
@@ -231,6 +232,22 @@
         </section>
       {/if}
 
+      {#if apribili(evento.links).length}
+        <section class="risorse">
+          <h2 class="dato">{t('Link')}</h2>
+          <ul>
+            {#each apribili(evento.links) as l, i (i)}
+              <li>
+                <a href={l.url} target="_blank" rel="noopener noreferrer">
+                  <Icona nome="collega" size={18} />
+                  <span><strong>{l.name ?? sito(l.url)}</strong><small>{l.name ? sito(l.url) : l.url}</small></span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
       {#if cronologia.length}
         <!-- Chiusa all'inizio, anche passando da un evento all'altro. -->
         {#key evento.id}
@@ -341,6 +358,15 @@
   .argomento p { font-size: var(--t-l); line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; display: flow-root; }
   /* Capolettera rialzato: la prima riga poggia sulla stessa base della lettera grande. */
   .argomento p::first-letter { font-family: var(--font-titoli); font-size: var(--t-6xl); line-height: 1; padding-right: 1px; color: var(--accento); }
+  .risorse { display: flex; flex-direction: column; gap: 4px; }
+  .risorse ul { list-style: none; margin: 0; padding: 0; }
+  /* Non sono voci della cronologia: niente rientro né linea. */
+  .risorse li { padding: 0; font-size: var(--t-m); }
+  .risorse a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--filetto); }
+  .risorse a :global(svg) { flex: none; }
+  .risorse span { min-width: 0; display: flex; flex-direction: column; }
+  .risorse strong { font-weight: 600; overflow-wrap: anywhere; }
+  .risorse small { font-size: var(--t-s); color: var(--attenuato); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--filetto); cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   .cronologia[open] summary { margin-bottom: 8px; }

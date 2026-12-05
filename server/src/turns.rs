@@ -217,6 +217,7 @@ async fn create(State(st): State<AppState>, user: AuthUser, Json(mut req): Json<
                     ends_at: None,
                     // Il promemoria del giorno prima arriva solo a chi si e' prenotato.
                     alerts: vec!["g1".into()],
+                    links: vec![],
                 })?;
                 let id = auth::random_hex(16);
                 events::insert_silent(&tx, &id, &data, &user.id)?;

@@ -646,6 +646,45 @@ async fn public_events_follow_roles_and_fill_the_inbox() {
 }
 
 #[tokio::test]
+async fn events_carry_links_to_the_web_and_nothing_else() {
+    let c = Classe::nuova().await;
+    let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, nerd) = c.iscrivi("luca", "nerd", 3).await;
+
+    for url in ["javascript:alert(1)", "data:text/html,x", "ftp://esempio.it", "https://", "https:///x", "https://esempio.it/a b", "esempio.it"] {
+        let mut body = c.evento("Compito");
+        body["data"]["links"] = json!([{"url": url}]);
+        let (s, b) = c.post("/api/events", body, &rap).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}: {b}");
+    }
+    let mut body = c.evento("Compito");
+    body["data"]["links"] = json!((0..11).map(|i| json!({"url": format!("https://esempio.it/{i}")})).collect::<Vec<_>>());
+    assert_eq!(c.post("/api/events", body, &rap).await.0, StatusCode::BAD_REQUEST, "troppi");
+
+    let mut body = c.evento("Compito");
+    body["data"]["links"] = json!([{"url": " https://esempio.it/slide ", "name": "  Slide "}, {"url": "HTTP://esempio.it", "name": ""}]);
+    let (s, b) = c.post("/api/events", body, &rap).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let ev = c.eventi(&nerd).await.remove(0);
+    let atteso = json!([{"url": "https://esempio.it/slide", "name": "Slide"}, {"url": "HTTP://esempio.it", "name": null}]);
+    assert_eq!(ev["data"]["links"], atteso);
+
+    // Anche i link cambiati da un nerd aspettano l'approvazione, e restano nella cronologia.
+    let id = ev["id"].as_str().unwrap().to_owned();
+    let mut data = ev["data"].clone();
+    data["links"] = json!([{"url": "https://esempio.it/nuovo", "name": null}]);
+    let (_, _, b) = send(&c.app, Method::PUT, &format!("/api/events/{id}"), Some(json!({"rev": 1, "data": data})), &[("cookie", &nerd)]).await;
+    assert_eq!(b["status"], "proposed", "{b}");
+    assert_eq!(c.eventi(&rap).await[0]["data"]["links"], atteso);
+    let (_, list) = c.get("/api/proposals", &rap).await;
+    let pid = list["proposals"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(c.post(&format!("/api/proposals/{pid}/decide"), json!({"approve": true}), &rap).await.0, StatusCode::OK);
+    assert_eq!(c.eventi(&rap).await[0]["data"]["links"], data["links"]);
+    let (_, storia) = c.get(&format!("/api/events/{id}/history"), &rap).await;
+    assert!(storia.to_string().contains("https://esempio.it/nuovo"), "{storia}");
+}
+
+#[tokio::test]
 async fn nerd_changes_wait_for_approval() {
     let c = Classe::nuova().await;
     let (_, rap) = c.iscrivi("giulia", "rappresentante", 2).await;

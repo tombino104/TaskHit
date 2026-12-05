@@ -200,10 +200,15 @@ export interface Meta {
   pending: number;
 }
 
+/** Un collegamento a una risorsa che sta altrove: si conserva solo l'indirizzo. */
+export interface Link { url: string; name: string | null }
+
 /** Campi di un evento: in chiaro se pubblico, dentro il blob cifrato se privato. */
 export interface Campi {
   title: string; description: string | null; tag_id: string | null; label_id: string | null; sub_kind: string | null;
   starts_at: number; ends_at: number | null; alerts: string[];
+  /** Manca negli eventi salvati prima della 0.37. */
+  links?: Link[];
 }
 export interface DatiPubblici extends Campi { group_id: string; subject_id: string | null }
 export interface EventoServer {

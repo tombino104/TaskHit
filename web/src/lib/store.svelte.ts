@@ -221,7 +221,7 @@ async function componi(): Promise<void> {
     if (!campi) continue;
     pronti.push({
       title: campi.title, description: campi.description ?? null, tag_id: materiaDiPrivato(g.visibility === 'private', campi.tag_id ?? null), label_id: campi.label_id ?? null,
-      sub_kind: campi.sub_kind ?? null, starts_at: campi.starts_at, ends_at: campi.ends_at ?? null, alerts: campi.alerts ?? [],
+      sub_kind: campi.sub_kind ?? null, starts_at: campi.starts_at, ends_at: campi.ends_at ?? null, alerts: campi.alerts ?? [], links: campi.links ?? [],
       id: g.id, privato: g.visibility === 'private', rev: g.rev, owner_id: g.owner_id,
       group_id: g.data?.group_id ?? null, subject_id: g.data?.subject_id ?? null,
       created_at: g.created_at, updated_at: g.updated_at, created_by: g.created_by, updated_by: g.updated_by,
@@ -240,7 +240,7 @@ async function componi(): Promise<void> {
     const io = { id: utente!.id, name: utente!.display_name, role: utente!.role };
     pronti.push({
       title: campi.title, description: campi.description, tag_id: materiaDiPrivato(v.privato, campi.tag_id), label_id: campi.label_id,
-      sub_kind: campi.sub_kind, starts_at: campi.starts_at, ends_at: campi.ends_at, alerts: campi.alerts,
+      sub_kind: campi.sub_kind, starts_at: campi.starts_at, ends_at: campi.ends_at, alerts: campi.alerts, links: campi.links ?? [],
       id: v.id, privato: v.privato, rev: 0, owner_id: io.id,
       group_id: v.privato ? null : v.dati.group_id, subject_id: v.privato ? null : v.dati.subject_id,
       created_at: v.creato, updated_at: v.creato, created_by: io, updated_by: io, approved_by: null, proposed: false,
@@ -614,12 +614,12 @@ export async function creaSerie(date: Orari[], campi: Campi, destinazione: Desti
 /** I campi di un evento già mostrato. */
 const campiDi = (e: Evento): Campi => ({
   title: e.title, description: e.description, tag_id: e.tag_id, label_id: e.label_id, sub_kind: e.sub_kind,
-  starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts),
+  starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts), links: $state.snapshot(e.links ?? []),
 });
 
 /** Quello che è cambiato fra `prima` e `dopo`, date escluse: è ciò che passa alle date successive. */
 function cambiati(prima: Campi, dopo: Campi): Partial<Campi> {
-  const chiavi = ['title', 'description', 'tag_id', 'label_id', 'sub_kind', 'alerts'] as const;
+  const chiavi = ['title', 'description', 'tag_id', 'label_id', 'sub_kind', 'alerts', 'links'] as const;
   return Object.fromEntries(chiavi.filter((k) => JSON.stringify(prima[k]) !== JSON.stringify(dopo[k])).map((k) => [k, dopo[k]]));
 }
 
@@ -697,7 +697,7 @@ export async function eliminaEvento(e: Evento, nota?: string, successive: Evento
 export async function pubblicaOra(e: Evento): Promise<void> {
   const data: DatiPubblici = {
     title: e.title, description: e.description, tag_id: e.tag_id, label_id: e.label_id, sub_kind: e.sub_kind,
-    starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts), group_id: e.group_id!, subject_id: e.subject_id,
+    starts_at: e.starts_at, ends_at: e.ends_at, alerts: $state.snapshot(e.alerts), links: $state.snapshot(e.links ?? []), group_id: e.group_id!, subject_id: e.subject_id,
   };
   await api.modifica(e.id, { rev: e.rev, data, publish_at: 0 });
   await sincronizza();

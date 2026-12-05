@@ -11,7 +11,8 @@
   import CampoData from '../ui/CampoData.svelte';
   import CampoOrario from '../ui/CampoOrario.svelte';
   import RigaCampo from '../ui/RigaCampo.svelte';
-  import { api } from '../api';
+  import { api, type Link } from '../api';
+  import { MASSIMO_LINK, indirizzo, sito } from '../link';
   import { app, avvisa, creaSerie, messaggio, salvaEvento, salvaSezione, sincronizza } from '../store.svelte';
   import { indietro, rotta, sostituisci } from '../router.svelte';
   import { AVVISI, MASSIMO_GIORNI, commuta, eProva, etichettaGruppo, giorniDi, impegniDel, interoGiorno, nomeModo, periodo, puoPubblicare, seguenti } from '../events';
@@ -67,6 +68,11 @@
   let privato = $state(origine ? origine.privato : alunno || !gruppiMiei.length);
   let avvisi = $state([...(origine?.alerts ?? [])]);
   let descrizione = $state(origine?.description ?? '');
+  /** Una riga per link, come si sta scrivendo; ce n'è sempre almeno una da riempire. */
+  let link = $state((origine?.links?.length ? origine.links : [{ url: '', name: null }]).map((l) => ({ url: l.url, name: l.name ?? '' })));
+  const scritti = $derived(link.filter((l) => l.url.trim() || l.name.trim()));
+  const testoRigaLink = $derived(scritti.map((l) => l.name.trim() || sito(indirizzo(l.url) ?? l.url.trim())).join(', ') || t('Aggiungi'));
+  const togliLink = (i: number) => { link = link.length > 1 ? link.filter((_, n) => n !== i) : [{ url: '', name: '' }]; };
   let nota = $state('');
   let errore = $state('');
   let occupato = $state(false);
@@ -123,7 +129,7 @@
   const vietato = modo === 'modifica' && (!esistente || (!esistente.privato && !esistente.attesa && untrack(() => dirittoSu(app.utente!, app.meta?.groups.find((g) => g.id === esistente.group_id))) === 'no'));
 
   // La scheda mostra aperti titolo, tipo e materia; il resto sta su righe che dicono già il valore.
-  let aperte = $state({ quando: false, ripete: false, per: false, visibilita: false, avvisi: false, descrizione: false, uscita: false });
+  let aperte = $state({ quando: false, ripete: false, per: false, visibilita: false, avvisi: false, descrizione: false, link: false, uscita: false });
   const giornoScritto = (k: string) => (k ? dataBreve(daChiave(k)) : t('Scegli'));
   const nomeCorto = (i: number) => maiuscola(GIORNI[i]!.slice(0, 3));
   const testoRipete = $derived(ripete === 'no' ? t('No')
@@ -189,9 +195,15 @@
       if (date.length > MASSIMO_DATE) return ferma(t('Un evento ricorrente ha al massimo {n} date: anticipa la fine.', { n: MASSIMO_DATE }), 'ripete');
     }
     const elenco = date, serie = ricorrente;
+    const links: Link[] = [];
+    for (const l of scritti) {
+      const url = indirizzo(l.url);
+      if (!url) return ferma(l.url.trim() ? t('«{testo}» non è un indirizzo valido.', { testo: l.url.trim() }) : t('A un link manca l’indirizzo.'), 'link');
+      links.push({ url, name: l.name.trim() || null });
+    }
     occupato = true;
     try {
-      const campi = { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi) };
+      const campi = { title: titolo.trim(), description: descrizione.trim() || null, tag_id: materia, label_id: tipo, sub_kind: sotto, starts_at: inizio, ends_at: fine, alerts: $state.snapshot(avvisi), links };
       const destinatari = privato ? { privato: true as const } : { privato: false as const, group_id: gruppo, subject_id: per === 'alunno' ? soggetto : null, nota: proposta ? nota.trim() || undefined : undefined, publish_at };
       /** Gli stessi orari in un altro giorno. */
       const nelGiorno = (k: string) => ({ starts_at: aSecondi(k, intero ? '00:00' : dalle), ends_at: intero ? aSecondi(k, '23:59') : alle ? aSecondi(k, alle) : null });
@@ -411,6 +423,25 @@
           <div class="descrizione"><textarea aria-label={t('Descrizione')} rows="3" bind:value={descrizione} maxlength="4000" placeholder={t('Argomenti, pagine, cosa portare…')}></textarea></div>
         </RigaCampo>
 
+        <RigaCampo nome={t('Link')} valore={testoRigaLink} bind:aperta={aperte.link}>
+          <div class="link">
+            {#each link as l, i (i)}
+              <div class="uno">
+                <div class="campi">
+                  <label class="campo"><span class="nascosto">{t('Indirizzo')}</span><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="1000" bind:value={l.url} placeholder={t('Incolla l’indirizzo')} /></label>
+                  <label class="campo"><span class="nascosto">{t('Nome del link')}</span><input type="text" maxlength="80" bind:value={l.name} placeholder={t('Nome (facoltativo)')} /></label>
+                </div>
+                {#if l.url || l.name || link.length > 1}
+                  <button type="button" aria-label={t('Togli il link')} onclick={() => togliLink(i)}><Icona nome="chiudi" size={18} /></button>
+                {/if}
+              </div>
+            {/each}
+            {#if link.length < MASSIMO_LINK}
+              <button type="button" class="collegamento" onclick={() => (link = [...link, { url: '', name: '' }])}>{t('Aggiungi un altro link')}</button>
+            {/if}
+          </div>
+        </RigaCampo>
+
         {#if programmabile}
           <RigaCampo nome={t('Pubblicazione')} valore={testoUscita} bind:aperta={aperte.uscita}>
           <div role="radiogroup" {@attach frecce} aria-label={t('Pubblicazione')} class="segmenti durata">
@@ -523,6 +554,10 @@
   .segno { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--inchiostro); color: var(--sfondo); display: flex; align-items: center; justify-content: center; }
   .facoltativo { color: var(--attenuato); text-transform: none; letter-spacing: 0; }
   .descrizione { display: flex; flex-direction: column; }
+  .link { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  .uno { display: flex; align-items: center; gap: 4px; width: 100%; }
+  .uno .campi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .uno button { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
   .righe { display: flex; flex-direction: column; border-top: 1px solid var(--filetto); }
   .riga-fissa { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: var(--t-m); border-bottom: 1px solid var(--filetto); }
   .righe .attenzione, .righe .gia { margin: 10px 0; }

@@ -75,7 +75,7 @@ Per la consultazione offline il browser conserva in `localStorage` l'ultima risp
 
 ## 4. Dati
 
-Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate all'avvio, idempotenti). Materie ed etichette di partenza sono righe del database, modificabili. La sezione Note (0.31–0.35) è stata tolta nella 0.36.0: le migrazioni 021 e 022 restano nell'elenco e la 023 ne cancella le tabelle; all'avvio si eliminano le cartelle `/data/allegati` e `/data/backups/allegati`.
+Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate all'avvio, idempotenti). Materie ed etichette di partenza sono righe del database, modificabili. Un evento può avere fino a 10 **link** a risorse esterne (solo http e https, controllati dal server): in quelli pubblici stanno nella colonna `links`, in quelli privati dentro il contenuto cifrato. TaskHit conserva l'indirizzo, non scarica nulla; cambiarli segue permessi, approvazioni e cronologia dell'evento. La sezione Note (0.31–0.35) è stata tolta nella 0.36.0: le migrazioni 021 e 022 restano nell'elenco e la 023 ne cancella le tabelle; all'avvio si eliminano le cartelle `/data/allegati` e `/data/backups/allegati`.
 
 | Tabella | Contenuto |
 |---|---|

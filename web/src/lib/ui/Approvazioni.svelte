@@ -8,6 +8,7 @@
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
   import { quandoOrario, colore, differenze, etichettaGruppo, gruppoDi, NOMI_RUOLO, riassunto, righeModifiche, testoAvvisi } from '../events';
+  import { testoLink } from '../link';
   import { daSecondi, dataBreve, quantoFa } from '../dates';
 
   /** Una decisione si può annullare per qualche secondo: parte allo scadere o quando si lascia la pagina. */
@@ -74,6 +75,7 @@
       { campo: t('VISIB.'), prima: '', dopo: t('Pubblico') },
       ...(d.alerts.length ? [{ campo: t('AVVISO'), prima: '', dopo: testoAvvisi(d.alerts) }] : []),
       ...(d.description ? [{ campo: t('TESTO'), prima: '', dopo: d.description }] : []),
+      ...(d.links?.length ? [{ campo: t('LINK'), prima: '', dopo: testoLink(d.links) }] : []),
     ];
   }
 </script>

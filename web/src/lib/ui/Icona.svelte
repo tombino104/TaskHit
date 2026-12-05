@@ -1,6 +1,7 @@
 <script lang="ts" module>
   // Icone a linea, disegnate nel codice: nessuna dipendenza e nessuna richiesta esterna.
   const ICONE = {
+    collega: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
     cerca: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
     sinistra: '<path d="M15 5l-7 7 7 7"/>',
     destra: '<path d="M9 5l7 7-7 7"/>',
