@@ -31,7 +31,8 @@
   const vista = $derived(stato.vista ?? (largo.attivo ? 'settimana' : 'mese'));
   const oggi = $derived(chiave(orologio.adesso));
   const scelto = $derived(daChiave(stato.giorno ?? oggi));
-  const giorni = $derived(perGiorno(filtra(app.eventi, app.filtri)));
+  const visibili = $derived(filtra(app.eventi, app.filtri));
+  const giorni = $derived(perGiorno(visibili));
   const sett = $derived(settimana(scelto));
   const periodo = $derived(
     vista === 'mese' ? grigliaMese(scelto).filter((d) => d.getMonth() === scelto.getMonth()) : vista === 'settimana' ? sett : [scelto],
@@ -40,15 +41,10 @@
     const chiavi = new Set(periodo.map(chiave));
     return eventi.filter((e) => giorniDi(e).some((k) => chiavi.has(k))).length;
   };
-  /** Vacanze e stage segnano i giorni anche quando i filtri li nascondono. */
-  const casa = $derived(giorniACasa(app.eventi, app.meta));
+  const casa = $derived(giorniACasa(visibili, app.meta));
   const delGiorno = $derived(giorni.get(chiave(scelto)) ?? []);
-  /** Gli eventi disegnati come linee: quelli filtrati, più vacanze e stage che si vedono sempre. */
-  const lunghi = $derived.by(() => {
-    const visibili = filtra(app.eventi, app.filtri);
-    const nascosti = app.eventi.filter((e) => aCasa(app.meta, e) && !visibili.includes(e));
-    return [...visibili.filter((e) => aFascia(app.meta, e)), ...nascosti];
-  });
+  /** Gli eventi disegnati come linee continue. */
+  const lunghi = $derived(visibili.filter((e) => aFascia(app.meta, e)));
   const settimaneMese = $derived.by(() => {
     const g = grigliaMese(scelto);
     return Array.from({ length: 6 }, (_, i) => {
@@ -114,6 +110,11 @@
   });
   let evidenziata = $state<string | null>(null);
   const solo = $derived(materieDelMese.some((m) => m.id === evidenziata) ? evidenziata : null);
+  /** Sul telefono le materie stanno in due righe al massimo, che scorrono di lato. */
+  const file = $derived.by(() => {
+    const meta = materieDelMese.length > 3 ? Math.ceil(materieDelMese.length / 2) : materieDelMese.length;
+    return [materieDelMese.slice(0, meta), materieDelMese.slice(meta)].filter((f) => f.length);
+  });
   const VISTE = [['giorno', t('Giorno')], ['settimana', t('Settimana')], ['mese', t('Mese')]] as const;
   const unita = $derived(vista === 'mese' ? [t('Mese precedente'), t('Mese successivo')] : vista === 'settimana' ? [t('Settimana precedente'), t('Settimana successiva')] : [t('Giorno precedente'), t('Giorno successivo')]);
 </script>
@@ -165,7 +166,7 @@
       <div class="griglia">
         {#each settimaneMese as s (chiave(s.date[0]!))}
           {@const righe = Math.min(LINEE_NEL_MESE, s.linee.reduce((n, f) => Math.max(n, f.riga + 1), 0))}
-          <div class="riga-mese" style:--linee={righe}>
+          <div class="riga-mese" class:altro-mese={s.date.every((d) => d.getMonth() !== scelto.getMonth())} style:--linee={righe}>
             {#each s.date as d (chiave(d))}
               {@const k = chiave(d)}
               {@const fuori = d.getMonth() !== scelto.getMonth()}
@@ -182,8 +183,12 @@
       </div>
       {#if materieDelMese.length > 1}
         <div class="scelte chiave-colori" role="group" aria-label={t('Metti in risalto una materia')}>
-          {#each materieDelMese as m (m.id)}
-            <button type="button" class="scelta contorno" aria-pressed={solo === m.id} onclick={() => (evidenziata = solo === m.id ? null : m.id)}><i class="quadratino grande" style:background={m.color}></i>{m.name}</button>
+          {#each file as fila, i (i)}
+            <div class="fila">
+              {#each fila as m (m.id)}
+                <button type="button" class="scelta contorno" aria-pressed={solo === m.id} onclick={() => (evidenziata = solo === m.id ? null : m.id)}><i class="quadratino grande" style:background={m.color}></i>{m.name}</button>
+              {/each}
+            </div>
           {/each}
         </div>
       {/if}
@@ -260,13 +265,16 @@
   .viste > [aria-pressed='false'] { color: var(--inchiostro-2); }
   .filtra { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: var(--t-s); }
   .mese { display: flex; flex-direction: column; }
-  .chiave-colori { padding: 12px 4px 0; gap: 8px 6px; }
-  .chiave-colori .scelta { min-height: 32px; padding: 0 8px; gap: 6px; font-size: var(--t-s); }
+  .chiave-colori { flex-direction: column; flex-wrap: nowrap; gap: 8px; margin: 0 calc(-1 * var(--margine)); padding: 12px calc(var(--margine) + 4px) 4px; overflow-x: auto; scrollbar-width: none; }
+  .fila { display: flex; gap: 6px; width: max-content; }
+  .chiave-colori .scelta { flex: none; white-space: nowrap; min-height: 32px; padding: 0 8px; gap: 6px; font-size: var(--t-s); }
   .chiave-colori .scelta[aria-pressed='true'] { border-color: var(--inchiostro); box-shadow: inset 0 0 0 1px var(--inchiostro); font-weight: 600; }
   .sigle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-family: var(--font-dati); font-size: var(--t-xs); letter-spacing: .06em; color: var(--attenuato); border-bottom: 1px solid var(--inchiostro); padding-bottom: 6px; text-align: center; }
   .griglia { display: flex; flex-direction: column; }
   /* Le linee stanno sopra le caselle, sotto il numero del giorno: il tocco passa sotto. */
   .riga-mese { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  /* Sul telefono una settimana tutta del mese dopo non serve: il giorno scelto sale. */
+  @media (max-width: 899px) { .riga-mese.altro-mese { display: none; } }
   .linee { position: absolute; left: 0; right: 0; top: 33px; pointer-events: none; }
   .griglia button { min-height: 52px; border-bottom: 1px solid var(--filetto); padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .griglia button[aria-pressed='true'] { background: var(--superficie); outline: 1px solid var(--inchiostro); outline-offset: -1px; }
@@ -289,6 +297,8 @@
   @media (min-width: 900px) {
     .calendario { max-width: 1180px; }
     .griglia button { min-height: 92px; }
+    .chiave-colori { flex-direction: row; flex-wrap: wrap; gap: 8px 6px; margin: 0; padding: 12px 0 0; overflow: visible; }
+    .fila { display: contents; }
     .numero { font-size: var(--t-b); width: 28px; height: 28px; }
     .calendario.ampia { max-width: none; --margine: 36px; gap: 24px; }
     header, .barra, .giornata { padding-left: 0; padding-right: 0; }

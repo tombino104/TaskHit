@@ -13,7 +13,7 @@
   import { blocchi, inVista, minutiDi, oreVisibili } from '../griglia';
   import { stato } from '../schermate/vistaCalendario.svelte';
 
-  /** `giorni` raggruppa gli eventi filtrati; `lunghi` aggiunge vacanze e stage nascosti dai filtri. */
+  /** `giorni` raggruppa gli eventi filtrati; `lunghi` sono quelli, fra loro, disegnati come linee continue. */
   /** `sotto` sta nello stesso riquadro che scorre: chi lo rientra di `--asse` resta allineato ai giorni. */
   let { date, giorni, lunghi, sotto }: { date: Date[]; giorni: Map<string, Evento[]>; lunghi: Evento[]; sotto?: Snippet } = $props();
 

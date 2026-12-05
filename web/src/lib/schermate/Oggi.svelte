@@ -6,7 +6,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import TurniAperti from '../ui/TurniAperti.svelte';
   import { app } from '../store.svelte';
-  import { aCasa, fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, perGiorno } from '../events';
   import { stato } from './vistaCalendario.svelte';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, settimana, dataLunga, daChiave } from '../dates';
@@ -17,12 +17,9 @@
   const visibili = $derived(filtra(app.eventi, app.filtri));
   const giorni = $derived(perGiorno(visibili));
   const diOggi = $derived(giorni.get(oggi) ?? []);
-  const casa = $derived(giorniACasa(app.eventi, app.meta));
+  const casa = $derived(giorniACasa(visibili, app.meta));
   const LINEE = 4;
-  /** Le stesse linee del mese: vacanze e stage si vedono anche quando i filtri li nascondono. */
-  const linee = $derived(fasce(
-    [...visibili, ...app.eventi.filter((e) => aCasa(app.meta, e) && !visibili.includes(e))], settimana(adesso).map(chiave),
-  ));
+  const linee = $derived(fasce(visibili, settimana(adesso).map(chiave)));
   const righe = $derived(Math.min(LINEE, linee.reduce((n, f) => Math.max(n, f.riga + 1), 0)));
   const prossimi = $derived([...giorni.keys()].filter((k) => k > oggi).sort().slice(0, 2));
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
@@ -49,7 +46,7 @@
   <section class="apertura">
     <h1>{maiuscola(nomeGiorno(adesso))}</h1>
     <p class="data">{adesso.getDate()} {mese(adesso)}</p>
-    <p class="frase">{fraseOggi(app.eventi, app.meta, adesso)}</p>
+    <p class="frase">{fraseOggi(visibili, app.meta, adesso)}</p>
     <!-- I filtri restano nell'account: qui si ricorda che qualcosa non si vede. -->
     {#if filtriAttivi(app.filtri, app.meta)}
       <a href="#/calendario" class="collegamento nascosti" onclick={() => (stato.filtriAperti = true)}><Icona nome="filtro" size={16} />{t('Alcuni eventi sono nascosti dai filtri')}</a>
