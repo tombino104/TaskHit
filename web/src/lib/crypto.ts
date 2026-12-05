@@ -92,10 +92,6 @@ export async function decryptJson<T = unknown>(key: CryptoKey, blob: string, con
   return JSON.parse(new TextDecoder().decode(await open(key, b64.dec(blob), context))) as T;
 }
 
-/** Come sopra, per i byte di un file. */
-export const encryptBytes = (key: CryptoKey, data: ArrayBuffer, context: string): Promise<Uint8Array> => seal(key, new Uint8Array(data), context);
-export const decryptBytes = (key: CryptoKey, blob: ArrayBuffer, context: string): Promise<Uint8Array> => open(key, new Uint8Array(blob), context);
-
 /** Prova di conoscere la chiave dei dati, senza rivelarla: serve a reimpostare la password con la chiave di recupero. */
 export async function recoveryProof(dek: Uint8Array): Promise<string> {
   const base = await subtle().importKey('raw', dek as BufferSource, 'HKDF', false, ['deriveBits']);

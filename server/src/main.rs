@@ -46,9 +46,6 @@ async fn main() -> anyhow::Result<()> {
             if let Err(e) = backups.db.run(move |c| taskhit_server::moderation::lift_expired(c, now)).await {
                 tracing::error!("riattivazione degli account sospesi non riuscita: {e:?}");
             }
-            if let Err(e) = taskhit_server::files::purge(&backups, taskhit_server::ratelimit::now_secs() as i64).await {
-                tracing::error!("pulizia degli allegati non riuscita: {e:?}");
-            }
             match taskhit_server::backup::run_due(&backups).await {
                 Ok(Some(item)) => tracing::info!("backup automatico creato: {}", item.name),
                 Ok(None) => {}

@@ -135,7 +135,7 @@ function allineaScelte(server: Scelte): void {
   if (valgono.filters && JSON.stringify(valgono.filters) !== JSON.stringify(app.filtri)) usaFiltri(valgono.filters);
   const nuova = valgono.language;
   // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
-  if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica', 'nota'].includes(rotta.nome)) scegliLingua(nuova);
+  if (nuova && nuova !== linguaAttiva() && lingue().some((l) => l.id === nuova) && !['nuovo', 'modifica'].includes(rotta.nome)) scegliLingua(nuova);
 }
 
 /** Per chi ha già fatto presente al server che dispositivo è. */
@@ -252,29 +252,6 @@ async function componi(): Promise<void> {
   app.bloccati = bloccati;
 }
 
-// --- Note: la loro parte sta in note/, che si aggancia qui ---
-const dopoSync: (() => void)[] = [];
-export const quandoSincronizzato = (f: () => void): void => { dopoSync.push(f); };
-const alDimenticare: ((utente: string, uscita: boolean) => Promise<void>)[] = [];
-export const quandoSiDimentica = (f: (utente: string, uscita: boolean) => Promise<void>): void => { alDimenticare.push(f); };
-export async function cifraNota(id: string, campi: unknown): Promise<string> {
-  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
-  return C.encryptJson(dek, campi, `note:${id}`);
-}
-/** Gli allegati delle note personali: stessa chiave, ognuno legato al suo identificativo. */
-export async function cifraByte(id: string, dati: ArrayBuffer): Promise<ArrayBuffer> {
-  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
-  return (await C.encryptBytes(dek, dati, `file:${id}`)).buffer as ArrayBuffer;
-}
-export async function apriByte(id: string, dati: ArrayBuffer): Promise<ArrayBuffer> {
-  if (!dek) throw new Error(t('Sblocca le note private con la tua password.'));
-  return (await C.decryptBytes(dek, dati, `file:${id}`)).buffer as ArrayBuffer;
-}
-export async function apriNota<T>(id: string, payload: string): Promise<T | null> {
-  if (!dek) return null;
-  try { return await C.decryptJson<T>(dek, payload, `note:${id}`); } catch { return null; }
-}
-
 /** Scarica tutto dal server. Se il server non risponde restano i dati già presenti. */
 export async function sincronizza(): Promise<void> {
   const inizio = epoca;
@@ -302,7 +279,6 @@ export async function sincronizza(): Promise<void> {
     const spediti = await raccogliInviati();
     await componi();
     if (inizio !== epoca) return;
-    for (const f of dopoSync) f();
     if (spediti && inizio === epoca) avvisaInviati(spediti);
     // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
     if (await inviaAttesa(utente.id)) return await sincronizza();
@@ -437,8 +413,7 @@ export async function sblocca(password: string): Promise<void> {
 function blocca(): void { dek = null; salvataPer = ''; app.sbloccato = false; }
 
 /** Toglie dal dispositivo tutto ciò che appartiene all'utente. */
-async function dimentica(uscita = false): Promise<void> {
-  const chi = app.utente?.id ?? '';
+async function dimentica(): Promise<void> {
   epoca++;
   blocca();
   sospendiNotifiche();
@@ -449,14 +424,14 @@ async function dimentica(uscita = false): Promise<void> {
   scordaFiltri();
   cancella(COPIA); cancella(SBLOCCO);
   scordaViste();
-  await Promise.all([scordaChiave(), ...alDimenticare.map((f) => f(chi, uscita).catch(() => {}))]);
+  await scordaChiave();
 }
 
 export async function esci(): Promise<void> {
   const chi = app.utente?.id;
   try { await api.logout(); } catch { /* sessione già scaduta o server irraggiungibile */ }
   await esciDalleNotifiche();
-  await dimentica(true);
+  await dimentica();
   // Solo uscendo apposta: la lingua scelta nella pagina di accesso deve arrivare al server.
   scordaAttesa();
   if (chi) svuotaCoda(chi);
@@ -739,16 +714,14 @@ export async function ritentaInvio(e: Evento): Promise<void> {
 export const nonInviati = (): number => (app.utente ? codaDi(app.utente.id).length : 0);
 
 // --- Backup ---
-/** Ripristina un backup. Serve la password; dopo, tutti i dispositivi devono accedere di nuovo.
- *  Restituisce quanti allegati non si sono trovati. */
-export async function ripristina(nome: string, password: string): Promise<number> {
+/** Ripristina un backup. Serve la password; dopo, tutti i dispositivi devono accedere di nuovo. */
+export async function ripristina(nome: string, password: string): Promise<void> {
   const utente = app.utente;
-  if (!utente) return 0;
+  if (!utente) return;
   const pre = await api.prelogin(utente.username);
   const { authKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
-  const { missing } = await api.ripristinaBackup(nome, authKey);
+  await api.ripristinaBackup(nome, authKey);
   await dimentica(); // i dati sul dispositivo appartengono allo stato di prima
-  return missing;
 }
 
 /** Eliminare un account chiede di nuovo la password di chi lo fa. */

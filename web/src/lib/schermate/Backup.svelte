@@ -90,10 +90,9 @@
     if (!daRipristinare) return;
     occupato = 'ripristina'; erroreFoglio = '';
     try {
-      const mancanti = await ripristina(daRipristinare.name, password);
+      await ripristina(daRipristinare.name, password);
       sostituisci('accesso');
-      avvisa(mancanti ? t('Backup ripristinato, ma alcuni allegati non si trovano ({n}). Accedi con la password che avevi in quella data.', { n: mancanti })
-        : t('Backup ripristinato. Accedi con la password che avevi in quella data.'));
+      avvisa(t('Backup ripristinato. Accedi con la password che avevi in quella data.'));
     } catch (e) { erroreFoglio = messaggio(e); } finally { occupato = ''; }
   }
 
@@ -108,7 +107,6 @@
   }
 
   const peso = (n: number) => (n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))} kB` : `${(n / 1_000_000).toFixed(1).replace('.', ',')} MB`);
-  const conAllegati = $derived(stato?.items.some((b) => b.attachments) ?? false);
   const ultimo = $derived(stato?.items[0]);
 </script>
 
@@ -168,26 +166,18 @@
     <section>
       <h2 class="dato">{t('Archivio')}</h2>
       <p class="nota">
-        {#if stato.copy.active && (stato.copy.latest_copied || !ultimo)}{t('Ogni backup viene copiato anche nella cartella scelta sul server.')}{conAllegati ? ` ${t('Gli allegati stanno lì nella sottocartella «allegati», una volta sola.')}` : ''}
+        {#if stato.copy.active && (stato.copy.latest_copied || !ultimo)}{t('Ogni backup viene copiato anche nella cartella scelta sul server.')}
         {:else if stato.copy.active}{t('Attenzione: l’ultimo backup non risulta nella cartella scelta sul server.')}
         {:else}{t('Questi file stanno dentro l’app: se la disinstalli o si guasta il disco, si perdono. Scaricane uno ogni tanto.')}{/if}
-        {t('Ogni file contiene i dati e la chiave per aprirli: conservalo al sicuro.')}
+        {t('Ogni file contiene tutti i dati e la chiave per aprirli: conservalo al sicuro.')}
       </p>
-      {#if conAllegati}
-        <p class="nota">{t('Gli allegati delle note sono conservati una volta sola, non dentro ogni backup. «Completo» li mette nel file che scarichi; «Solo dati» no: quel file si ripristina su questo server, o insieme alla cartella delle copie.')}</p>
-      {/if}
       {#if stato.items.length}
         <ul class="elenco">
           {#each stato.items as b (b.name)}
             <li>
-              <span class="voce"><span>{momento(b.created_at)}</span><span class="dato tenue">{NOMI[b.kind]} · {peso(b.size)}{b.attachments ? ` · ${t('allegati: {n}, {peso}', { n: b.attachments, peso: peso(b.attachments_size) })}` : ''}</span></span>
+              <span class="voce"><span>{momento(b.created_at)}</span><span class="dato tenue">{NOMI[b.kind]} · {peso(b.size)}</span></span>
               <span class="azioni">
-                {#if b.attachments}
-                  <a class="collegamento" href={api.scaricaBackup(b.name)} download={b.name}>{t('Completo')}</a>
-                  <a class="collegamento" href={api.scaricaBackup(b.name, true)} download={b.name.replace('.tar', '-solo-dati.tar')}>{t('Solo dati')}</a>
-                {:else}
-                  <a class="collegamento" href={api.scaricaBackup(b.name)} download={b.name}>{t('Scarica')}</a>
-                {/if}
+                <a class="collegamento" href={api.scaricaBackup(b.name)} download={b.name}>{t('Scarica')}</a>
                 <button type="button" class="collegamento" disabled={fermo} onclick={() => { password = ''; erroreFoglio = ''; daRipristinare = b; }}>{t('Ripristina')}</button>
                 <button type="button" class="tondo" aria-label={t('Elimina il backup del {quando}', { quando: momento(b.created_at) })} disabled={fermo} onclick={() => (daEliminare = b)}><Icona nome="cestino" size={18} /></button>
               </span>

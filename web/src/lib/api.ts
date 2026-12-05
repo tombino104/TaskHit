@@ -60,22 +60,6 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
   return ((await chiedi(method, path, body, keepalive, attesa)).data ?? {}) as T;
 }
 
-/** Un allegato: byte, non testo. */
-async function scaricaFile(id: string): Promise<ArrayBuffer> {
-  let res: Response;
-  let dati: ArrayBuffer;
-  try {
-    res = await fetch(`/api/files/${id}`, { credentials: 'same-origin' });
-    dati = await res.arrayBuffer();
-  } catch {
-    irraggiungibile();
-  }
-  if (intermediario(res.status)) irraggiungibile();
-  rete(true);
-  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? t('Il file non c’è più.') : t('Errore {n}', { n: res.status }));
-  return dati;
-}
-
 // --- Solo ciò che è cambiato ---
 /** L'ultima risposta di una lettura, con il segno che il server le ha dato. */
 interface Vista { versione: string; testo: string }
@@ -241,13 +225,10 @@ export type Fotografia = Pick<DatiPubblici, 'title' | 'tag_id' | 'label_id' | 's
   /** Assente nelle notifiche salvate prima della 0.8. */
   & { subject_id?: string | null };
 export type TipoProposta = 'create' | 'update' | 'delete';
-export type AzioneNota = 'review' | 'published' | 'updated' | 'approved' | 'changes' | 'deleted' | 'link' | 'linked' | 'refused';
 export interface Notifica {
-  id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision' | 'note'; event_id: string | null; at: number; read: boolean;
+  id: string; kind: 'added' | 'modified' | 'deleted' | 'proposal' | 'decision'; event_id: string | null; at: number; read: boolean;
   actor: string | null;
-  payload: { event: Fotografia & { id?: string }; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected';
-    /** Solo per le notizie sulle note. Quelle sui collegamenti hanno in `event` solo id e titolo dell’evento. */
-    note?: { id: string; group_id: string; title: string }; action?: AzioneNota; comment?: string | null };
+  payload: { event: Fotografia; /** Quante date, quando la notizia apre un giro di turni. */ turns?: number; changes?: Modifiche | null; approver?: string | null; proposal_kind?: TipoProposta; outcome?: 'approved' | 'rejected' };
 }
 export interface Annuncio {
   id: string; group_id: string; text: string; important: boolean; at: number; author: string; read: boolean;
@@ -270,13 +251,7 @@ export interface StatoAdmin {
 }
 
 export interface ImpostazioniBackup { enabled: boolean; /** 1 = lunedì … 7 = domenica */ days: number[]; time: string; keep: number }
-export interface Backup {
-  name: string; kind: 'auto' | 'manuale' | 'caricato' | 'sicurezza'; created_at: number; size: number;
-  /** Allegati che il backup richiama senza contenerli: stanno sul server, una volta sola. */
-  attachments: number; attachments_size: number;
-}
-/** `missing`: allegati che il backup richiama e che non si sono trovati. */
-export interface Ripristinato { ok: boolean; missing: number }
+export interface Backup { name: string; kind: 'auto' | 'manuale' | 'caricato' | 'sicurezza'; created_at: number; size: number }
 export interface StatoBackup {
   settings: ImpostazioniBackup; timezone: string; next: number | null; error: string | null;
   copy: { active: boolean; latest_copied: boolean }; items: Backup[]; dir: string;
@@ -299,44 +274,7 @@ export interface StatoPush { key: string; endpoint: string | null; wanted: boole
 type Ok = { ok: boolean };
 const id = encodeURIComponent;
 
-export interface BozzaNota { title: string; body: string; tag_id: string | null; folder_id: string | null }
-/** Una nota della classe. `draft` è la versione in attesa: la vedono l'autore e chi approva. */
-export interface NotaClasse extends BozzaNota {
-  id: string; group_id: string; author_id: string; author: string; published: boolean;
-  draft: (BozzaNota & { status: 'pending' | 'changes'; comment: string | null }) | null;
-  rev: number; created_at: number; updated_at: number; updated_by: string | null;
-  can_edit: boolean; can_review: boolean; can_delete: boolean;
-}
-export interface CartellaNote { id: string; group_id: string; tag_id: string | null; parent_id: string | null; name: string }
-/** Appunti collegati a un evento: una nota, una cartella o la cartella di una materia. */
-export interface Collegamento {
-  id: string; event_id: string; group_id: string; note_id: string | null; folder_id: string | null; tag_id: string | null;
-  /** Chiesto da chi non può collegare: aspetta una decisione. */
-  pending: boolean; requester: string | null; event_title: string; event_starts_at: number; can_decide: boolean; can_delete: boolean;
-}
-export type Collegato = { note_id: string } | { folder_id: string } | { tag_id: string; group_id: string };
-export interface NoteClasse { notes: NotaClasse[]; folders: CartellaNote[]; links: Collegamento[] }
-
 export const api = {
-  note: () => letta<NoteClasse>('/api/notes'),
-  creaNota: (n: BozzaNota & { group_id: string }) => call<{ id: string; published: boolean }>('POST', '/api/notes', n),
-  salvaNota: (id: string, n: BozzaNota & { rev: number }) => call<{ published: boolean }>('PUT', `/api/notes/${id}`, n),
-  decidiNota: (id: string, rev: number, approve: boolean, comment?: string) => call('POST', `/api/notes/${id}/review`, { rev, approve, comment }),
-  eliminaNota: (id: string) => call('POST', `/api/notes/${id}/delete`, {}),
-  notaLetta: (id: string) => call('POST', `/api/inbox/notes/${id}/read`, {}),
-  creaCartellaNote: (c: { group_id: string; tag_id: string | null; parent_id: string | null; name: string }) => call<{ id: string }>('POST', '/api/note-folders', c),
-  rinominaCartellaNote: (id: string, name: string) => call('PUT', `/api/note-folders/${id}`, { name }),
-  eliminaCartellaNote: (id: string) => call('POST', `/api/note-folders/${id}/delete`, {}),
-  notePersonali: () => call<{ notes: { id: string; payload: string; rev: number }[] }>('GET', '/api/personal-notes'),
-  salvaNotaPersonale: (id: string, payload: string, rev: number, files: string[]) => call<{ rev: number }>('PUT', `/api/personal-notes/${id}`, { payload, rev, files }, false, 15_000),
-  /** Senza gruppo è un file di una nota personale, già cifrato. */
-  caricaFile: (id: string, dati: Blob, gruppo?: string) => call<Ok>('PUT', `/api/files/${id}${gruppo ? `?group_id=${encodeURIComponent(gruppo)}` : ''}`, dati),
-  scaricaFile,
-  collegaAppunti: (event_id: string, cosa: Collegato) => call<{ id: string; pending: boolean }>('POST', '/api/note-links', { event_id, ...cosa }),
-  decidiCollegamento: (id: string, approve: boolean) => call('POST', `/api/note-links/${id}/decide`, { approve }),
-  togliCollegamento: (id: string) => call('POST', `/api/note-links/${id}/delete`, {}),
-  eliminaNotaPersonale: (id: string, rev: number) => call('POST', `/api/personal-notes/${id}/delete`, { rev }),
-
   setupStatus: () => call<SetupStatus>('GET', '/api/setup/status'),
   setup: (b: NuovoAccount) => call<{ user: User }>('POST', '/api/setup', b),
   join: (b: NuovoAccount & { code: string }) => call<Ok>('POST', '/api/join', b),
@@ -384,11 +322,11 @@ export const api = {
   backup: () => call<StatoBackup>('GET', '/api/backups'),
   backupAdesso: () => call<Backup>('POST', '/api/backups', {}),
   salvaBackup: (b: ImpostazioniBackup) => call<Ok>('PUT', '/api/backups/settings', b),
-  scaricaBackup: (name: string, soloDati = false) => `/api/backups/${id(name)}${soloDati ? '?solo_dati=true' : ''}`,
+  scaricaBackup: (name: string) => `/api/backups/${id(name)}`,
   eliminaBackup: (name: string) => call<Ok>('POST', `/api/backups/${id(name)}/delete`, {}),
-  ripristinaBackup: (name: string, auth_key: string) => call<Ripristinato>('POST', `/api/backups/${id(name)}/restore`, { auth_key }),
+  ripristinaBackup: (name: string, auth_key: string) => call<Ok>('POST', `/api/backups/${id(name)}/restore`, { auth_key }),
   caricaBackup: (file: Blob) => call<Backup>('POST', '/api/backups/upload', file),
-  ripristinaAlPrimoAvvio: (file: Blob) => call<Ripristinato>('POST', '/api/setup/restore', file),
+  ripristinaAlPrimoAvvio: (file: Blob) => call<Ok>('POST', '/api/setup/restore', file),
 
   eventi: () => letta<{ events: EventoServer[] }>('/api/events'),
   creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number, series?: string) =>

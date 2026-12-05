@@ -472,15 +472,10 @@ struct Classe {
 
 impl Classe {
     async fn nuova() -> Self {
-        Self::con(|_| {}).await
-    }
-
-    async fn con(cambia: impl FnOnce(&mut Config)) -> Self {
         let (state, _dir) = state(|c| {
             c.security.api_requests_per_minute = 10_000;
             c.security.login_attempts_per_minute_ip = 1_000;
             c.security.login_attempts_per_minute_user = 50;
-            cambia(c);
         });
         let app = router(state.clone());
         let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("admin", 1)), &[]).await;
@@ -1359,6 +1354,62 @@ async fn a_downloaded_backup_restores_a_fresh_install() {
     assert!(group_names(&again, &cookie).await.contains(&"Salvata".to_owned()));
     let (s, item) = send_bytes(&again, "/api/backups/upload", bytes, &[("cookie", &cookie)]).await;
     assert_eq!((s, item["kind"].clone()), (StatusCode::OK, json!("caricato")), "{item}");
+}
+
+#[tokio::test]
+async fn backups_made_while_notes_existed_still_restore() {
+    use std::io::Read;
+    let (old, _d1) = app(|_| {});
+    let cookie = admin_cookie(&old).await;
+    add_group(&old, &cookie, "Salvata").await;
+    let name = backup_now(&old, &cookie).await;
+    let (_, bytes) = download(&old, &name, &cookie).await;
+
+    // Come lo scriveva la 0.35: formato 2, con gli allegati delle note dentro.
+    let mut out = tar::Builder::new(Vec::new());
+    let mut add = |name: &str, data: &[u8]| {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o600);
+        out.append_data(&mut header, name, data).unwrap();
+    };
+    for entry in tar::Archive::new(bytes.as_slice()).entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let path = entry.path().unwrap().to_string_lossy().into_owned();
+        let mut data = vec![];
+        entry.read_to_end(&mut data).unwrap();
+        if path == "manifest.json" {
+            let mut manifest: Value = serde_json::from_slice(&data).unwrap();
+            manifest["format"] = json!(2);
+            manifest["attachments"] = json!([{"name": "abc-0000000000000000", "size": 3}]);
+            data = serde_json::to_vec(&manifest).unwrap();
+        }
+        add(&path, &data);
+    }
+    add("allegati/abc-0000000000000000", b"xyz");
+
+    let (new, dir) = app(|_| {});
+    let (s, body) = send_bytes(&new, "/api/setup/restore", out.into_inner().unwrap(), &[]).await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+    assert!(group_names(&new, &login_cookie(&new).await).await.contains(&"Salvata".to_owned()));
+    assert!(!dir.join("allegati").exists());
+}
+
+#[tokio::test]
+async fn starting_up_erases_the_files_left_by_the_notes() {
+    let (first, dir) = app(|_| {});
+    let cookie = admin_cookie(&first).await;
+    let name = backup_now(&first, &cookie).await;
+    drop(first);
+    for folder in ["allegati", "backups/allegati"] {
+        std::fs::create_dir_all(dir.join(folder)).unwrap();
+        std::fs::write(dir.join(folder).join("vecchio"), b"x").unwrap();
+    }
+    let mut cfg = Config::default();
+    cfg.paths.data_dir = dir.clone();
+    build_state(cfg).expect("riavvio");
+    assert!(!dir.join("allegati").exists() && !dir.join("backups/allegati").exists());
+    assert!(dir.join("backups").join(name).is_file(), "i backup restano");
 }
 
 #[tokio::test]
@@ -2289,296 +2340,4 @@ async fn only_what_changed_is_sent_again() {
     // Le app non ancora aggiornate non chiedono versioni: per loro non cambia niente.
     let (s, h, b) = send(&c.app, Method::GET, "/api/events", None, &[("cookie", &anna)]).await;
     assert_eq!((s, h.get("x-versione"), b["events"].as_array().unwrap().len()), (StatusCode::OK, None, 3));
-}
-
-#[tokio::test]
-async fn class_notes_wait_for_approval_and_tell_who_must_know() {
-    let c = Classe::nuova().await;
-    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
-    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
-    let notes = |b: &Value| b["notes"].as_array().unwrap().clone();
-    let news = |b: &Value| -> Vec<String> {
-        b["items"].as_array().unwrap().iter().filter(|i| i["kind"] == "note" && i["read"] == false).map(|i| i["payload"]["action"].as_str().unwrap().to_owned()).collect()
-    };
-
-    let (s, b) = c.post("/api/notes", json!({"group_id": c.group, "title": "Limiti", "body": "# Uno"}), &anna).await;
-    assert_eq!((s, b["published"].clone()), (StatusCode::OK, json!(false)), "{b}");
-    let id = b["id"].as_str().unwrap().to_owned();
-    assert_eq!(notes(&c.get("/api/notes", &luca).await.1).len(), 0, "in attesa: gli altri alunni non la vedono");
-    assert_eq!(notes(&c.get("/api/notes", &nerd).await.1)[0]["draft"]["status"], "pending");
-    assert_eq!(news(&c.get("/api/inbox", &nerd).await.1), ["review"]);
-    assert_eq!(news(&c.get("/api/inbox", &luca).await.1).len(), 0);
-    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":true}), &luca).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":true}), &anna).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-
-    // Il nerd chiede modifiche, spiegando quali.
-    let (s, _) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":false}), &nerd).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, b) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":1,"approve":false,"comment":"aggiungi un esempio"}), &nerd).await;
-    assert_eq!(s, StatusCode::OK, "{b}");
-    let inbox = c.get("/api/inbox", &anna).await.1;
-    assert_eq!(news(&inbox), ["changes"]);
-    assert_eq!(news(&c.get("/api/inbox", &rap).await.1).len(), 0, "la richiesta e' evasa per tutti");
-
-    let (s, _, b) = send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":2,"title":"Limiti","body":"con esempio"})), &[("cookie", &anna)]).await;
-    assert_eq!(s, StatusCode::OK, "{b}");
-    let (s, b) = c.post(&format!("/api/notes/{id}/review"), json!({"rev":3,"approve":true}), &rap).await;
-    assert_eq!(s, StatusCode::OK, "{b}");
-    let seen = notes(&c.get("/api/notes", &luca).await.1);
-    assert_eq!((seen[0]["body"].clone(), seen[0]["draft"].clone()), (json!("con esempio"), Value::Null));
-    assert_eq!(news(&c.get("/api/inbox", &luca).await.1), ["published"]);
-    assert_eq!(news(&c.get("/api/inbox", &anna).await.1), ["approved", "changes"]);
-
-    // Una nuova modifica dell'autrice aspetta; intanto la classe legge quella di prima.
-    send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":4,"title":"Limiti 2","body":"nuovo"})), &[("cookie", &anna)]).await;
-    let seen = notes(&c.get("/api/notes", &luca).await.1);
-    assert_eq!((seen[0]["title"].clone(), seen[0]["draft"].clone()), (json!("Limiti"), Value::Null));
-    let (s, _, _) = send(&c.app, Method::PUT, &format!("/api/notes/{id}"), Some(json!({"rev":4,"title":"x"})), &[("cookie", &rap)]).await;
-    assert_eq!(s, StatusCode::CONFLICT);
-    let (s, _) = c.post(&format!("/api/notes/{id}/delete"), json!({}), &anna).await;
-    assert_eq!(s, StatusCode::FORBIDDEN, "pubblicata: l'autrice non la toglie alla classe");
-
-    // Cartelle: le fanno rappresentanti e nerd, e una nota dentro ne prende la materia.
-    let (_, meta) = c.get("/api/meta", &rap).await;
-    let tag = meta["tags"][0]["id"].clone();
-    let (s, _) = c.post("/api/note-folders", json!({"group_id": c.group, "tag_id": tag, "name": "Analisi"}), &anna).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-    let (s, f) = c.post("/api/note-folders", json!({"group_id": c.group, "tag_id": tag, "name": "Analisi"}), &nerd).await;
-    assert_eq!(s, StatusCode::OK, "{f}");
-    let (s, b) = c.post("/api/notes", json!({"group_id": c.group, "folder_id": f["id"], "title": "Derivate"}), &rap).await;
-    assert_eq!((s, b["published"].clone()), (StatusCode::OK, json!(true)), "{b}");
-    let in_folder = notes(&c.get("/api/notes", &luca).await.1).into_iter().find(|n| n["title"] == "Derivate").unwrap();
-    assert_eq!(in_folder["tag_id"], tag);
-    c.post(&format!("/api/note-folders/{}/delete", f["id"].as_str().unwrap()), json!({}), &rap).await;
-    let after = notes(&c.get("/api/notes", &luca).await.1);
-    assert!(after.iter().any(|n| n["title"] == "Derivate" && n["folder_id"] == Value::Null), "la nota resta");
-
-    // L'admin sta fuori.
-    assert_eq!(c.get("/api/notes", &c.admin).await.0, StatusCode::FORBIDDEN);
-}
-
-#[tokio::test]
-async fn personal_notes_are_blobs_of_their_owner_only() {
-    let c = Classe::nuova().await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
-    let id = "0123456789abcdef0123456789abcdef";
-    let put = |cookie: String, body: Value| {
-        let app = c.app.clone();
-        async move {
-            let (s, _, b) = send(&app, Method::PUT, &format!("/api/personal-notes/{id}"), Some(body), &[("cookie", &cookie)]).await;
-            (s, b)
-        }
-    };
-    let (s, b) = put(anna.clone(), json!({"payload": B64.encode([1u8; 40]), "rev": 0})).await;
-    assert_eq!((s, b["rev"].clone()), (StatusCode::OK, json!(1)), "{b}");
-    // Ripetuta, non cambia niente; da una revisione vecchia e diversa, e' un conflitto.
-    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([1u8; 40]), "rev": 0})).await.1["rev"], 1);
-    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([2u8; 40]), "rev": 0})).await.0, StatusCode::CONFLICT);
-    assert_eq!(put(anna.clone(), json!({"payload": B64.encode([2u8; 40]), "rev": 1})).await.1["rev"], 2);
-    assert_eq!(c.get("/api/personal-notes", &rap).await.1["notes"], json!([]));
-    c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 2}), &rap).await;
-    assert_eq!(c.get("/api/personal-notes", &anna).await.1["notes"].as_array().unwrap().len(), 1);
-    assert_eq!(c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 1}), &anna).await.0, StatusCode::CONFLICT);
-    assert_eq!(c.post(&format!("/api/personal-notes/{id}/delete"), json!({"rev": 2}), &anna).await.0, StatusCode::OK);
-    assert_eq!(c.get("/api/personal-notes", &anna).await.1["notes"], json!([]));
-}
-
-async fn raw(app: &Router, method: Method, uri: &str, body: Vec<u8>, cookie: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
-    let req = Request::builder().method(method).uri(uri).header(header::HOST, "localhost").header("cookie", cookie)
-        .header(header::CONTENT_TYPE, "application/octet-stream").header(header::ACCEPT_ENCODING, "gzip").body(Body::from(body)).unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    let (status, headers) = (res.status(), res.headers().clone());
-    (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
-}
-
-const FILE: &str = "aaaabbbbccccddddeeeeffff00001111";
-const MINE: &str = "11112222333344445555666677778888";
-
-#[tokio::test]
-async fn attachments_follow_the_notes_that_use_them() {
-    let c = Classe::nuova().await;
-    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
-    let photo: Vec<u8> = (0..400_000u32).map(|i| (i % 7) as u8).collect();
-    let up = format!("/api/files/{FILE}?group_id={}", c.group);
-    let get = format!("/api/files/{FILE}");
-
-    let (s, _, b) = raw(&c.app, Method::PUT, &up, photo.clone(), &anna).await;
-    assert_eq!(s, StatusCode::OK, "piu' grande del limite delle richieste normali: {}", String::from_utf8_lossy(&b));
-    assert_eq!(raw(&c.app, Method::PUT, &up, photo.clone(), &anna).await.0, StatusCode::OK, "rimandato, non cambia niente");
-    assert_eq!(raw(&c.app, Method::PUT, &up, vec![1; 10], &anna).await.0, StatusCode::CONFLICT);
-    assert_eq!(raw(&c.app, Method::PUT, &up, photo.clone(), &luca).await.0, StatusCode::CONFLICT, "non si prende il posto di un altro");
-    let (s, h, bytes) = raw(&c.app, Method::GET, &get, vec![], &anna).await;
-    assert_eq!((s, bytes == photo), (StatusCode::OK, true));
-    assert_eq!(h[header::CONTENT_TYPE], "application/octet-stream");
-    assert!(!h.contains_key(header::CONTENT_ENCODING), "i file non si ricomprimono");
-    let on_disk = std::fs::read(c.state.cfg.files_dir().join(FILE)).unwrap();
-    assert!(on_disk.len() > photo.len() && !on_disk.windows(64).any(|w| w == &photo[..64]), "sul disco e' cifrato");
-
-    // Finche' nessuna nota leggibile lo usa, gli altri non lo scaricano.
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &nerd).await.0, StatusCode::NOT_FOUND);
-    let (s, n) = c.post("/api/notes", json!({"group_id": c.group, "title": "Foto", "body": format!("![lavagna.jpg](allegato:{FILE})")}), &anna).await;
-    assert_eq!(s, StatusCode::OK, "{n}");
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &nerd).await.0, StatusCode::OK, "chi approva lo vede");
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::NOT_FOUND, "i compagni non ancora");
-    c.post(&format!("/api/notes/{}/review", n["id"].as_str().unwrap()), json!({"rev":1,"approve":true}), &nerd).await;
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::OK);
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &c.admin).await.0, StatusCode::FORBIDDEN);
-
-    // Quelli delle note private sono solo di chi li carica.
-    let private = format!("/api/files/{MINE}");
-    assert_eq!(raw(&c.app, Method::PUT, &private, vec![9; 100], &luca).await.0, StatusCode::OK);
-    assert_eq!(raw(&c.app, Method::GET, &private, vec![], &nerd).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(raw(&c.app, Method::PUT, "/api/files/..%2Fsecrets", vec![9; 4], &luca).await.0, StatusCode::BAD_REQUEST);
-    let too_big = vec![0u8; taskhit_server::files::MAX_FILE_BYTES + 1];
-    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{}?group_id={}", "9".repeat(32), c.group), too_big, &luca).await.0, StatusCode::BAD_REQUEST);
-
-    // La nota privata dichiara i suoi: cosi' restano. Quello che nessuno usa sparisce dopo una settimana.
-    let (s, _, b) = send(&c.app, Method::PUT, &format!("/api/personal-notes/{}", "c".repeat(32)), Some(json!({"payload": B64.encode([1u8; 40]), "rev": 0, "files": [MINE]})), &[("cookie", &luca)]).await;
-    assert_eq!(s, StatusCode::OK, "{b}");
-    let lone = "2".repeat(32);
-    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{lone}"), vec![7; 50], &luca).await.0, StatusCode::OK);
-    let now = taskhit_server::ratelimit::now_secs() as i64;
-    taskhit_server::files::purge(&c.state, now).await.unwrap();
-    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{lone}"), vec![], &luca).await.0, StatusCode::OK, "appena arrivato: si aspetta");
-    taskhit_server::files::purge(&c.state, now + 8 * 86_400).await.unwrap();
-    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{lone}"), vec![], &luca).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(raw(&c.app, Method::GET, &private, vec![], &luca).await.0, StatusCode::OK);
-    assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::OK);
-}
-
-/// Gli allegati nella cartella comune dei backup (o delle copie).
-fn pooled(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
-    std::fs::read_dir(dir.join("allegati")).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default()
-}
-
-async fn restored_file(archive: Vec<u8>, copies: Option<std::path::PathBuf>) -> (Value, StatusCode, Vec<u8>) {
-    let (new, _dir) = app(|cfg| cfg.paths.backup_copy_dir = copies);
-    let (s, done) = send_bytes(&new, "/api/setup/restore", archive, &[]).await;
-    assert_eq!(s, StatusCode::OK, "{done}");
-    let (s, h, body) = send(&new, Method::POST, "/api/auth/login", Some(json!({"username":"anna Prova","auth_key":key(4)})), &[]).await;
-    assert_eq!(s, StatusCode::OK, "{body}");
-    let (s, _, bytes) = raw(&new, Method::GET, &format!("/api/files/{FILE}"), vec![], &cookie_of(&h)).await;
-    (done, s, bytes)
-}
-
-#[tokio::test]
-async fn backups_keep_each_attachment_once_and_complete_downloads_carry_it() {
-    let outside = std::env::temp_dir().join(format!("taskhit-copie-{}", auth::random_hex(8)));
-    std::fs::create_dir_all(&outside).unwrap();
-    let copies = outside.clone();
-    let c = Classe::con(move |cfg| cfg.paths.backup_copy_dir = Some(copies)).await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let data = vec![42u8; 200_000];
-    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{FILE}"), data.clone(), &anna).await.0, StatusCode::OK);
-
-    let first = backup_now(&c.app, &c.admin).await;
-    let second = backup_now(&c.app, &c.admin).await;
-    let backups = c.state.cfg.backups_dir();
-    assert_eq!(pooled(&backups).len(), 1, "due backup, un allegato solo");
-    assert_eq!(pooled(&outside).len(), 1);
-    let (_, list) = c.get("/api/backups", &c.admin).await;
-    for item in list["items"].as_array().unwrap() {
-        assert_eq!(item["attachments"], 1, "{item}");
-        assert!(item["size"].as_u64().unwrap() < item["attachments_size"].as_u64().unwrap() + 2_000_000);
-    }
-
-    // Completo: basta a se stesso. Solo dati: i file si ritrovano nella cartella delle copie, se c'e'.
-    let (s, complete) = download(&c.app, &first, &c.admin).await;
-    assert_eq!(s, StatusCode::OK);
-    let (s, light) = download(&c.app, &format!("{first}?solo_dati=true"), &c.admin).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(complete.len() > light.len() + data.len());
-    assert_eq!(light.len() as u64, std::fs::metadata(backups.join(&first)).unwrap().len());
-    let (done, s, bytes) = restored_file(complete.clone(), None).await;
-    assert_eq!((done["missing"].clone(), s, bytes == data), (json!(0), StatusCode::OK, true));
-    let (done, s, bytes) = restored_file(light.clone(), Some(outside.clone())).await;
-    assert_eq!((done["missing"].clone(), s, bytes == data), (json!(0), StatusCode::OK, true));
-    let (done, s, _) = restored_file(light.clone(), None).await;
-    assert_eq!((done["missing"].clone(), s), (json!(1), StatusCode::NOT_FOUND));
-
-    // Un archivio completo caricato di nuovo non raddoppia l'allegato.
-    let (s, item) = send_bytes(&c.app, "/api/backups/upload", complete, &[("cookie", &c.admin)]).await;
-    assert_eq!((s, item["attachments"].clone()), (StatusCode::OK, json!(1)), "{item}");
-    assert!(item["size"].as_u64().unwrap() <= light.len() as u64 + 4096);
-    assert_eq!(pooled(&backups).len(), 1);
-
-    // Il file sparisce dall'app, ma resta finche' un backup lo richiama; il ripristino lo riporta.
-    let now = taskhit_server::ratelimit::now_secs() as i64;
-    taskhit_server::files::purge(&c.state, now).await.unwrap();
-    taskhit_server::files::purge(&c.state, now + 8 * 86_400).await.unwrap();
-    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{FILE}"), vec![], &anna).await.0, StatusCode::NOT_FOUND);
-    // La copia sul disco sparisce al giro dopo un'ora: qui la si toglie a mano.
-    std::fs::remove_file(c.state.cfg.files_dir().join(FILE)).unwrap();
-    let (s, done) = c.post(&format!("/api/backups/{second}/restore"), json!({"auth_key": key(1)}), &c.admin).await;
-    assert_eq!((s, done["missing"].clone()), (StatusCode::OK, json!(0)), "{done}");
-    assert!(c.state.cfg.files_dir().join(FILE).is_file());
-
-    // Tolto l'ultimo backup che lo richiama, lascia anche la cartella comune.
-    let (_, h, _) = send(&c.app, Method::POST, "/api/auth/login", Some(json!({"username":"admin prova","auth_key":key(1)})), &[]).await;
-    let admin = cookie_of(&h);
-    let (_, list) = c.get("/api/backups", &admin).await;
-    let names: Vec<String> = list["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap().to_owned()).collect();
-    for (i, name) in names.iter().enumerate() {
-        assert_eq!(pooled(&backups).len(), 1, "ne restano {}", names.len() - i);
-        assert_eq!(c.post(&format!("/api/backups/{name}/delete"), json!({}), &admin).await.0, StatusCode::OK);
-    }
-    assert_eq!(pooled(&backups).len(), 0);
-    assert_eq!(pooled(&outside).len(), 1, "la cartella delle copie non si sfoltisce da qui");
-}
-
-#[tokio::test]
-async fn notes_are_linked_to_events_directly_or_on_request() {
-    let c = Classe::nuova().await;
-    let (_, rap) = c.iscrivi("rap", "rappresentante", 2).await;
-    let (_, nerd) = c.iscrivi("nerd", "nerd", 3).await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let (_, luca) = c.iscrivi("luca", "alunno", 5).await;
-    c.post("/api/events", c.evento("Verifica"), &rap).await;
-    let event = c.eventi(&anna).await[0]["id"].as_str().unwrap().to_owned();
-    let (_, n) = c.post("/api/notes", json!({"group_id": c.group, "title": "Limiti", "body": "uno"}), &rap).await;
-    let note = n["id"].clone();
-    let (_, f) = c.post("/api/note-folders", json!({"group_id": c.group, "name": "Ripasso"}), &nerd).await;
-    let links = |b: Value| b["links"].as_array().unwrap().clone();
-    let news = |b: &Value| -> Vec<String> {
-        b["items"].as_array().unwrap().iter().filter(|i| i["kind"] == "note" && i["read"] == false).map(|i| i["payload"]["action"].as_str().unwrap().to_owned()).filter(|a| a.starts_with("link") || a == "refused").collect()
-    };
-
-    let (s, asked) = c.post("/api/note-links", json!({"event_id": event, "note_id": note}), &anna).await;
-    assert_eq!((s, asked["pending"].clone()), (StatusCode::OK, json!(true)), "{asked}");
-    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 0, "in attesa: gli altri non la vedono");
-    assert_eq!(links(c.get("/api/notes", &anna).await.1)[0]["can_delete"], true);
-    assert_eq!(news(&c.get("/api/inbox", &nerd).await.1), ["link"]);
-    let decide = format!("/api/note-links/{}/decide", asked["id"].as_str().unwrap());
-    assert_eq!(c.post(&decide, json!({"approve": true}), &luca).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(c.post(&decide, json!({"approve": true}), &nerd).await.0, StatusCode::OK);
-    assert_eq!(news(&c.get("/api/inbox", &anna).await.1), ["linked"]);
-    assert_eq!(news(&c.get("/api/inbox", &rap).await.1).len(), 0, "la richiesta e' evasa per tutti");
-    let seen = links(c.get("/api/notes", &luca).await.1);
-    assert_eq!((seen[0]["note_id"].clone(), seen[0]["event_title"].clone(), seen[0]["can_delete"].clone()), (note.clone(), json!("Verifica"), json!(false)));
-    let remove = format!("/api/note-links/{}/delete", asked["id"].as_str().unwrap());
-    assert_eq!(c.post(&remove, json!({}), &anna).await.0, StatusCode::FORBIDDEN, "una volta collegata la toglie chi approva");
-
-    // Rappresentanti e nerd collegano subito, anche una cartella; una richiesta si puo' rifiutare.
-    let (s, direct) = c.post("/api/note-links", json!({"event_id": event, "folder_id": f["id"]}), &nerd).await;
-    assert_eq!((s, direct["pending"].clone()), (StatusCode::OK, json!(false)), "{direct}");
-    let (_, meta) = c.get("/api/meta", &rap).await;
-    let (s, subject) = c.post("/api/note-links", json!({"event_id": event, "tag_id": meta["tags"][0]["id"], "group_id": c.group}), &luca).await;
-    assert_eq!(s, StatusCode::OK, "{subject}");
-    c.post(&format!("/api/note-links/{}/decide", subject["id"].as_str().unwrap()), json!({"approve": false}), &rap).await;
-    assert_eq!(news(&c.get("/api/inbox", &luca).await.1), ["refused"]);
-    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 2);
-
-    // Una nota non ancora pubblicata non si collega; un evento che non si vede non esiste.
-    let (_, waiting) = c.post("/api/notes", json!({"group_id": c.group, "title": "Bozza"}), &anna).await;
-    assert_eq!(c.post("/api/note-links", json!({"event_id": event, "note_id": waiting["id"]}), &anna).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(c.post("/api/note-links", json!({"event_id": "0".repeat(32), "note_id": note}), &rap).await.0, StatusCode::NOT_FOUND);
-    c.post(&remove, json!({}), &rap).await;
-    assert_eq!(links(c.get("/api/notes", &luca).await.1).len(), 1);
 }

@@ -14,8 +14,6 @@
   import { frecce } from '../frecce';
   import { ricaricaApp } from '../ricarica';
   import { app, scegliFiltri } from '../store.svelte';
-  import { note } from '../note/note.svelte';
-  import { daApprovare } from '../note/cartelle';
   import { rotta } from '../router.svelte';
   import { filtriAttivi, NOMI_RUOLO, SENZA_FILTRI } from '../events';
   import { gruppiDiLavoro } from '../lavori';
@@ -33,7 +31,6 @@
         { id: 'oggi', icona: 'oggi', nome: t('Oggi') },
         { id: 'calendario', icona: 'calendario', nome: t('Calendario') },
         { id: 'orario', icona: 'orologio', nome: t('Orario') },
-        { id: 'note', icona: 'nota', nome: t('Note'), anche: ['nota'], pallino: note.classe.filter((n) => daApprovare(n, app.utente?.id ?? '')).length },
         { id: 'cerca', icona: 'cerca', nome: t('Cerca') },
         { id: 'inbox', icona: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve) },
         ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', icona: 'persone' as const, nome: t('Gruppi di lavoro') }] : []),

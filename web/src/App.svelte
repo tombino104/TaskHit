@@ -22,10 +22,6 @@
   import ImpostaNotifiche from './lib/schermate/ImpostaNotifiche.svelte';
   import Plugin from './lib/schermate/Plugin.svelte';
   import Orario from './lib/schermate/Orario.svelte';
-  // L'editor pesa: le note si scaricano la prima volta che si aprono (il service worker le tiene comunque).
-  import './lib/note/note.svelte';
-  const schermataNote = () => import('./lib/schermate/Note.svelte');
-  const schermataNota = () => import('./lib/schermate/Nota.svelte');
   import Impostazioni from './lib/schermate/Impostazioni.svelte';
   import Persone from './lib/schermate/Persone.svelte';
   import Backup from './lib/schermate/Backup.svelte';
@@ -114,20 +110,20 @@
 
   // L'admin gestisce l'impianto e non ha un calendario: le due parti dell'app non si sovrappongono.
   const COMUNI = ['profilo', 'impostazioni', 'aspetto', 'plugin', 'dispositivi'];
-  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'turni', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario', 'materie', 'notifiche', 'note', 'nota'];
+  const DELLA_CLASSE = [...COMUNI, 'oggi', 'calendario', 'evento', 'nuovo', 'turni', 'modifica', 'inbox', 'approvazioni', 'cerca', 'lavori', 'classe', 'orario', 'materie', 'notifiche'];
   const DELL_ADMIN = [...COMUNI, 'persone', 'backup'];
   const admin = $derived(app.utente?.role === 'admin');
   const permessa = $derived((admin ? DELL_ADMIN : DELLA_CLASSE).includes(rotta.nome)
     || (rotta.nome === 'persone' && app.utente?.role === 'rappresentante'));
   // La barra in basso c'è ovunque, tranne dove si compila qualcosa o si guarda un evento solo.
-  const SENZA_BARRA = ['evento', 'nuovo', 'modifica', 'turni', 'nota'];
+  const SENZA_BARRA = ['evento', 'nuovo', 'modifica', 'turni'];
   const conMenu = $derived(permessa && !SENZA_BARRA.includes(rotta.nome) && !(rotta.nome === 'lavori' && rotta.arg));
   $effect(() => { if (fase === 'pronta' && app.utente && !permessa) sostituisci(admin ? 'persone' : 'oggi'); });
   // Le approvazioni sono una scheda dell'Inbox: il vecchio indirizzo (usato dalle notifiche) porta lì.
   $effect(() => { if (fase === 'pronta' && app.utente && !admin && rotta.nome === 'approvazioni') sostituisci('inbox/approvazioni'); });
 
   /** L'ordine delle sezioni nei menù: decide da che parte entra la pagina. */
-  const ORDINE = ['oggi', 'calendario', 'orario', 'note', 'cerca', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
+  const ORDINE = ['oggi', 'calendario', 'orario', 'cerca', 'inbox', 'lavori', 'persone', 'backup', 'profilo', 'impostazioni'];
   let contenuto = $state<HTMLElement>();
   let paginaPrima = '';
   $effect(() => {
@@ -177,8 +173,6 @@
       {:else if rotta.nome === 'classe'}<Classe />
       {:else if rotta.nome === 'orario'}<Orario />
       {:else if rotta.nome === 'materie'}<Materie />
-      {:else if rotta.nome === 'note'}{#await schermataNote() then { default: Note }}<Note />{/await}
-      {:else if rotta.nome === 'nota'}{#await schermataNota() then { default: Nota }}{#key rotta.arg}<Nota />{/key}{/await}
       {:else if rotta.nome === 'lavori' && rotta.arg && app.utente.role === 'rappresentante'}
         {#key rotta.arg}<ComponiLavori quale={rotta.arg} />{/key}
       {:else if rotta.nome === 'lavori'}<Lavori />

@@ -190,8 +190,7 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
             for (id, kind, event_id, at, read, payload, actor) in rows {
                 let payload: Value = payload.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
                 // Chi e' uscito da un gruppo non ne rilegge le vecchie notifiche.
-                let group = payload["event"]["group_id"].as_str().or_else(|| payload["note"]["group_id"].as_str()).unwrap_or("");
-                if kind != "decision" && !groups.contains(group) {
+                if kind != "decision" && !groups.contains(payload["event"]["group_id"].as_str().unwrap_or("")) {
                     continue;
                 }
                 if !read {

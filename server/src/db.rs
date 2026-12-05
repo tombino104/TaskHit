@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/020_rientro_nel_grafico.sql"),
     include_str!("../migrations/021_note.sql"),
     include_str!("../migrations/022_allegati.sql"),
+    include_str!("../migrations/023_via_le_note.sql"),
 ];
 
 /// Versione dello schema che questa build conosce.
@@ -178,5 +179,37 @@ mod tests {
         assert_eq!(one("SELECT COUNT(*) FROM events e JOIN labels l ON l.id = e.label_id WHERE l.name = 'Stage FSL' AND l.days_off = 1"), 1);
         assert_eq!(one("SELECT COUNT(*) FROM labels WHERE name IN ('Vacanze','Stage FSL','FSL')"), 2);
         assert_eq!(one("SELECT COUNT(*) FROM inbox WHERE pushed_at IS NULL"), 0, "le vecchie notizie non partono");
+    }
+
+    #[test]
+    fn upgrading_erases_the_notes_and_keeps_the_rest() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        for sql in &MIGRATIONS[..22] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", 22).unwrap();
+        c.execute_batch(
+            "INSERT INTO users (id, username, display_name, role, auth_hash, kdf_salt, wrapped_key, created_at, updated_at)
+             VALUES ('r','rap','R','rappresentante','h','s','w',0,0);
+             INSERT INTO groups (id, name, kind, created_at) VALUES ('g','4B','classe',0);
+             INSERT INTO events (id, visibility, owner_id, group_id, title, starts_at, created_by, created_at, updated_by, updated_at)
+             VALUES ('e','public','r','g','Compito',1,'r',0,'r',0);
+             INSERT INTO note_folders (id, group_id, name, created_at) VALUES ('f','g','Cartella',0);
+             INSERT INTO note_folders (id, group_id, parent_id, name, created_at) VALUES ('f2','g','f','Dentro',0);
+             INSERT INTO class_notes (id, group_id, author_id, folder_id, title, body, published, created_at, updated_at)
+             VALUES ('n','g','r','f2','T','B',1,0,0);
+             INSERT INTO personal_notes (user_id, id, payload, updated_at) VALUES ('r','p','x',0);
+             INSERT INTO files (id, owner_id, group_id, size, key, created_at) VALUES ('a','r','g',1,x'00',0);
+             INSERT INTO event_notes (id, event_id, group_id, note_id, pending, created_at) VALUES ('l','e','g','n',0,0);
+             INSERT INTO inbox (id, user_id, kind, created_at) VALUES ('i','r','note',5), ('j','r','added',5);",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let one = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(one("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('event_notes','files','personal_notes','class_notes','note_folders')"), 0);
+        assert_eq!(one("SELECT COUNT(*) FROM inbox"), 1);
+        assert_eq!(one("SELECT COUNT(*) FROM events"), 1);
+        assert_eq!(one("SELECT COUNT(*) FROM users"), 1);
     }
 }

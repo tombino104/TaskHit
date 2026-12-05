@@ -8,10 +8,8 @@ pub mod db;
 pub mod devices;
 pub mod error;
 pub mod events;
-pub mod files;
 pub mod meta;
 pub mod moderation;
-pub mod notes;
 pub mod password;
 pub mod people;
 pub mod photos;
@@ -26,7 +24,6 @@ pub mod turns;
 pub mod themes;
 pub mod versions;
 pub mod languages;
-pub mod links;
 pub mod web;
 pub mod work;
 
@@ -36,15 +33,12 @@ use state::AppState;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tower_http::{
-    compression::{CompressionLayer, DefaultPredicate, Predicate, predicate::NotForContentType},
+    compression::CompressionLayer,
     limit::RequestBodyLimitLayer,
     services::ServeDir,
     timeout::TimeoutLayer,
     trace::TraceLayer,
 };
-
-/// Il tempo concesso per caricare un allegato o un backup, anche da una rete lenta.
-const TRANSFER_SECS: u64 = 600;
 
 /// Prepara cartelle, segreti, database (con migrazioni) e temi predefiniti.
 pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
@@ -62,9 +56,9 @@ pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
     };
 
     let db = db::Db::open(&cfg.db_path(), db_key.as_ref())?;
+    erase_note_files(&cfg);
     themes::prepare_dir(&cfg.themes_dir())?;
     std::fs::create_dir_all(cfg.languages_dir())?;
-    backup::private_dir(&cfg.files_dir())?;
     let dummy_hash = auth::hash_auth_key("taskhit-hash-fittizio")?;
     let sec = &cfg.security;
     Ok(AppState {
@@ -78,6 +72,17 @@ pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
         snapshots: Arc::default(),
         cfg: Arc::new(cfg),
     })
+}
+
+/// La sezione Note e' stata tolta: i suoi allegati, anche quelli messi da parte per i backup, si cancellano.
+fn erase_note_files(cfg: &Config) {
+    for dir in [cfg.paths.data_dir.join("allegati"), cfg.backups_dir().join("allegati")] {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => tracing::info!("cancellati gli allegati delle note: {}", dir.display()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => tracing::warn!("impossibile cancellare {}: {e}", dir.display()),
+        }
+    }
 }
 
 pub fn router(state: AppState) -> Router {
@@ -100,12 +105,6 @@ pub fn router(state: AppState) -> Router {
     });
     let spa = ServeDir::new(&web_dir).fallback(spa_index);
 
-    // Chi manda o riceve file grandi ha piu' tempo di chi fa una richiesta normale.
-    let within = |secs: u64| TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(secs));
-    let large = |routes: Router<AppState>, bytes: usize| {
-        routes.layer(DefaultBodyLimit::max(bytes)).layer(RequestBodyLimitLayer::new(bytes)).layer(within(TRANSFER_SECS))
-    };
-
     // Il primo layer e' il piu' interno; l'ultimo e' il primo a vedere la richiesta.
     let app = Router::new()
         .nest(
@@ -113,17 +112,13 @@ pub fn router(state: AppState) -> Router {
             api::routes()
                 .layer(axum::middleware::from_fn(versions::only_if_changed))
                 .layer(RequestBodyLimitLayer::new(sec.max_body_kb * 1024))
-                .layer(within(sec.request_timeout_secs))
-                .merge(large(backup::upload_routes(), backup::MAX_UPLOAD_BYTES))
-                .merge(large(files::routes(), files::MAX_UPLOAD_BYTES)),
+                .merge(backup::upload_routes().layer(DefaultBodyLimit::max(backup::MAX_UPLOAD_BYTES)).layer(RequestBodyLimitLayer::new(backup::MAX_UPLOAD_BYTES))),
         )
         .fallback_service(spa)
         .layer(from_fn_with_state(state.clone(), web::origin_guard))
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(sec.request_timeout_secs)))
         .layer(axum::middleware::from_fn(web::cache_headers))
-        // I file sono gia' compressi (foto, video) o cifrati: comprimerli di nuovo spreca solo tempo.
-        .layer(CompressionLayer::new().compress_when(
-            DefaultPredicate::new().and(NotForContentType::const_new("application/octet-stream")).and(NotForContentType::const_new("application/x-tar")),
-        ))
+        .layer(CompressionLayer::new())
         .layer(from_fn_with_state(state.clone(), web::guard))
         .layer(TraceLayer::new_for_http())
         .with_state(state);

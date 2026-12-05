@@ -2,7 +2,6 @@
   import { frecce } from '../frecce';
   import { invioAdAppChiusa } from '../coda';
   import { t } from '../i18n';
-  import AppuntiEvento from '../ui/AppuntiEvento.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Foglio from '../ui/Foglio.svelte';
   import Icona from '../ui/Icona.svelte';
@@ -231,8 +230,6 @@
           <p>{evento.description}</p>
         </section>
       {/if}
-
-      {#key evento.id}<AppuntiEvento {evento} />{/key}
 
       {#if cronologia.length}
         <!-- Chiusa all'inizio, anche passando da un evento all'altro. -->

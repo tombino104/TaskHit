@@ -9,8 +9,10 @@ import './app.css';
 import { mount } from 'svelte';
 import { preparaLingua } from './lib/i18n';
 import { tieniAggiornata } from './lib/aggiornamento';
+import { scordaLeNote } from './lib/via-le-note';
 
 tieniAggiornata();
+scordaLeNote();
 
 // L'interfaccia si carica dopo la lingua: così anche i testi preparati all'avvio sono tradotti.
 // Qui sopra non si importa nulla che abbia testi propri (eventi, date, notifiche): resterebbero in italiano.
