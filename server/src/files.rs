@@ -199,6 +199,8 @@ async fn download(State(st): State<AppState>, user: AuthUser, Path(id): Path<Str
 /// Segna i file che nessuna nota usa piu', elimina quelli rimasti cosi' troppo a lungo e toglie dal
 /// disco cio' che nel database non c'e'.
 pub async fn purge(st: &AppState, at: i64) -> Result<usize, ApiError> {
+    // Un backup in corso sta copiando gli allegati che ha elencato: intanto non si toglie nulla.
+    let _guard = st.backup_lock.lock().await;
     let keep: HashSet<String> = st
         .db
         .run(move |c| {

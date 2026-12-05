@@ -159,10 +159,13 @@ Schema in `server/migrations/` (`001_init.sql`, `002_calendario.sql`; applicate 
 
 ## Backup
 
-- Un backup è un `.tar` autosufficiente: `manifest.json`, copia coerente del database (`VACUUM INTO`, cifrata se si usa SQLCipher), `db.key`, temi e allegati. L'elenco è il contenuto della cartella, non la tabella `backups` (non usata).
+- Un backup è un `.tar` con `manifest.json`, copia coerente del database (`VACUUM INTO`, cifrata se si usa SQLCipher), `db.key` e temi. L'elenco è il contenuto della cartella, non la tabella `backups` (non usata).
+- **Allegati una volta sola**: non stanno dentro ogni archivio ma in `backups/allegati/<id>-<impronta della chiave>`, come collegamento al file dell'app (copia se il disco non lo permette), quindi finché il file esiste anche nell'app non occupano altro spazio. Il manifesto li elenca (`format` 2; senza allegati resta 1). Un file resta finché almeno un backup conservato lo richiama; se un manifesto non si legge non si toglie nulla.
+- **Scaricamento**: «Completo» è un unico `.tar` con gli allegati dentro, composto mentre parte, e basta a se stesso; «Solo dati» è l'archivio com'è sul disco. Un archivio completo ricaricato viene di nuovo separato.
 - Pianificazione (giorni, ora nel fuso dell'istanza, quanti conservarne) nelle `settings`; il server controlla ogni minuto e recupera l'ultimo orario saltato. L'eliminazione dei vecchi avviene solo quando ne nasce uno nuovo.
-- Ripristino: l'archivio è controllato in una cartella di lavoro privata (si leggono solo le voci previste, `integrity_check`, schema non più recente, almeno un admin, migrazioni), poi il contenuto sostituisce il database attivo in un'unica transazione (API di backup di SQLite). La chiave dell'installazione resta la sua, le sessioni vengono chiuse. Dall'admin richiede la password e salva prima una copia di sicurezza.
-- Limiti: il file caricato non può superare 6 GB (il database dentro, 256 MB); attraverso il tunnel di Cloudflare i file grandi possono essere rifiutati, e allora conviene caricarli dalla rete locale; la copia esterna non è verificata né sfoltita; il contenuto dell'archivio non è protetto da una password propria.
+- Nella cartella per la seconda copia gli allegati finiscono, una volta sola, nella sottocartella `allegati/`.
+- Ripristino: gli allegati elencati si cercano nell'archivio, poi nella cartella comune, poi in quella delle copie; quelli che non si trovano vengono contati e detti a chi ripristina. L'archivio è controllato in una cartella di lavoro privata (si leggono solo le voci previste, `integrity_check`, schema non più recente, almeno un admin, migrazioni), poi il contenuto sostituisce il database attivo in un'unica transazione (API di backup di SQLite). La chiave dell'installazione resta la sua, le sessioni vengono chiuse. Dall'admin richiede la password e salva prima una copia di sicurezza.
+- Limiti: un backup «solo dati» da solo non porta gli allegati (su un'installazione nuova serve la cartella delle copie); il file caricato non può superare 6 GB (il database dentro, 256 MB); attraverso il tunnel di Cloudflare i file grandi possono essere rifiutati, e allora conviene caricarli dalla rete locale; la copia esterna non è verificata né sfoltita; il contenuto dell'archivio non è protetto da una password propria.
 
 ## 6. Ruoli
 

@@ -270,7 +270,13 @@ export interface StatoAdmin {
 }
 
 export interface ImpostazioniBackup { enabled: boolean; /** 1 = lunedì … 7 = domenica */ days: number[]; time: string; keep: number }
-export interface Backup { name: string; kind: 'auto' | 'manuale' | 'caricato' | 'sicurezza'; created_at: number; size: number }
+export interface Backup {
+  name: string; kind: 'auto' | 'manuale' | 'caricato' | 'sicurezza'; created_at: number; size: number;
+  /** Allegati che il backup richiama senza contenerli: stanno sul server, una volta sola. */
+  attachments: number; attachments_size: number;
+}
+/** `missing`: allegati che il backup richiama e che non si sono trovati. */
+export interface Ripristinato { ok: boolean; missing: number }
 export interface StatoBackup {
   settings: ImpostazioniBackup; timezone: string; next: number | null; error: string | null;
   copy: { active: boolean; latest_copied: boolean }; items: Backup[]; dir: string;
@@ -378,11 +384,11 @@ export const api = {
   backup: () => call<StatoBackup>('GET', '/api/backups'),
   backupAdesso: () => call<Backup>('POST', '/api/backups', {}),
   salvaBackup: (b: ImpostazioniBackup) => call<Ok>('PUT', '/api/backups/settings', b),
-  scaricaBackup: (name: string) => `/api/backups/${id(name)}`,
+  scaricaBackup: (name: string, soloDati = false) => `/api/backups/${id(name)}${soloDati ? '?solo_dati=true' : ''}`,
   eliminaBackup: (name: string) => call<Ok>('POST', `/api/backups/${id(name)}/delete`, {}),
-  ripristinaBackup: (name: string, auth_key: string) => call<Ok>('POST', `/api/backups/${id(name)}/restore`, { auth_key }),
+  ripristinaBackup: (name: string, auth_key: string) => call<Ripristinato>('POST', `/api/backups/${id(name)}/restore`, { auth_key }),
   caricaBackup: (file: Blob) => call<Backup>('POST', '/api/backups/upload', file),
-  ripristinaAlPrimoAvvio: (file: Blob) => call<Ok>('POST', '/api/setup/restore', file),
+  ripristinaAlPrimoAvvio: (file: Blob) => call<Ripristinato>('POST', '/api/setup/restore', file),
 
   eventi: () => letta<{ events: EventoServer[] }>('/api/events'),
   creaPubblico: (eventId: string, data: DatiPubblici, note?: string, publish_at?: number, series?: string) =>

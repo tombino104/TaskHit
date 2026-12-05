@@ -1,8 +1,12 @@
 //! Backup e ripristino.
 //!
-//! Un backup e' un archivio tar che basta a se stesso: una copia coerente del database, la chiave che
-//! lo apre (se cifrato), i temi, le lingue e gli allegati delle note. Chi ha il file ha i dati: gli eventi privati restano comunque
+//! Un backup e' un archivio tar con una copia coerente del database, la chiave che lo apre (se
+//! cifrato), i temi e le lingue. Chi ha il file ha i dati: gli eventi privati restano comunque
 //! cifrati dal dispositivo di chi li ha scritti.
+//!
+//! Gli allegati delle note non stanno dentro ogni archivio: ognuno e' conservato una volta sola nella
+//! sottocartella `allegati`, finche' almeno un backup lo richiama. L'archivio ne porta l'elenco; chi
+//! lo scarica «completo» li riceve dentro, e quel file basta a se stesso.
 //!
 //! L'elenco dei backup e' il contenuto della cartella, non una tabella: sopravvive a un ripristino
 //! e a una reinstallazione.
@@ -20,32 +24,38 @@ use crate::{
 use anyhow::Context;
 use axum::{
     Extension, Json, Router,
-    body::Body,
-    extract::{Path as UrlPath, Request, State},
+    body::{Body, Bytes},
+    extract::{Path as UrlPath, Query, Request, State},
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
 use chrono::{DateTime, Datelike, Duration as Days, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, channel::{Channel, Sender}};
 use rusqlite::{Connection, OptionalExtension, backup::StepResult, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use std::{
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
 
-/// Dimensione massima di un archivio caricato: il database e' di pochi MB, il resto sono allegati.
+/// Dimensione massima di un archivio caricato: il database e' di pochi MB, il resto sono allegati
+/// (solo in un archivio completo).
 pub const MAX_UPLOAD_BYTES: usize = 6 * 1024 * 1024 * 1024;
 /// La parte di un archivio che si legge in memoria: database, chiave, temi.
 const MAX_DATABASE_BYTES: u64 = 256 * 1024 * 1024;
-const FORMAT: u32 = 1;
+/// 2: l'archivio elenca gli allegati, che possono stare fuori. Senza allegati resta 1.
+const FORMAT: u32 = 2;
+/// La sottocartella comune degli allegati, nei backup e nella cartella delle copie.
+const POOL: &'static str = "allegati";
 const MAX_KEEP: u32 = 90;
 const MAX_THEME_BYTES: u64 = 64 * 1024;
 
@@ -84,7 +94,11 @@ pub struct Item {
     pub name: String,
     pub kind: Kind,
     pub created_at: i64,
+    /// Il solo archivio.
     pub size: u64,
+    /// Gli allegati che l'archivio richiama senza contenerli, e quanto pesano.
+    pub attachments: u64,
+    pub attachments_size: u64,
 }
 
 /// `GGMMAAAA-HHMM-tipo.tar` (ora del server; se due cadono nello stesso minuto, `-2`, `-3`...).
@@ -139,7 +153,7 @@ pub fn list(dir: &Path, tz: Tz) -> Vec<Item> {
             let name = e.file_name().into_string().ok()?;
             let (kind, created_at) = parse_name(&name, tz)?;
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
-            Some(Item { name, kind, created_at, size: meta.len() })
+            Some(Item { name, kind, created_at, size: meta.len(), attachments: 0, attachments_size: 0 })
         })
         .collect();
     items.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| b.name.cmp(&a.name)));
@@ -152,6 +166,74 @@ fn prune(dir: &Path, keep: u32, tz: Tz) {
             tracing::warn!("impossibile eliminare il backup {}: {e}", old.name);
         }
     }
+    sweep(dir, tz);
+}
+
+// --- Allegati --------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Attachment {
+    /// Identificativo e impronta della chiave: lo stesso id ricaricato e' un file diverso.
+    name: String,
+    size: u64,
+}
+
+fn pool_name(id: &str, key: &[u8]) -> String {
+    format!("{id}-{}", &hex::encode(Sha256::digest(key))[..16])
+}
+
+/// L'identificativo dentro un nome della cartella comune. Rifiuta tutto il resto, percorsi compresi.
+fn pool_id(name: &str) -> Option<&str> {
+    let (id, tag) = name.split_once('-')?;
+    (common::valid_id(id) && tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
+}
+
+/// Mette `from` anche in `to`, senza occupare altro spazio se il disco lo permette. Gli allegati non
+/// si riscrivono mai (si sostituiscono): condividerli e' sicuro.
+fn place(from: &Path, to: &Path) -> std::io::Result<()> {
+    let tmp = to.with_file_name(format!(".{}.tmp", auth::random_hex(8)));
+    let done = fs::hard_link(from, &tmp).or_else(|_| fs::copy(from, &tmp).map(drop)).and_then(|()| fs::rename(&tmp, to));
+    // Se `to` era gia' lo stesso file, rinominare non fa nulla e il provvisorio resta.
+    let _ = fs::remove_file(&tmp);
+    done
+}
+
+/// Il manifesto e' la prima voce: si legge senza scorrere l'archivio.
+fn read_manifest(path: &Path) -> Option<Manifest> {
+    let mut archive = tar::Archive::new(fs::File::open(path).ok()?);
+    let mut first = archive.entries().ok()?.next()?.ok()?;
+    if first.path().ok()?.as_ref() != Path::new("manifest.json") || first.size() > MAX_DATABASE_BYTES {
+        return None;
+    }
+    let mut data = vec![];
+    first.read_to_end(&mut data).ok()?;
+    serde_json::from_slice(&data).ok()
+}
+
+/// Toglie dalla cartella comune cio' che nessun backup rimasto richiama. Nel dubbio non tocca nulla.
+fn sweep(dir: &Path, tz: Tz) {
+    let Ok(entries) = fs::read_dir(dir.join(POOL)) else { return };
+    let mut wanted = HashSet::new();
+    for item in list(dir, tz) {
+        let Some(manifest) = read_manifest(&dir.join(&item.name)) else {
+            tracing::warn!("il backup {} non si legge: gli allegati conservati restano tutti", item.name);
+            return;
+        };
+        wanted.extend(manifest.attachments.into_iter().map(|a| a.name));
+    }
+    for e in entries.flatten() {
+        if !e.file_name().into_string().is_ok_and(|n| wanted.contains(&n)) {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+fn with_attachments(dir: &Path, mut item: Item) -> Item {
+    if let Some(m) = read_manifest(&dir.join(&item.name)) {
+        item.attachments = m.attachments.len() as u64;
+        item.attachments_size = m.attachments.iter().map(|a| a.size).sum();
+    }
+    item
 }
 
 // --- Impostazioni e calendario ---------------------------------------------------------------
@@ -255,6 +337,8 @@ struct Manifest {
     schema: usize,
     encrypted: bool,
     created_at: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
 }
 
 /// Rimuove le cartelle di lavoro rimaste da un arresto improvviso: possono contenere la chiave.
@@ -316,11 +400,11 @@ fn write_file(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> anyhow
     result
 }
 
-fn append(tar: &mut tar::Builder<&mut fs::File>, name: &str, data: &[u8]) -> std::io::Result<()> {
+fn append<W: Write>(tar: &mut tar::Builder<W>, name: &str, data: &[u8]) -> std::io::Result<()> {
     append_from(tar, name, data.len() as u64, data)
 }
 
-fn append_from(tar: &mut tar::Builder<&mut fs::File>, name: &str, size: u64, data: impl Read) -> std::io::Result<()> {
+fn append_from<W: Write>(tar: &mut tar::Builder<W>, name: &str, size: u64, data: impl Read) -> std::io::Result<()> {
     let mut header = tar::Header::new_gnu();
     header.set_size(size);
     header.set_mode(0o600);
@@ -328,31 +412,42 @@ fn append_from(tar: &mut tar::Builder<&mut fs::File>, name: &str, size: u64, dat
     tar.append_data(&mut header, name, data)
 }
 
-/// Crea un archivio completo. Il database e' copiato con `VACUUM INTO`: coerente anche mentre l'app lavora.
+/// Crea un archivio. Il database e' copiato con `VACUUM INTO`: coerente anche mentre l'app lavora.
+/// Chi chiama tiene `backup_lock`, cosi' nel frattempo la pulizia non toglie allegati.
 async fn create(st: &AppState, kind: Kind) -> Result<Item, ApiError> {
     let staging = Staging::new(&st.cfg)?;
     let snapshot = staging.0.join("taskhit.db");
     let target = snapshot.to_str().context("percorso non valido")?.to_owned();
-    st.db.run(move |c| { c.execute("VACUUM INTO ?1", params![target])?; Ok(()) }).await?;
+    // Nello stesso turno sul database: l'elenco degli allegati e' quello della copia.
+    let listed: Vec<(String, Vec<u8>)> = st
+        .db
+        .run(move |c| {
+            c.execute("VACUUM INTO ?1", params![target])?;
+            Ok(c.prepare("SELECT id, key FROM files ORDER BY id")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        })
+        .await?;
 
     let tz = schedule(&st.db).await?.tz;
     let cfg = st.cfg.clone();
-    let item = tokio::task::spawn_blocking(move || -> anyhow::Result<Item> {
+    let (item, kept) = tokio::task::spawn_blocking(move || -> anyhow::Result<(Item, Vec<Attachment>)> {
         let _staging = staging;
+        let dir = cfg.backups_dir();
+        private_dir(&dir)?;
+        let attachments = keep_attachments(&cfg, &listed)?;
         let created_at = now();
-        let name = new_name(&cfg.backups_dir(), kind, created_at, tz);
+        let name = new_name(&dir, kind, created_at, tz);
         let manifest = Manifest {
             app: "taskhit".into(),
-            format: FORMAT,
+            format: if attachments.is_empty() { 1 } else { FORMAT },
             version: env!("CARGO_PKG_VERSION").into(),
             schema: db::SCHEMA_VERSION,
             encrypted: cfg!(feature = "sqlcipher"),
             created_at,
+            attachments,
         };
-        let dir = cfg.backups_dir();
         write_file(&dir, &name, |file| {
             let mut tar = tar::Builder::new(file);
-            append(&mut tar, "manifest.json", &serde_json::to_vec_pretty(&manifest)?)?;
+            append(&mut tar, "manifest.json", &serde_json::to_vec(&manifest)?)?;
             append(&mut tar, "taskhit.db", &fs::read(&snapshot)?)?;
             if manifest.encrypted {
                 append(&mut tar, "db.key", &fs::read(cfg.secrets_dir().join("db.key"))?)?;
@@ -366,34 +461,64 @@ async fn create(st: &AppState, kind: Kind) -> Result<Item, ApiError> {
                     }
                 }
             }
-            // Gli allegati, uno alla volta: insieme possono pesare molto piu' della memoria disponibile.
-            for f in fs::read_dir(cfg.files_dir()).into_iter().flatten().flatten() {
-                let Some(file_name) = f.file_name().into_string().ok().filter(|n| common::valid_id(n)) else { continue };
-                // Sparito proprio ora (pulizia): non serve piu' a nessuno.
-                let Ok(source) = fs::File::open(f.path()) else { continue };
-                let size = source.metadata()?.len();
-                append_from(&mut tar, &format!("allegati/{file_name}"), size, source.take(size))?;
-            }
             tar.finish()?;
             Ok(())
         })?;
         let size = fs::metadata(dir.join(&name))?.len();
-        Ok(Item { name, kind, created_at, size })
+        let item = Item { name, kind, created_at, size, attachments: 0, attachments_size: 0 };
+        Ok((with_attachments(&dir, item), manifest.attachments))
     })
     .await
     .map_err(ApiError::internal)??;
 
-    copy_outside(&st.cfg, &item.name).await;
+    copy_outside(&st.cfg, &item.name, kept).await;
     Ok(item)
+}
+
+/// Porta nella cartella comune gli allegati che ancora non ci sono, e ne fa l'elenco.
+fn keep_attachments(cfg: &Config, listed: &[(String, Vec<u8>)]) -> anyhow::Result<Vec<Attachment>> {
+    let pool = cfg.backups_dir().join(POOL);
+    let mut kept = vec![];
+    for (id, key) in listed {
+        let name = pool_name(id, key);
+        let target = pool.join(&name);
+        if !target.is_file() {
+            let source = cfg.files_dir().join(id);
+            // Puo' mancare dopo il ripristino di un archivio con i soli dati.
+            if !source.is_file() {
+                tracing::warn!("l'allegato {id} non e' sul disco: il backup non lo comprende");
+                continue;
+            }
+            private_dir(&pool)?;
+            place(&source, &target).with_context(|| format!("copia dell'allegato {id}"))?;
+        }
+        kept.push(Attachment { size: fs::metadata(&target)?.len(), name });
+    }
+    Ok(kept)
 }
 
 /// Seconda copia in una cartella scelta da chi gestisce il server (su Umbrel: una cartella di Files),
 /// che resta anche se l'app viene disinstallata. Se la cartella non c'e', non succede nulla.
-async fn copy_outside(cfg: &Config, name: &str) {
+async fn copy_outside(cfg: &Config, name: &str, attachments: Vec<Attachment>) {
     let Some(copy_dir) = cfg.paths.backup_copy_dir.clone().filter(|d| d.is_dir()) else { return };
     let source = cfg.backups_dir().join(name);
+    let pool = cfg.backups_dir().join(POOL);
     let name = name.to_owned();
     let done = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+        // Prima gli allegati che li' ancora mancano: se l'archivio c'e', ci sono anche loro.
+        if !attachments.is_empty() {
+            let there = copy_dir.join(POOL);
+            fs::create_dir_all(&there)?;
+            for a in &attachments {
+                let target = there.join(&a.name);
+                if fs::metadata(&target).is_ok_and(|m| m.len() == a.size) {
+                    continue;
+                }
+                let tmp = there.join(format!(".{}.tmp", a.name));
+                fs::copy(pool.join(&a.name), &tmp)?;
+                fs::rename(&tmp, target)?;
+            }
+        }
         let tmp = copy_dir.join(format!(".{name}.tmp"));
         fs::copy(&source, &tmp)?;
         fs::rename(&tmp, copy_dir.join(&name))
@@ -460,8 +585,11 @@ struct Opened {
     source: Connection,
     /// Temi e lingue: cartella di destinazione, nome del file e contenuto.
     files: Vec<(PathBuf, String, Vec<u8>)>,
-    /// Allegati gia' estratti nella cartella di lavoro: nome sul disco.
-    attachments: Vec<String>,
+    manifest: Manifest,
+    /// Dove prendere gli allegati: identificativo e file di origine.
+    attachments: Vec<(String, PathBuf)>,
+    /// Richiamati dall'archivio ma introvabili.
+    missing: u64,
     staging: Staging,
 }
 
@@ -472,7 +600,7 @@ fn open_archive(cfg: &Config, path: &Path) -> Result<Opened, ApiError> {
     let staging = Staging::new(cfg)?;
     let extracted = staging.0.join("allegati");
     private_dir(&extracted)?;
-    let (mut manifest, mut database, mut key, mut files, mut attachments) = (None, None, None, vec![], vec![]);
+    let (mut manifest, mut database, mut key, mut files, mut inside) = (None, None, None, vec![], HashMap::new());
     let mut archive = tar::Archive::new(fs::File::open(path).map_err(ApiError::internal)?);
     for entry in archive.entries().map_err(|_| NOT_A_BACKUP)? {
         let mut entry = entry.map_err(|_| NOT_A_BACKUP)?;
@@ -484,9 +612,10 @@ fn open_archive(cfg: &Config, path: &Path) -> Result<Opened, ApiError> {
             if !common::valid_id(id) || entry.size() > files::MAX_STORED_BYTES {
                 return Err(NOT_A_BACKUP);
             }
-            let mut out = fs::File::create(extracted.join(id)).map_err(ApiError::internal)?;
+            let target = extracted.join(id);
+            let mut out = fs::File::create(&target).map_err(ApiError::internal)?;
             std::io::copy(&mut entry, &mut out).map_err(|_| NOT_A_BACKUP)?;
-            attachments.push(id.to_owned());
+            inside.insert(id.to_owned(), target);
             continue;
         }
         if entry.size() > MAX_DATABASE_BYTES {
@@ -537,13 +666,29 @@ fn open_archive(cfg: &Config, path: &Path) -> Result<Opened, ApiError> {
         return Err(NOT_A_BACKUP);
     }
     db::migrate(&mut source).map_err(|_| NOT_A_BACKUP)?;
+
+    // Gli allegati richiamati e non contenuti si cercano nella cartella comune, poi in quella delle copie.
+    let pools: Vec<PathBuf> = [Some(cfg.backups_dir()), cfg.paths.backup_copy_dir.clone()].into_iter().flatten().map(|d| d.join(POOL)).collect();
+    let mut missing = 0;
+    let mut outside = vec![];
+    for a in &manifest.attachments {
+        let id = pool_id(&a.name).ok_or(NOT_A_BACKUP)?;
+        if inside.contains_key(id) {
+            continue;
+        }
+        match pools.iter().map(|p| p.join(&a.name)).find(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == a.size)) {
+            Some(found) => outside.push((id.to_owned(), found)),
+            None => missing += 1,
+        }
+    }
+    let attachments = inside.into_iter().chain(outside).collect();
     let admins: i64 = source
         .query_row("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0 AND pending = 0", [], |r| r.get(0))
         .map_err(|_| NOT_A_BACKUP)?;
     if admins == 0 {
         return Err(ApiError::BadRequest("il backup non contiene un amministratore: non si può ripristinare"));
     }
-    Ok(Opened { source, files, attachments, staging })
+    Ok(Opened { source, files, manifest, attachments, missing, staging })
 }
 
 /// Sostituisce il contenuto del database con quello del backup, in un'unica transazione.
@@ -569,8 +714,8 @@ async fn apply(st: &AppState, opened: Opened, only_if_empty: bool) -> Result<(),
             live.execute("DELETE FROM sessions", [])?;
             live.execute("INSERT INTO audit_log (at, action) VALUES (?1, 'backup_restored')", params![now()])?;
             private_dir(&files_dir)?;
-            for id in &opened.attachments {
-                fs::rename(opened.staging.0.join("allegati").join(id), files_dir.join(id)).map_err(ApiError::internal)?;
+            for (id, from) in &opened.attachments {
+                place(from, &files_dir.join(id)).map_err(ApiError::internal)?;
             }
             for (dir, name, data) in &opened.files {
                 fs::create_dir_all(dir).map_err(ApiError::internal)?;
@@ -616,7 +761,8 @@ async fn receive(st: &AppState, mut body: Body) -> Result<(Staging, PathBuf, u64
 async fn overview(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>, ApiError> {
     common::require_admin(&user)?;
     let plan = schedule(&st.db).await?;
-    let items = list(&st.cfg.backups_dir(), plan.tz);
+    let dir = st.cfg.backups_dir();
+    let items: Vec<Item> = list(&dir, plan.tz).into_iter().map(|i| with_attachments(&dir, i)).collect();
     let next = plan.settings.enabled.then(|| plan.settings.occurrences(plan.tz, now()).1).flatten();
     Ok(Json(json!({
         "settings": plan.settings,
@@ -663,23 +809,113 @@ fn stored(st: &AppState, name: &str) -> Result<PathBuf, ApiError> {
     if path.is_file() { Ok(path) } else { Err(ApiError::NotFound) }
 }
 
-async fn download(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPath<String>) -> Result<Response, ApiError> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DownloadQuery {
+    /// L'archivio com'e', senza gli allegati.
+    #[serde(default)]
+    solo_dati: bool,
+}
+
+async fn download(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPath<String>, Query(q): Query<DownloadQuery>) -> Result<Response, ApiError> {
     common::require_admin(&user)?;
     let path = stored(&st, &name)?;
-    // A pezzi: con gli allegati un backup puo' essere piu' grande della memoria.
-    let file = ServeFile::new(path).oneshot(Request::new(Body::empty())).await.map_err(ApiError::internal)?;
+    let listed = read_manifest(&path).map(|m| m.attachments).unwrap_or_default();
+    let (body, filename) = if q.solo_dati || listed.is_empty() {
+        // A pezzi: un archivio vecchio, con gli allegati dentro, puo' essere piu' grande della memoria.
+        let file = ServeFile::new(path).oneshot(Request::new(Body::empty())).await.map_err(ApiError::internal)?;
+        let filename = if listed.is_empty() { name } else { name.replace(".tar", "-solo-dati.tar") };
+        (file.map(Body::new).into_response(), filename)
+    } else {
+        (complete(&st, path, listed).await?.into_response(), name)
+    };
     st.db.run(move |c| common::audit(c, &user.id, "backup_downloaded", None)).await?;
-    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")).map_err(ApiError::internal)?;
-    let mut res = file.map(Body::new).into_response();
+    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")).map_err(ApiError::internal)?;
+    let mut res = body;
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar"));
     res.headers_mut().insert(header::CONTENT_DISPOSITION, disposition);
     Ok(res)
+}
+
+/// Scrive dentro una risposta, un pezzo alla volta, da un thread che puo' aspettare.
+struct Pipe {
+    tx: Sender<Bytes, std::io::Error>,
+    runtime: tokio::runtime::Handle,
+    buffer: Vec<u8>,
+}
+
+impl Write for Pipe {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.buffer.extend_from_slice(data);
+        if self.buffer.len() >= 64 * 1024 {
+            self.flush()?;
+        }
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.buffer.is_empty() {
+            return Ok(());
+        }
+        let data = Bytes::from(std::mem::take(&mut self.buffer));
+        self.runtime.block_on(self.tx.send_data(data)).map_err(|_| std::io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+/// L'archivio con i suoi allegati dentro, composto mentre parte: non occupa spazio sul disco.
+async fn complete(st: &AppState, path: PathBuf, listed: Vec<Attachment>) -> Result<Body, ApiError> {
+    const INCOMPLETE: ApiError = ApiError::Conflict("a questo backup mancano degli allegati: puoi scaricare solo i dati");
+    // Messi da parte subito: se intanto il backup viene eliminato, lo scaricamento va avanti.
+    let staging = {
+        let _guard = st.backup_lock.lock().await;
+        let staging = Staging::new(&st.cfg)?;
+        let pool = st.cfg.backups_dir().join(POOL);
+        let (to, listed) = (staging.0.clone(), listed.clone());
+        tokio::task::spawn_blocking(move || {
+            place(&path, &to.join("dati.tar")).map_err(ApiError::internal)?;
+            listed.iter().try_for_each(|a| {
+                pool_id(&a.name).ok_or(INCOMPLETE)?;
+                place(&pool.join(&a.name), &to.join(&a.name)).map_err(|_| INCOMPLETE)
+            })
+        })
+        .await
+        .map_err(ApiError::internal)??;
+        staging
+    };
+    let (tx, body) = Channel::<Bytes, std::io::Error>::new(4);
+    let mut pipe = Pipe { tx, runtime: tokio::runtime::Handle::current(), buffer: vec![] };
+    tokio::task::spawn_blocking(move || {
+        let done = write_complete(&mut pipe, &staging.0, &listed).and_then(|()| pipe.flush());
+        if let Err(e) = done {
+            tracing::warn!("scaricamento di un backup interrotto: {e}");
+            // Chi scarica deve vedere un errore, non un file che sembra intero.
+            pipe.tx.abort(e);
+        }
+    });
+    Ok(Body::new(body))
+}
+
+fn write_complete(to: &mut Pipe, from: &Path, listed: &[Attachment]) -> std::io::Result<()> {
+    let mut tar = tar::Builder::new(to);
+    for entry in tar::Archive::new(fs::File::open(from.join("dati.tar"))?).entries()? {
+        let entry = entry?;
+        let header = entry.header().clone();
+        tar.append(&header, entry)?;
+    }
+    for a in listed {
+        let file = fs::File::open(from.join(&a.name))?;
+        let id = pool_id(&a.name).ok_or(std::io::ErrorKind::InvalidData)?;
+        append_from(&mut tar, &format!("allegati/{id}"), a.size, file.take(a.size))?;
+    }
+    tar.finish()
 }
 
 async fn delete(State(st): State<AppState>, user: AuthUser, UrlPath(name): UrlPath<String>) -> Result<Json<Value>, ApiError> {
     common::require_admin(&user)?;
     let _guard = st.backup_lock.lock().await;
     fs::remove_file(stored(&st, &name)?).map_err(ApiError::internal)?;
+    let tz = schedule(&st.db).await?.tz;
+    sweep(&st.cfg.backups_dir(), tz);
     st.db.run(move |c| common::audit(c, &user.id, "backup_deleted", None)).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -690,16 +926,64 @@ async fn upload(State(st): State<AppState>, user: AuthUser, body: Body) -> Resul
     if !st.limiter.hit(&format!("backup:{}", user.id), 6, 60) {
         return Err(ApiError::TooManyRequests);
     }
-    let (_staging, path, size) = receive(&st, body).await?;
+    let (_staging, path, _) = receive(&st, body).await?;
     let _guard = st.backup_lock.lock().await;
-    drop(open_blocking(&st, path.clone()).await?);
+    let opened = open_blocking(&st, path.clone()).await?;
     let created_at = now();
     let tz = schedule(&st.db).await?.tz;
-    let name = new_name(&st.cfg.backups_dir(), Kind::Caricato, created_at, tz);
-    private_dir(&st.cfg.backups_dir())?;
-    tokio::fs::rename(&path, st.cfg.backups_dir().join(&name)).await.map_err(ApiError::internal)?;
+    let dir = st.cfg.backups_dir();
+    private_dir(&dir)?;
+    let name = new_name(&dir, Kind::Caricato, created_at, tz);
+    let (cfg, to) = (st.cfg.clone(), name.clone());
+    tokio::task::spawn_blocking(move || store_upload(&cfg, opened, &path, &to)).await.map_err(ApiError::internal)??;
+    let size = fs::metadata(dir.join(&name)).map_err(ApiError::internal)?.len();
     st.db.run(move |c| common::audit(c, &user.id, "backup_uploaded", None)).await?;
-    Ok(Json(Item { name, kind: Kind::Caricato, created_at, size }))
+    Ok(Json(with_attachments(&dir, Item { name, kind: Kind::Caricato, created_at, size, attachments: 0, attachments_size: 0 })))
+}
+
+/// Un archivio completo, arrivato da fuori, si conserva come gli altri: gli allegati nella cartella
+/// comune e una volta sola. Uno senza allegati dentro resta com'e'.
+fn store_upload(cfg: &Config, opened: Opened, path: &Path, name: &str) -> Result<(), ApiError> {
+    let dir = cfg.backups_dir();
+    let extracted = opened.staging.0.join("allegati");
+    let inside: Vec<&(String, PathBuf)> = opened.attachments.iter().filter(|(_, from)| from.starts_with(&extracted)).collect();
+    if inside.is_empty() {
+        return fs::rename(path, dir.join(name)).map_err(ApiError::internal);
+    }
+    let mut manifest = opened.manifest;
+    let pool = dir.join(POOL);
+    private_dir(&pool)?;
+    for (id, from) in inside {
+        let key: Option<Vec<u8>> = opened.source.query_row("SELECT key FROM files WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
+        // Un file che il database non conosce non servirebbe a nessuno.
+        let Some(key) = key else { continue };
+        let kept = pool_name(id, &key);
+        let target = pool.join(&kept);
+        if !target.is_file() {
+            place(from, &target).map_err(ApiError::internal)?;
+        }
+        if !manifest.attachments.iter().any(|a| a.name == kept) {
+            manifest.attachments.push(Attachment { size: fs::metadata(&target).map_err(ApiError::internal)?.len(), name: kept });
+        }
+    }
+    if !manifest.attachments.is_empty() {
+        manifest.format = FORMAT;
+    }
+    write_file(&dir, name, |file| {
+        let mut tar = tar::Builder::new(file);
+        append(&mut tar, "manifest.json", &serde_json::to_vec(&manifest)?)?;
+        for entry in tar::Archive::new(fs::File::open(path)?).entries()? {
+            let entry = entry?;
+            let skip = entry.path().is_ok_and(|p| p.starts_with("allegati") || p.as_ref() == Path::new("manifest.json"));
+            if !skip {
+                let header = entry.header().clone();
+                tar.append(&header, entry)?;
+            }
+        }
+        tar.finish()?;
+        Ok(())
+    })?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -723,9 +1007,10 @@ async fn restore_stored(State(st): State<AppState>, user: AuthUser, UrlPath(name
     let _guard = st.backup_lock.lock().await;
     let opened = open_blocking(&st, stored(&st, &name)?).await?;
     let safety = create(&st, Kind::Sicurezza).await?;
+    let missing = opened.missing;
     apply(&st, opened, false).await?;
     tracing::info!("ripristinato il backup {name}; copia di sicurezza: {}", safety.name);
-    Ok(Json(json!({ "ok": true, "safety": safety.name })))
+    Ok(Json(json!({ "ok": true, "safety": safety.name, "missing": missing })))
 }
 
 /// Ripristino su un'installazione nuova, al posto della creazione del primo admin.
@@ -737,8 +1022,9 @@ async fn restore_at_setup(State(st): State<AppState>, Extension(ClientIp(ip)): E
     let (_staging, path, _) = receive(&st, req.into_body()).await?;
     let _guard = st.backup_lock.lock().await;
     let opened = open_blocking(&st, path).await?;
+    let missing = opened.missing;
     apply(&st, opened, true).await?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(json!({ "ok": true, "missing": missing })))
 }
 
 #[cfg(test)]

@@ -121,7 +121,9 @@ pub fn router(state: AppState) -> Router {
         .layer(from_fn_with_state(state.clone(), web::origin_guard))
         .layer(axum::middleware::from_fn(web::cache_headers))
         // I file sono gia' compressi (foto, video) o cifrati: comprimerli di nuovo spreca solo tempo.
-        .layer(CompressionLayer::new().compress_when(DefaultPredicate::new().and(NotForContentType::const_new("application/octet-stream"))))
+        .layer(CompressionLayer::new().compress_when(
+            DefaultPredicate::new().and(NotForContentType::const_new("application/octet-stream")).and(NotForContentType::const_new("application/x-tar")),
+        ))
         .layer(from_fn_with_state(state.clone(), web::guard))
         .layer(TraceLayer::new_for_http())
         .with_state(state);

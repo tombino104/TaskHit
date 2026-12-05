@@ -17,6 +17,9 @@
   let chiave = $state('');
   let errore = $state('');
   let occupato = $state(false);
+  /** Allegati che il backup appena ripristinato non ha riportato. */
+  let mancanti = $state(0);
+  function entra() { sostituisci('accesso'); location.reload(); }
 
   // Passo 1
   let nome = $state('');
@@ -61,9 +64,10 @@
     if (!file) return;
     errore = ''; occupato = true;
     try {
-      await api.ripristinaAlPrimoAvvio(file);
-      sostituisci('accesso');
-      location.reload();
+      const { missing } = await api.ripristinaAlPrimoAvvio(file);
+      // Prima di andare avanti si dice che cosa non è tornato.
+      if (missing) { mancanti = missing; occupato = false; return; }
+      entra();
     } catch (e) { errore = messaggio(e); occupato = false; }
   }
 
@@ -156,7 +160,12 @@
           </div>
         {/if}
         {#if errore}<p class="errore" role="alert">{errore}</p>{/if}
-        {#if passo === 1}
+        {#if mancanti}
+          <div class="mancanti" role="status">
+            <p>{t('Backup ripristinato, ma alcuni allegati non si trovano ({n}). Serve un backup «completo», oppure la cartella delle copie scelta nelle impostazioni dell’app prima di ripristinare.', { n: mancanti })}</p>
+            <button type="button" class="pulsante pieno" onclick={entra}>{t('Vai all’accesso')}</button>
+          </div>
+        {:else if passo === 1}
           <label class="collegamento ripristino">{t('Hai un backup? Ripristinalo')}
             <input class="nascosto" type="file" accept=".tar,application/x-tar" disabled={occupato} onchange={daBackup} />
           </label>
@@ -168,7 +177,7 @@
       <div>
         <!-- Dopo la creazione dell'admin non si torna al primo passo. -->
         <button type="button" class="indietro" disabled={passo <= 2 || occupato} onclick={() => { errore = ''; passo--; }}>{t('Indietro')}</button>
-        <button form="passo" class="pulsante grande {passo === 4 ? 'accento' : 'pieno'}" disabled={occupato} aria-busy={occupato}>
+        <button form="passo" class="pulsante grande {passo === 4 ? 'accento' : 'pieno'}" disabled={occupato || mancanti > 0} aria-busy={occupato}>
           {#if occupato}{passo === 1 ? t('Derivo le chiavi…') : t('Attendi…')}
           {:else if passo === 4}{t('Apri TaskHit')}
           {:else}{t('Continua')}<Icona nome="avanti" size={18} spessore={1.6} />{/if}
@@ -181,6 +190,7 @@
 {/if}
 
 <style>
+  .mancanti { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
   .pagina { min-height: 100dvh; display: flex; flex-direction: column; }
   .setup { flex: 1; max-width: 480px; padding-bottom: 28px; }
   .testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }

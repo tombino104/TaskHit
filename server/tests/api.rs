@@ -472,10 +472,15 @@ struct Classe {
 
 impl Classe {
     async fn nuova() -> Self {
+        Self::con(|_| {}).await
+    }
+
+    async fn con(cambia: impl FnOnce(&mut Config)) -> Self {
         let (state, _dir) = state(|c| {
             c.security.api_requests_per_minute = 10_000;
             c.security.login_attempts_per_minute_ip = 1_000;
             c.security.login_attempts_per_minute_user = 50;
+            cambia(c);
         });
         let app = router(state.clone());
         let (_, h, _) = send(&app, Method::POST, "/api/setup", Some(setup_body("admin", 1)), &[]).await;
@@ -2448,24 +2453,84 @@ async fn attachments_follow_the_notes_that_use_them() {
     assert_eq!(raw(&c.app, Method::GET, &get, vec![], &luca).await.0, StatusCode::OK);
 }
 
-#[tokio::test]
-async fn backups_carry_the_attachments() {
-    let c = Classe::nuova().await;
-    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
-    let data = vec![42u8; 200_000];
-    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{FILE}"), data.clone(), &anna).await.0, StatusCode::OK);
-    let name = backup_now(&c.app, &c.admin).await;
-    let (s, archive) = download(&c.app, &name, &c.admin).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(archive.len() > data.len());
+/// Gli allegati nella cartella comune dei backup (o delle copie).
+fn pooled(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir.join("allegati")).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default()
+}
 
-    let (new, _dir) = app(|_| {});
-    let (s, body) = send_bytes(&new, "/api/setup/restore", archive, &[]).await;
-    assert_eq!(s, StatusCode::OK, "{body}");
+async fn restored_file(archive: Vec<u8>, copies: Option<std::path::PathBuf>) -> (Value, StatusCode, Vec<u8>) {
+    let (new, _dir) = app(|cfg| cfg.paths.backup_copy_dir = copies);
+    let (s, done) = send_bytes(&new, "/api/setup/restore", archive, &[]).await;
+    assert_eq!(s, StatusCode::OK, "{done}");
     let (s, h, body) = send(&new, Method::POST, "/api/auth/login", Some(json!({"username":"anna Prova","auth_key":key(4)})), &[]).await;
     assert_eq!(s, StatusCode::OK, "{body}");
     let (s, _, bytes) = raw(&new, Method::GET, &format!("/api/files/{FILE}"), vec![], &cookie_of(&h)).await;
-    assert_eq!((s, bytes == data), (StatusCode::OK, true));
+    (done, s, bytes)
+}
+
+#[tokio::test]
+async fn backups_keep_each_attachment_once_and_complete_downloads_carry_it() {
+    let outside = std::env::temp_dir().join(format!("taskhit-copie-{}", auth::random_hex(8)));
+    std::fs::create_dir_all(&outside).unwrap();
+    let copies = outside.clone();
+    let c = Classe::con(move |cfg| cfg.paths.backup_copy_dir = Some(copies)).await;
+    let (_, anna) = c.iscrivi("anna", "alunno", 4).await;
+    let data = vec![42u8; 200_000];
+    assert_eq!(raw(&c.app, Method::PUT, &format!("/api/files/{FILE}"), data.clone(), &anna).await.0, StatusCode::OK);
+
+    let first = backup_now(&c.app, &c.admin).await;
+    let second = backup_now(&c.app, &c.admin).await;
+    let backups = c.state.cfg.backups_dir();
+    assert_eq!(pooled(&backups).len(), 1, "due backup, un allegato solo");
+    assert_eq!(pooled(&outside).len(), 1);
+    let (_, list) = c.get("/api/backups", &c.admin).await;
+    for item in list["items"].as_array().unwrap() {
+        assert_eq!(item["attachments"], 1, "{item}");
+        assert!(item["size"].as_u64().unwrap() < item["attachments_size"].as_u64().unwrap() + 2_000_000);
+    }
+
+    // Completo: basta a se stesso. Solo dati: i file si ritrovano nella cartella delle copie, se c'e'.
+    let (s, complete) = download(&c.app, &first, &c.admin).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, light) = download(&c.app, &format!("{first}?solo_dati=true"), &c.admin).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(complete.len() > light.len() + data.len());
+    assert_eq!(light.len() as u64, std::fs::metadata(backups.join(&first)).unwrap().len());
+    let (done, s, bytes) = restored_file(complete.clone(), None).await;
+    assert_eq!((done["missing"].clone(), s, bytes == data), (json!(0), StatusCode::OK, true));
+    let (done, s, bytes) = restored_file(light.clone(), Some(outside.clone())).await;
+    assert_eq!((done["missing"].clone(), s, bytes == data), (json!(0), StatusCode::OK, true));
+    let (done, s, _) = restored_file(light.clone(), None).await;
+    assert_eq!((done["missing"].clone(), s), (json!(1), StatusCode::NOT_FOUND));
+
+    // Un archivio completo caricato di nuovo non raddoppia l'allegato.
+    let (s, item) = send_bytes(&c.app, "/api/backups/upload", complete, &[("cookie", &c.admin)]).await;
+    assert_eq!((s, item["attachments"].clone()), (StatusCode::OK, json!(1)), "{item}");
+    assert!(item["size"].as_u64().unwrap() <= light.len() as u64 + 4096);
+    assert_eq!(pooled(&backups).len(), 1);
+
+    // Il file sparisce dall'app, ma resta finche' un backup lo richiama; il ripristino lo riporta.
+    let now = taskhit_server::ratelimit::now_secs() as i64;
+    taskhit_server::files::purge(&c.state, now).await.unwrap();
+    taskhit_server::files::purge(&c.state, now + 8 * 86_400).await.unwrap();
+    assert_eq!(raw(&c.app, Method::GET, &format!("/api/files/{FILE}"), vec![], &anna).await.0, StatusCode::NOT_FOUND);
+    // La copia sul disco sparisce al giro dopo un'ora: qui la si toglie a mano.
+    std::fs::remove_file(c.state.cfg.files_dir().join(FILE)).unwrap();
+    let (s, done) = c.post(&format!("/api/backups/{second}/restore"), json!({"auth_key": key(1)}), &c.admin).await;
+    assert_eq!((s, done["missing"].clone()), (StatusCode::OK, json!(0)), "{done}");
+    assert!(c.state.cfg.files_dir().join(FILE).is_file());
+
+    // Tolto l'ultimo backup che lo richiama, lascia anche la cartella comune.
+    let (_, h, _) = send(&c.app, Method::POST, "/api/auth/login", Some(json!({"username":"admin prova","auth_key":key(1)})), &[]).await;
+    let admin = cookie_of(&h);
+    let (_, list) = c.get("/api/backups", &admin).await;
+    let names: Vec<String> = list["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap().to_owned()).collect();
+    for (i, name) in names.iter().enumerate() {
+        assert_eq!(pooled(&backups).len(), 1, "ne restano {}", names.len() - i);
+        assert_eq!(c.post(&format!("/api/backups/{name}/delete"), json!({}), &admin).await.0, StatusCode::OK);
+    }
+    assert_eq!(pooled(&backups).len(), 0);
+    assert_eq!(pooled(&outside).len(), 1, "la cartella delle copie non si sfoltisce da qui");
 }
 
 #[tokio::test]

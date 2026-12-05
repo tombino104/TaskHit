@@ -739,14 +739,16 @@ export async function ritentaInvio(e: Evento): Promise<void> {
 export const nonInviati = (): number => (app.utente ? codaDi(app.utente.id).length : 0);
 
 // --- Backup ---
-/** Ripristina un backup. Serve la password; dopo, tutti i dispositivi devono accedere di nuovo. */
-export async function ripristina(nome: string, password: string): Promise<void> {
+/** Ripristina un backup. Serve la password; dopo, tutti i dispositivi devono accedere di nuovo.
+ *  Restituisce quanti allegati non si sono trovati. */
+export async function ripristina(nome: string, password: string): Promise<number> {
   const utente = app.utente;
-  if (!utente) return;
+  if (!utente) return 0;
   const pre = await api.prelogin(utente.username);
   const { authKey } = await C.deriveKeys(password, C.b64.dec(pre.kdf_salt), pre.kdf);
-  await api.ripristinaBackup(nome, authKey);
+  const { missing } = await api.ripristinaBackup(nome, authKey);
   await dimentica(); // i dati sul dispositivo appartengono allo stato di prima
+  return missing;
 }
 
 /** Eliminare un account chiede di nuovo la password di chi lo fa. */

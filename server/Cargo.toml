@@ -1,6 +1,6 @@
 [package]
 name = "taskhit-server"
-version = "0.34.0"
+version = "0.35.0"
 edition = "2024"
 publish = false
 license-file = "../LICENSE"
@@ -17,7 +17,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 hex = "0.4.3"
 hmac = "0.13.0"
-http-body-util = "0.1.5"
+http-body-util = { version = "0.1.5", features = ["channel"] }
 p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 rand = "0.10.4"
 rusqlite = { version = "0.43.0", default-features = false, features = ["backup"] }
