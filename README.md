@@ -5,6 +5,7 @@
   </picture>
 </p>
 
+
 <p align="center">
   <strong>Il calendario condiviso della classe, privato e Open Source.</strong><br>
   Verifiche e interrogazioni visibili a tutti, mentre gli impegni privati sono cifrati sul dispositivo.
@@ -14,6 +15,8 @@
   <a href="https://github.com/tombino104/TaskHit/actions/workflows/docker.yml"><img alt="Build dell'immagine" src="https://github.com/tombino104/TaskHit/actions/workflows/docker.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licenza PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/licenza-PolyForm%20NC%201.0.0-17171B"></a>
 </p>
+
+https://github.com/user-attachments/assets/f56bc1ae-287c-4009-bc79-a8b017b97828
 
 ![Quattro schermate sul telefono: Oggi, Calendario, Evento e Approvazioni](docs/img/telefono.png)
 
