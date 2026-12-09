@@ -428,9 +428,7 @@
   "troppi link: al massimo 10 per evento": "too many links: at most 10 per event",
   "un link non è valido: deve essere un indirizzo http o https": "a link is not valid: it must be an http or https address",
   "il nome di un link è troppo lungo": "a link name is too long",
-  "Agli eventi si aggiungono link a slide, documenti, video e altre pagine.": "Add links to slides, documents, videos and other pages to events.",
-  "La sezione «Note» è stata tolta: note e allegati sono stati cancellati dal server.": "The “Notes” section has been removed: notes and attachments have been deleted from the server.",
-  "Il calendario si filtra anche per tipo di evento: su computer nel menù a sinistra, su telefono con «Filtra».": "You can also filter the calendar by event type: in the left menu on computers, with “Filter” on phones.",
+  "Ogni evento ha il suo riquadro «Appunti»: li scrivi e li vedi solo tu.": "Every event has its own «Notes» box: only you write and see them.",
   "Mostra tutto": "Show everything",
   "Togli la spunta a ciò che non vuoi vedere. La scelta resta salvata nel tuo account.": "Untick what you don’t want to see. Your choice is saved in your account.",
   "Alcuni eventi sono nascosti dai filtri": "Some events are hidden by your filters",
@@ -1223,6 +1221,17 @@
     "Prima eri {prima}, ora sei {dopo}.": "You used to be {prima}, now you are {dopo}.",
     "La prossima volta che entri usa il nome nuovo. La password è la stessa di prima.": "Next time you sign in use the new name. Your password is the same as before.",
     "una delle date successive è stata modificata nel frattempo: ricarica e riprova": "one of the later dates was changed in the meantime: reload and try again",
-    "Non ho salvato niente: nel frattempo sono state modificate queste date: {date}. Riapri l’evento e riprova.": "Nothing was saved: these dates were changed in the meantime: {date}. Open the event again and retry."
+    "Non ho salvato niente: nel frattempo sono state modificate queste date: {date}. Riapri l’evento e riprova.": "Nothing was saved: these dates were changed in the meantime: {date}. Open the event again and retry.",
+  "Appunti": "Notes",
+  "Formato": "Format",
+  "Grassetto": "Bold",
+  "Corsivo": "Italic",
+  "Sottolineato": "Underline",
+  "Barrato": "Strikethrough",
+  "Elenco puntato": "Bulleted list",
+  "Solo per te: nessun altro li vede.": "Just for you: nobody else sees them.",
+  "Modifica appunti": "Edit notes",
+  "Aggiungi appunti": "Add notes",
+  "hai raggiunto il numero massimo di appunti": "you have reached the maximum number of notes"
  }
 }

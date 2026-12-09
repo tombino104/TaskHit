@@ -1,4 +1,5 @@
 pub mod announcements;
+pub mod appunti;
 pub mod api;
 pub mod auth;
 pub mod backup;

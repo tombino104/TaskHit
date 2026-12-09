@@ -35,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/022_allegati.sql"),
     include_str!("../migrations/023_via_le_note.sql"),
     include_str!("../migrations/024_link.sql"),
+    include_str!("../migrations/025_appunti_evento.sql"),
 ];
 
 /// Versione dello schema che questa build conosce.

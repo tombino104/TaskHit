@@ -354,6 +354,9 @@ export const api = {
   promemoria: (eventId: string, times: number[]) => call<Ok>('PUT', `/api/events/${id(eventId)}/reminders`, { times }),
 
   orario: () => letta<Orario>('/api/timetable'),
+  appunti: () => call<{ appunti: { event_id: string; payload: string }[] }>('GET', '/api/appunti'),
+  salvaAppunti: (eventId: string, payload: string) => call<Ok>('PUT', `/api/appunti/${id(eventId)}`, { payload }),
+  eliminaAppunti: (eventId: string) => call<Ok>('POST', `/api/appunti/${id(eventId)}/delete`, {}),
   salvaOrario: (rows: RigaOrario[]) => call<Ok>('PUT', '/api/timetable', { rows }),
   inbox: () => letta<Inbox>('/api/inbox'),
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),

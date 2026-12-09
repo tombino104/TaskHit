@@ -31,6 +31,7 @@ https://github.com/user-attachments/assets/f56bc1ae-287c-4009-bc79-a8b017b97828
 - **Vacanze e stage** su più giorni, disegnati sul calendario come una linea continua: creando una verifica si vede se il giorno è libero.
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
+- **Appunti** personali su ogni evento: testo semplice, cifrato, visibile solo a chi lo scrive.
 - **Link** a slide, documenti, video e altre pagine dentro ogni evento: sul server resta solo l’indirizzo.
 - **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e i plugin della classe; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici, che si può svuotare; le proposte da approvare sono nella stessa pagina.

@@ -42,6 +42,8 @@ export const app = $state({
   /** Il dispositivo ha una rete: distingue «sei offline» da «il server non risponde». */
   rete: navigator.onLine,
   sbloccato: false,
+  /** Appunti personali sugli eventi, già decifrati: evento → testo. Non lasciano mai la memoria. */
+  appunti: {} as Record<string, string>,
   ultimaSync: 0,
   avviso: '',
 });
@@ -279,6 +281,7 @@ export async function sincronizza(): Promise<void> {
     const spediti = await raccogliInviati();
     await componi();
     if (inizio !== epoca) return;
+    void leggiAppunti(inizio);
     if (spediti && inizio === epoca) avvisaInviati(spediti);
     // Il server risponde: partono gli eventi rimasti in attesa, poi si rilegge tutto.
     if (await inviaAttesa(utente.id)) return await sincronizza();
@@ -372,6 +375,7 @@ export async function usaChiave(grezza: Uint8Array, ricorda?: Sblocco): Promise<
   salvataPer = '';
   if (app.utente) await allineaChiave(app.utente.id);
   await componi();
+  void leggiAppunti(epoca);
 }
 
 /** Salva sul dispositivo la chiave appena ottenuta, oppure riprende quella salvata prima. */
@@ -410,7 +414,7 @@ export async function sblocca(password: string): Promise<void> {
   catch (e) { throw e instanceof ApiError && e.status === 401 ? new Error(t('Password errata.')) : e; }
 }
 
-function blocca(): void { dek = null; salvataPer = ''; app.sbloccato = false; }
+function blocca(): void { dek = null; app.appunti = {}; salvataPer = ''; app.sbloccato = false; }
 
 /** Toglie dal dispositivo tutto ciò che appartiene all'utente. */
 async function dimentica(): Promise<void> {
@@ -435,6 +439,33 @@ export async function esci(): Promise<void> {
   // Solo uscendo apposta: la lingua scelta nella pagina di accesso deve arrivare al server.
   scordaAttesa();
   if (chi) svuotaCoda(chi);
+}
+
+// --- Appunti sugli eventi ---
+/** Scarica e decifra gli appunti personali; senza chiave restano nascosti. */
+async function leggiAppunti(inizio: number): Promise<void> {
+  if (!dek) return;
+  try {
+    const { appunti } = await api.appunti();
+    const letti: Record<string, string> = {};
+    for (const a of appunti) {
+      try { letti[a.event_id] = (await C.decryptJson<{ testo: string }>(dek, a.payload, `appunti:${a.event_id}`)).testo; } catch { /* illeggibile */ }
+    }
+    if (inizio === epoca) app.appunti = letti;
+  } catch { /* offline: restano quelli già letti */ }
+}
+
+/** Salva (o, se vuoti, cancella) gli appunti di un evento. */
+export async function salvaAppunti(eventId: string, testo: string): Promise<void> {
+  if (!dek) throw new Error(t('Sblocca gli eventi privati con la tua password.'));
+  const pulito = testo.trim();
+  if (!pulito) {
+    await api.eliminaAppunti(eventId);
+    const { [eventId]: _, ...resto } = app.appunti; app.appunti = resto;
+    return;
+  }
+  await api.salvaAppunti(eventId, await C.encryptJson(dek, { testo: pulito }, `appunti:${eventId}`));
+  app.appunti = { ...app.appunti, [eventId]: pulito };
 }
 
 // --- Password ---

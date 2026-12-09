@@ -358,6 +358,7 @@ fn erase(c: &Connection, id: &str) -> Result<(), ApiError> {
         "DELETE FROM push_subscriptions WHERE user_id = ?1",
         "DELETE FROM plugin_state WHERE user_id = ?1",
         "DELETE FROM turn_bookings WHERE user_id = ?1",
+        "DELETE FROM event_appunti WHERE user_id = ?1",
         "DELETE FROM avatars WHERE user_id = ?1",
         "DELETE FROM group_members WHERE user_id = ?1",
     ] {

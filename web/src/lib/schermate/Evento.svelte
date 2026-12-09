@@ -9,7 +9,8 @@
   import Turni from '../ui/Turni.svelte';
   import { api, type VoceStoria } from '../api';
   import { apribili, sito } from '../link';
-  import { app, avvisa, eliminaEvento, eventoVisto, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
+  import { applica, elenco, MAX_APPUNTI, righe, type Stile } from '../appunti';
+  import { app, avvisa, salvaAppunti, eliminaEvento, eventoVisto, messaggio, pubblicaOra, ritentaInvio, sincronizza } from '../store.svelte';
   import { indietro, rotta, scambia, vai } from '../router.svelte';
   import { scorrimento, versoFreccia } from '../scorrimento';
   import { scivola, sfuma } from '../anima';
@@ -50,6 +51,31 @@
 
   // Sul telefono, barra di stato e bordo in alto prendono il colore dell'evento finché la pagina è aperta.
   $effect(() => { if (evento) return tingiCima(tinta); });
+
+  // Appunti personali: li vede e li scrive solo chi è dentro il proprio account.
+  let scrivendo = $state(false);
+  let bozza = $state('');
+  let salvando = $state(false);
+  let erroreAppunti = $state('');
+  let campo = $state<HTMLTextAreaElement | undefined>();
+  const appunti = $derived(evento ? (app.appunti[evento.id] ?? '') : '');
+  // Cambiando evento si chiude l'editor.
+  $effect(() => { void evento?.id; scrivendo = false; erroreAppunti = ''; });
+  function apriAppunti() { bozza = appunti; erroreAppunti = ''; scrivendo = true; }
+  async function chiudiAppunti() {
+    if (!evento) return;
+    salvando = true; erroreAppunti = '';
+    try { await salvaAppunti(evento.id, bozza); scrivendo = false; }
+    catch (e) { erroreAppunti = messaggio(e); }
+    finally { salvando = false; }
+  }
+  function formatta(stile: Exclude<Stile, ''> | 'elenco') {
+    if (!campo) return;
+    const r = stile === 'elenco' ? elenco(bozza, campo.selectionStart, campo.selectionEnd) : applica(bozza, campo.selectionStart, campo.selectionEnd, stile);
+    bozza = r.testo;
+    const c = campo;
+    queueMicrotask(() => { c.focus(); c.setSelectionRange(r.da, r.a); });
+  }
 
   let storia = $state<VoceStoria[]>([]);
   // Si ricarica quando cambia l'evento o la sua revisione.
@@ -232,6 +258,36 @@
         </section>
       {/if}
 
+      {#if app.sbloccato}
+        <section class="appunti">
+          <h2 class="dato">{t('Appunti')}</h2>
+          {#if scrivendo}
+            <div class="formati" role="toolbar" aria-label={t('Formato')}>
+              <button type="button" aria-label={t('Grassetto')} onclick={() => formatta('b')}><b>B</b></button>
+              <button type="button" aria-label={t('Corsivo')} onclick={() => formatta('i')}><i>I</i></button>
+              <button type="button" aria-label={t('Sottolineato')} onclick={() => formatta('u')}><u>S</u></button>
+              <button type="button" aria-label={t('Barrato')} onclick={() => formatta('s')}><s>B</s></button>
+              <button type="button" aria-label={t('Elenco puntato')} onclick={() => formatta('elenco')}>•</button>
+            </div>
+            <textarea bind:this={campo} bind:value={bozza} maxlength={MAX_APPUNTI} rows="5" placeholder={t('Solo per te: nessun altro li vede.')} aria-label={t('Appunti')}></textarea>
+            {#if erroreAppunti}<p class="errore" role="alert">{erroreAppunti}</p>{/if}
+            <div class="azioni">
+              <button type="button" class="pulsante" disabled={salvando} onclick={() => (scrivendo = false)}>{t('Annulla')}</button>
+              <button type="button" class="pulsante pieno" disabled={salvando || (!app.online)} aria-busy={salvando} onclick={chiudiAppunti}>{t('Salva')}</button>
+            </div>
+          {:else if appunti}
+            <div class="testo">
+              {#each righe(appunti) as r, i (i)}
+                <p class:punto={r.punto}>{#each r.pezzi as z, j (j)}{#if z.stile === 'b'}<strong>{z.testo}</strong>{:else if z.stile === 'i'}<em>{z.testo}</em>{:else if z.stile === 'u'}<u>{z.testo}</u>{:else if z.stile === 's'}<s>{z.testo}</s>{:else}{z.testo}{/if}{/each}</p>
+              {/each}
+            </div>
+            <button type="button" class="pulsante" onclick={apriAppunti}>{t('Modifica appunti')}</button>
+          {:else}
+            <button type="button" class="pulsante" onclick={apriAppunti}>{t('Aggiungi appunti')}</button>
+          {/if}
+        </section>
+      {/if}
+
       {#if apribili(evento.links).length}
         <section class="risorse">
           <h2 class="dato">{t('Link')}</h2>
@@ -358,6 +414,15 @@
   .argomento p { font-size: var(--t-l); line-height: 1.6; text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; display: flow-root; }
   /* Capolettera rialzato: la prima riga poggia sulla stessa base della lettera grande. */
   .argomento p::first-letter { font-family: var(--font-titoli); font-size: var(--t-6xl); line-height: 1; padding-right: 1px; color: var(--accento); }
+  .appunti { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .appunti textarea { width: 100%; font: inherit; font-size: var(--t-m); line-height: 1.5; padding: 10px 12px; border: 1px solid var(--inchiostro); background: transparent; color: inherit; resize: vertical; }
+  .appunti .testo { width: 100%; font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; padding: 10px 12px; border-left: 2px solid var(--accento); }
+  .appunti .testo p { margin: 0; min-height: 1.55em; white-space: pre-wrap; }
+  .appunti .testo p.punto { padding-left: 1.2em; position: relative; }
+  .appunti .testo p.punto::before { content: '•'; position: absolute; left: .3em; }
+  .formati { display: flex; gap: 4px; }
+  .formati button { min-width: 44px; height: 44px; border: 1px solid var(--inchiostro); display: inline-flex; align-items: center; justify-content: center; }
+  .azioni { display: flex; gap: 8px; }
   .risorse { display: flex; flex-direction: column; gap: 4px; }
   .risorse ul { list-style: none; margin: 0; padding: 0; }
   /* Non sono voci della cronologia: niente rientro né linea. */
