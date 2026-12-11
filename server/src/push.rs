@@ -317,7 +317,7 @@ fn take_due(c: &Connection, at: i64) -> Result<Vec<(i64, Delivery)>, ApiError> {
         "DELETE FROM push_outbox WHERE expires_at <= ?1
             OR ((tag LIKE 'avviso-%' OR tag LIKE 'turni-%')
                 AND NOT EXISTS (SELECT 1 FROM events e WHERE '/#/evento/' || e.id = push_outbox.url AND e.deleted_at IS NULL))
-            OR (tag NOT LIKE 'avviso-%' AND tag NOT LIKE 'turni-%' AND tag NOT LIKE 'nome-%' AND tag <> 'riepilogo'
+            OR (tag NOT LIKE 'avviso-%' AND tag NOT LIKE 'turni-%' AND tag NOT LIKE 'nome-%' AND tag NOT LIKE 'chat-%' AND tag <> 'riepilogo'
                 AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.id = push_outbox.tag AND i.read_at IS NULL))",
         params![at],
     )?;
@@ -364,15 +364,32 @@ struct Prefs {
     reminders: bool,
     proposals: bool,
     announcements: bool,
+    chat: bool,
     quiet: bool,
 }
 
 fn prefs(c: &Connection, user: &str) -> Result<Prefs, ApiError> {
-    Ok(c.query_row("SELECT added, changed, reminders, proposals, announcements, quiet FROM push_prefs WHERE user_id = ?1", params![user], |r| {
-        Ok(Prefs { added: r.get(0)?, changed: r.get(1)?, reminders: r.get(2)?, proposals: r.get(3)?, announcements: r.get(4)?, quiet: r.get(5)? })
+    Ok(c.query_row("SELECT added, changed, reminders, proposals, announcements, chat, quiet FROM push_prefs WHERE user_id = ?1", params![user], |r| {
+        Ok(Prefs { added: r.get(0)?, changed: r.get(1)?, reminders: r.get(2)?, proposals: r.get(3)?, announcements: r.get(4)?, chat: r.get(5)?, quiet: r.get(6)? })
     })
     .optional()?
-    .unwrap_or(Prefs { added: true, changed: true, reminders: true, proposals: true, announcements: true, quiet: true }))
+    .unwrap_or(Prefs { added: true, changed: true, reminders: true, proposals: true, announcements: true, chat: true, quiet: true }))
+}
+
+/// Se questa persona vuole sapere dei messaggi nella chat dei rappresentanti (le menzioni arrivano comunque).
+pub fn wants_chat(c: &Connection, user: &str) -> Result<bool, ApiError> {
+    Ok(prefs(c, user)?.chat)
+}
+
+/// Un messaggio nella chat dei rappresentanti. Quelli della stessa chat si sostituiscono a vicenda.
+pub fn chat_message(group: &str, class: &str, author: &str, text: &str, mentioned: bool, lang: &str) -> Message {
+    let title = match (mentioned, english(lang)) {
+        (true, false) => format!("Ti hanno menzionato · {class}"),
+        (true, true) => format!("You were mentioned · {class}"),
+        (false, false) => format!("Chat rappresentanti · {class}"),
+        (false, true) => format!("Representatives' chat · {class}"),
+    };
+    Message { title, body: format!("{author}: {}", excerpt(text)), url: format!("/#/chat/{group}"), tag: format!("chat-{group}"), urgent: false }
 }
 
 /// I dispositivi di un utente che puo' ancora entrare.
@@ -755,7 +772,7 @@ async fn status(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value
                 .optional()?;
             Ok(json!({
                 "key": B64.encode(public_bytes(&key)), "endpoint": here, "wanted": wanted,
-                "prefs": { "added": p.added, "changed": p.changed, "reminders": p.reminders, "proposals": p.proposals, "announcements": p.announcements, "quiet": p.quiet },
+                "prefs": { "added": p.added, "changed": p.changed, "reminders": p.reminders, "proposals": p.proposals, "announcements": p.announcements, "chat": p.chat, "quiet": p.quiet },
             }))
         })
         .await?;
@@ -834,6 +851,9 @@ struct PrefsReq {
     /// Assente dalle versioni dell'app precedenti agli annunci: resta com'era.
     #[serde(default)]
     announcements: Option<bool>,
+    /// Assente dalle versioni dell'app precedenti alla chat dei rappresentanti: resta com'era.
+    #[serde(default)]
+    chat: Option<bool>,
     quiet: bool,
 }
 
@@ -842,9 +862,10 @@ async fn save_prefs(State(st): State<AppState>, user: AuthUser, Json(p): Json<Pr
     st.db
         .run(move |c| {
             c.execute(
-                "INSERT INTO push_prefs (user_id, added, changed, reminders, proposals, quiet, announcements) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ifnull(?7, 1))
-                 ON CONFLICT(user_id) DO UPDATE SET added = ?2, changed = ?3, reminders = ?4, proposals = ?5, quiet = ?6, announcements = ifnull(?7, announcements)",
-                params![user.id, p.added, p.changed, p.reminders, p.proposals, p.quiet, p.announcements],
+                "INSERT INTO push_prefs (user_id, added, changed, reminders, proposals, quiet, announcements, chat) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ifnull(?7, 1), ifnull(?8, 1))
+                 ON CONFLICT(user_id) DO UPDATE SET added = ?2, changed = ?3, reminders = ?4, proposals = ?5, quiet = ?6,
+                   announcements = ifnull(?7, announcements), chat = ifnull(?8, chat)",
+                params![user.id, p.added, p.changed, p.reminders, p.proposals, p.quiet, p.announcements, p.chat],
             )?;
             Ok(())
         })

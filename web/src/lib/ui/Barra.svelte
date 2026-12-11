@@ -17,6 +17,7 @@
   import { rotta } from '../router.svelte';
   import { filtriAttivi, NOMI_RUOLO, SENZA_FILTRI } from '../events';
   import { gruppiDiLavoro } from '../lavori';
+  import { chatDisponibili, nonLettiInChat } from '../chat';
 
   const admin = $derived(app.utente?.role === 'admin');
   type Sezione = { id: string; nome: string; icona: NomeIcona; pallino?: number; anche?: string[]; stacca?: boolean };
@@ -33,6 +34,7 @@
         { id: 'orario', icona: 'orologio', nome: t('Orario') },
         { id: 'cerca', icona: 'cerca', nome: t('Cerca') },
         { id: 'inbox', icona: 'inbox', nome: t('Inbox'), pallino: Math.max(app.inbox.unread, app.inbox.to_approve) },
+        ...(chatDisponibili(app.inbox).length ? [{ id: 'chat', icona: 'chat' as const, nome: t('Chat rappresentanti'), pallino: nonLettiInChat(app.inbox) }] : []),
         ...(gruppiDiLavoro(app.meta).some((g) => !g.work!.closed) ? [{ id: 'lavori', icona: 'persone' as const, nome: t('Gruppi di lavoro') }] : []),
         { id: 'impostazioni', icona: 'ingranaggio', nome: t('Impostazioni classe'), anche: ['persone', 'classe', 'materie', 'plugin'], stacca: true,
           pallino: app.utente?.role === 'rappresentante' ? app.meta?.pending : 0 },

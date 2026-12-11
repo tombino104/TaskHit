@@ -44,7 +44,7 @@ fn may_announce(c: &Connection, u: &AuthUser, group_id: &str) -> Result<bool, Ap
 
 /// Scrive `@{id}` al posto di `@Nome Cognome`. Restituisce il testo e chi vi compare davvero.
 /// I nomi piu' lunghi passano per primi: "@Anna Rossi" non deve diventare la menzione di "Anna".
-fn mark_mentions(text: &str, mut people: Vec<(String, String)>) -> (String, Vec<String>) {
+pub(crate) fn mark_mentions(text: &str, mut people: Vec<(String, String)>) -> (String, Vec<String>) {
     people.sort_by_key(|(_, name)| std::cmp::Reverse(name.len()));
     let mut out = text.to_owned();
     let mut found = vec![];

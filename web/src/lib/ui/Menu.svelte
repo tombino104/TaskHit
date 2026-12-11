@@ -5,6 +5,7 @@
   import Avatar from './Avatar.svelte';
   import Crea from './Crea.svelte';
   import { gruppiPerAnnunci } from '../annunci';
+  import { nonLettiInChat } from '../chat';
   import { app } from '../store.svelte';
   import { rotta } from '../router.svelte';
   import { stato } from '../schermate/vistaCalendario.svelte';
@@ -16,6 +17,8 @@
   /** Chi può anche scrivere annunci prima sceglie cosa creare; per gli altri il «+» apre subito l'evento. */
   const sceglie = $derived(gruppiPerAnnunci(app.utente, app.meta).length > 0);
   let crea = $state(false);
+  /** Sul telefono la chat dei rappresentanti si apre dall'Inbox: i suoi messaggi nuovi contano lì. */
+  const daLeggere = $derived(app.inbox.unread + nonLettiInChat(app.inbox));
   const gestione: Voce[] = [
     { id: 'persone', nome: t('Persone'), icona: 'profilo' },
     { id: 'backup', nome: t('Backup'), icona: 'aggiorna' },
@@ -33,8 +36,8 @@
   <a href="#/{v.id}" aria-current={rotta.nome === v.id ? 'page' : undefined}>
     {#if v.id === 'profilo' && !admin}<span class="foto" class:attiva={rotta.nome === 'profilo'}><Avatar nome={app.utente?.display_name ?? ''} persona={app.utente?.id} size={26} tono="neutro" /></span>
     {:else}<Icona nome={v.icona} spessore={rotta.nome === v.id ? 1.6 : 1.5} />{/if}{v.nome}
-    {#if v.id === 'inbox' && app.inbox.unread && rotta.nome !== 'inbox'}
-      <span class="conta"><span class="nascosto">{t('Non lette:')} </span>{app.inbox.unread > 99 ? '99+' : app.inbox.unread}</span>
+    {#if v.id === 'inbox' && daLeggere && rotta.nome !== 'inbox'}
+      <span class="conta"><span class="nascosto">{t('Non lette:')} </span>{daLeggere > 99 ? '99+' : daLeggere}</span>
     {:else if v.id === 'persone' && app.meta?.pending && rotta.nome !== 'persone'}
       <span class="conta"><span class="nascosto">{t('Richieste in attesa:')} </span>{app.meta.pending}</span>
     {:else if v.id === 'profilo' && !admin && app.meta?.pending && rotta.nome !== 'profilo'}

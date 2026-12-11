@@ -16,6 +16,7 @@
     ['added', t('Nuovi eventi pubblici'), t('Quando qualcuno aggiunge un evento per la classe')],
     ['changed', t('Modifiche ed eliminazioni'), t('Date, orari o eventi annullati')],
     ['announcements', t('Annunci'), t('Quelli importanti e quelli che ti menzionano arrivano sempre')],
+    ['chat', t('Chat rappresentanti'), t('I messaggi degli altri rappresentanti; le menzioni arrivano sempre')],
     ['reminders', t('Promemoria'), t('Gli avvisi che imposti su ogni evento')],
     ['proposals', t('Proposte'), t('Richieste da approvare ed esito delle tue')],
     ['quiet', t('Non disturbare'), t('Dalle 22:00 alle 07:00 le novità aspettano il mattino, tranne gli annunci importanti')],
@@ -43,8 +44,8 @@
     {/if}
     {#if notifiche.preferenze}
       {@const p = notifiche.preferenze}
-      {#each VOCI as [id, nome, descrizione] (id)}
-        <Interruttore {nome} {descrizione} attivo={p[id]} disabilitato={!notifiche.attive || !app.online}
+      {#each VOCI.filter(([id]) => id !== 'chat' || app.utente?.role === 'rappresentante') as [id, nome, descrizione] (id)}
+        <Interruttore {nome} {descrizione} attivo={p[id] ?? true} disabilitato={!notifiche.attive || !app.online}
           onchange={(v) => esegui(() => salvaPreferenze({ ...$state.snapshot(p), [id]: v }))} />
       {/each}
     {/if}

@@ -854,3 +854,10 @@ export async function leggiTutto(): Promise<void> {
   await api.leggiTutto();
   await sincronizza();
 }
+
+/** La chat dei rappresentanti letta fino a `ultimo`: il conteggio nel menù si azzera subito. */
+export async function chatLetta(gruppo: string, ultimo: number): Promise<void> {
+  const c = app.inbox.chats?.find((x) => x.group_id === gruppo);
+  if (c) { c.unread = 0; c.mentioned = false; }
+  if (app.online) await api.chatLetta(gruppo, ultimo).catch(() => {});
+}

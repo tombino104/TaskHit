@@ -3,6 +3,7 @@ pub mod appunti;
 pub mod api;
 pub mod auth;
 pub mod backup;
+pub mod chat;
 pub mod common;
 pub mod config;
 pub mod db;

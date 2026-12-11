@@ -201,7 +201,8 @@ async fn inbox(State(st): State<AppState>, user: AuthUser) -> Result<Json<Value>
             let to_approve = pending(c, &user)?.iter().filter(|p| p["can_decide"] == true).count();
             let announcements = crate::announcements::list(c, &user)?;
             unread += announcements.iter().filter(|a| a["read"] == false).count();
-            Ok(json!({ "items": items, "unread": unread, "to_approve": to_approve, "announcements": announcements }))
+            let chats = crate::chat::summaries(c, &user)?;
+            Ok(json!({ "items": items, "unread": unread, "to_approve": to_approve, "announcements": announcements, "chats": chats }))
         })
         .await?;
     Ok(Json(res))

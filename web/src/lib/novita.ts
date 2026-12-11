@@ -6,11 +6,10 @@ import { t } from './i18n';
  * Se la versione non cambia, dopo l'aggiornamento non compare niente.
  */
 export const NOVITA = {
-  versione: '0.39.0',
+  versione: '0.40.0',
   righe: (): string[] => [
-    t('Ogni evento ha il suo riquadro «Appunti»: li scrivi e li vedi solo tu.'),
-    t('La frase di «Oggi» nomina la prossima verifica.'),
-    t('Su computer «Oggi» ha due colonne: orario, grafico e materie di domani a sinistra, eventi a destra.'),
+    t('I rappresentanti hanno una chat tutta loro, una per classe: solo testo, con le menzioni @.'),
+    t('La leggono e la scrivono solo i rappresentanti, quando nella classe sono almeno due.'),
   ],
 };
 

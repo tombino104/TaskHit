@@ -1,6 +1,9 @@
 // Annunci e menzioni: le funzioni pure dietro la bacheca.
 import type { Annuncio, Gruppo, Me, Membro, Meta } from './api';
 
+/** Basta il nome: le menzioni valgono per gli annunci e per la chat dei rappresentanti. */
+type Persona = Pick<Membro, 'id' | 'name'>;
+
 /** Dove si può scrivere un annuncio: solo il rappresentante, nei gruppi stabili di cui fa parte. */
 export const gruppiPerAnnunci = (utente: Pick<Me, 'role'> | null | undefined, meta: Pick<Meta, 'groups'> | null | undefined): Gruppo[] =>
   utente?.role === 'rappresentante' ? (meta?.groups.filter((g) => g.mine && !g.work) ?? []) : [];
@@ -9,7 +12,7 @@ export const gruppiPerAnnunci = (utente: Pick<Me, 'role'> | null | undefined, me
 export const storto = (id: string): number => ([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 5 - 2) * .45;
 
 /** Il testo a pezzi, con le menzioni da evidenziare. I nomi più lunghi hanno la precedenza. */
-export function pezzi(testo: string, menzioni: Membro[]): { testo: string; chi?: string }[] {
+export function pezzi(testo: string, menzioni: Persona[]): { testo: string; chi?: string }[] {
   const nomi = [...menzioni].sort((a, b) => b.name.length - a.name.length);
   const out: { testo: string; chi?: string }[] = [];
   let fermo = 0;
@@ -34,7 +37,7 @@ export function menzioneInCorso(testo: string, cursore: number): { da: number; c
 }
 
 /** Chi proporre: il nome o il cognome iniziano con quello che si è scritto. */
-export function suggerimenti(membri: Membro[], cerca: string, massimo = 6): Membro[] {
+export function suggerimenti<M extends Persona>(membri: M[], cerca: string, massimo = 6): M[] {
   const c = semplice(cerca);
   return membri
     .filter((m) => { const n = semplice(m.name); return n.startsWith(c) || n.split(/\s+/).some((p) => p.startsWith(c)); })
@@ -50,5 +53,5 @@ export function inserisciMenzione(testo: string, da: number, cursore: number, no
 }
 
 /** Le persone ancora menzionate nel testo: cancellando il nome, la menzione sparisce. */
-export const menzionati = (testo: string, membri: Membro[]): string[] =>
+export const menzionati = (testo: string, membri: Persona[]): string[] =>
   [...new Set(pezzi(testo, membri).flatMap((p) => p.chi ?? []))];

@@ -35,6 +35,8 @@
     archivio: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v10.500h14V9M10 13h4"/>',
     comprimi: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.500v15M16 9.500L13.500 12l2.500 2.500"/>',
     espandi: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.500v15M13.500 9.500L16 12l-2.500 2.500"/>',
+    chat: '<path d="M4.5 5h15v10.500H10L5.500 19.500V15.500h-1z"/><path d="M8 9h8M8 12h5"/>',
+    invia: '<path d="M4 11.500L20 4l-6.500 16-2.500-6.500z"/><path d="M11 13.500L20 4"/>',
   };
   export type NomeIcona = keyof typeof ICONE;
 </script>

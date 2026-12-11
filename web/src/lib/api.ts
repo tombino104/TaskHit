@@ -240,8 +240,20 @@ export interface Annuncio {
   mentions: Membro[]; can_delete: boolean;
 }
 export interface NuovoAnnuncio { group_id: string; text: string; important: boolean; mentions: string[] }
-/** `announcements` manca nelle copie salvate sul dispositivo prima della 0.15. */
-export interface Inbox { items: Notifica[]; unread: number; to_approve: number; announcements?: Annuncio[] }
+/** Una chat dei rappresentanti, come la riassume l'Inbox. */
+export interface ChatInBreve {
+  group_id: string; name: string; unread: number; /** Qualcuno ti ha menzionato nei messaggi non letti. */ mentioned: boolean;
+  last_at: number | null; members: { id: string; name: string }[];
+}
+export interface MessaggioChat {
+  id: number; at: number; mine: boolean; author: { id: string; name: string }; text: string; mentions: { id: string; name: string }[];
+}
+export interface PaginaChat {
+  group_id: string; name: string; more: boolean; /** L'ultimo messaggio letto da te. */ read_id: number;
+  members: { id: string; name: string }[]; messages: MessaggioChat[];
+}
+/** `announcements` manca nelle copie salvate sul dispositivo prima della 0.15, `chats` prima della 0.40. */
+export interface Inbox { items: Notifica[]; unread: number; to_approve: number; announcements?: Annuncio[]; chats?: ChatInBreve[] }
 export interface Proposta {
   id: string; kind: TipoProposta; event_id: string | null; note: string | null; created_at: number;
   proposer: { id: string; name: string; role: Ruolo }; data: DatiPubblici; current: DatiPubblici | null; can_decide: boolean; stale: boolean;
@@ -273,7 +285,7 @@ export interface Dispositivo {
 export type StileGrafico = 'linea' | 'blocchi';
 export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; filters?: Filtri; /** La versione di cui si sono già lette le novità. */ news?: string }
 
-export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; quiet: boolean }
+export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; /** Dalla 0.40. */ chat?: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }
 
 type Ok = { ok: boolean };
@@ -359,6 +371,11 @@ export const api = {
   eliminaAppunti: (eventId: string) => call<Ok>('POST', `/api/appunti/${id(eventId)}/delete`, {}),
   salvaOrario: (rows: RigaOrario[]) => call<Ok>('PUT', '/api/timetable', { rows }),
   inbox: () => letta<Inbox>('/api/inbox'),
+  chat: (groupId: string) => letta<PaginaChat>(`/api/chat/${id(groupId)}`),
+  chatPrecedenti: (groupId: string, prima: number) => call<PaginaChat>('GET', `/api/chat/${id(groupId)}?before=${prima}`),
+  scriviInChat: (groupId: string, text: string, mentions: string[]) => call<{ id: number }>('POST', `/api/chat/${id(groupId)}`, { text, mentions }),
+  chatLetta: (groupId: string, ultimo: number) => call<Ok>('POST', `/api/chat/${id(groupId)}/read`, { id: ultimo }),
+  eliminaMessaggio: (messaggio: number) => call<Ok>('POST', `/api/chat/messages/${messaggio}/delete`, {}),
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),
   eliminaAnnuncio: (announcementId: string) => call<Ok>('POST', `/api/announcements/${id(announcementId)}/delete`, {}),
   leggiTutto: () => call<Ok>('POST', '/api/inbox/read', {}),

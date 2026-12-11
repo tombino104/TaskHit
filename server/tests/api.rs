@@ -2380,3 +2380,51 @@ async fn only_what_changed_is_sent_again() {
     let (s, h, b) = send(&c.app, Method::GET, "/api/events", None, &[("cookie", &anna)]).await;
     assert_eq!((s, h.get("x-versione"), b["events"].as_array().unwrap().len()), (StatusCode::OK, None, 3));
 }
+
+#[tokio::test]
+async fn the_representatives_chat_is_theirs_only() {
+    let c = Classe::nuova().await;
+    let (gid, giulia) = c.iscrivi("giulia", "rappresentante", 2).await;
+    let (_, carla) = c.iscrivi("carla", "alunno", 5).await;
+    let chat = format!("/api/chat/{}", c.group);
+    // Con un solo rappresentante la chat non c'e'.
+    assert_eq!(c.get(&chat, &giulia).await.0, StatusCode::NOT_FOUND);
+    assert!(c.get("/api/inbox", &giulia).await.1["chats"].as_array().unwrap().is_empty());
+
+    let (mid, marco) = c.iscrivi("marco", "rappresentante", 6).await;
+    let (s, b) = c.get(&chat, &giulia).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let marco_name = b["members"].as_array().unwrap().iter().find(|m| m["id"] == mid.as_str()).unwrap()["name"].as_str().unwrap().to_owned();
+    let text = format!("@{marco_name} domani ci vediamo?");
+    let (s, b) = c.post(&chat, json!({"text": text, "mentions": [mid]}), &giulia).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let first = b["id"].as_i64().unwrap();
+
+    // Solo i rappresentanti: non un alunno della classe, non l'admin.
+    assert_eq!(c.get(&chat, &carla).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(c.post(&chat, json!({"text":"ciao"}), &carla).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.get(&chat, &c.admin).await.0, StatusCode::NOT_FOUND);
+    assert!(c.get("/api/inbox", &carla).await.1["chats"].as_array().unwrap().is_empty());
+    // Si menzionano solo i rappresentanti della chat.
+    assert_eq!(c.post(&chat, json!({"text":"x", "mentions":[gid.clone() + "0"]}), &marco).await.0, StatusCode::BAD_REQUEST);
+
+    let (_, inbox) = c.get("/api/inbox", &marco).await;
+    let mine = &inbox["chats"][0];
+    assert_eq!((mine["unread"].clone(), mine["mentioned"].clone()), (json!(1), json!(true)));
+    let (_, b) = c.get(&chat, &marco).await;
+    let m = &b["messages"][0];
+    assert_eq!((m["text"].as_str().unwrap(), m["mine"].clone(), m["mentions"][0]["id"].clone()), (text.as_str(), json!(false), json!(mid)));
+
+    assert_eq!(c.post(&format!("{chat}/read"), json!({"id": first}), &marco).await.0, StatusCode::OK);
+    assert_eq!(c.get("/api/inbox", &marco).await.1["chats"][0]["unread"], json!(0));
+    // Un messaggio lo elimina solo chi l'ha scritto.
+    let del = format!("/api/chat/messages/{first}/delete");
+    assert_eq!(c.post(&del, json!({}), &marco).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(c.post(&del, json!({}), &giulia).await.0, StatusCode::OK);
+    assert!(c.get(&chat, &marco).await.1["messages"].as_array().unwrap().is_empty());
+
+    // Chi smette di essere rappresentante esce dalla chat; resta uno solo e la chat sparisce.
+    let (s, _, _) = send(&c.app, Method::PATCH, &format!("/api/users/{mid}"), Some(json!({"role":"alunno"})), &[("cookie", &c.admin)]).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(c.get(&chat, &giulia).await.0, StatusCode::NOT_FOUND);
+}

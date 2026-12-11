@@ -3,6 +3,8 @@
   import { t } from '../i18n';
   import Annunci from '../ui/Annunci.svelte';
   import Approvazioni from '../ui/Approvazioni.svelte';
+  import Icona from '../ui/Icona.svelte';
+  import { chatDisponibili } from '../chat';
   import { rotta } from '../router.svelte';
   import { app, avvisa, leggiTutto, messaggio, segnaNotifica, svuotaInbox } from '../store.svelte';
   import { orologio } from '../orologio.svelte';
@@ -119,6 +121,19 @@
     </div>
   </header>
 
+  {#each chatDisponibili(app.inbox) as c (c.group_id)}
+    <!-- Sul telefono la chat dei rappresentanti si apre da qui; su computer sta nel menù laterale. -->
+    <a class="verso-chat" href="#/chat/{c.group_id}">
+      <Icona nome="chat" size={22} />
+      <span class="voce">
+        <strong>{t('Chat rappresentanti')}{#if chatDisponibili(app.inbox).length > 1} · {c.name}{/if}</strong>
+        <span>{c.mentioned ? t('Qualcuno ti ha menzionato') : c.unread === 1 ? t('1 messaggio nuovo') : c.unread ? t('{n} messaggi nuovi', { n: c.unread }) : t('Solo per i rappresentanti della classe')}</span>
+      </span>
+      {#if c.unread}<span class="pallino">{c.unread > 99 ? '99+' : c.unread}</span>{/if}
+      <Icona nome="destra" size={18} />
+    </a>
+  {/each}
+
   <nav aria-label={t('Sezioni inbox')} class="schede">
     <a href="#/inbox" aria-current={scheda === 'notifiche' ? 'page' : undefined}>{t('Notifiche')} {#if novita > 0}<span class="pallino">{novita}</span>{/if}</a>
     <a href="#/inbox/annunci" aria-current={scheda === 'annunci' ? 'page' : undefined}>{t('Bacheca')} {#if annunciNuovi}<span class="pallino">{annunciNuovi}</span>{/if}</a>
@@ -208,5 +223,10 @@
   s { color: var(--attenuato); }
   strong { font-weight: 500; }
   .chi { font-size: var(--t-s); color: var(--attenuato); }
+  .verso-chat { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--filetto); border-radius: 14px; }
+  .verso-chat .voce { flex: 1; }
+  .verso-chat strong { font-weight: 600; }
+  .verso-chat .voce > span { font-size: var(--t-s); color: var(--inchiostro-2); }
+  @media (min-width: 900px) { .verso-chat { display: none; } }
   .vuoto { padding: 18px 0; font-size: var(--t-m); color: var(--attenuato); text-wrap: pretty; }
 </style>
