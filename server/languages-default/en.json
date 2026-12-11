@@ -104,9 +104,9 @@
   "Oggi hai {n} verifiche.": "You have {n} tests today.",
   "Oggi hai {n} impegni, tra cui una verifica.": "You have {n} things on today, including a test.",
   "Oggi hai {n} impegni, tra cui {v} verifiche.": "You have {n} things on today, including {v} tests.",
-  "Domani": "Tomorrow",
-  "{quando} ci sono {n} verifiche.": "{quando} there are {n} tests.",
-  "{quando} c'è una verifica.": "{quando} there is a test.",
+  "domani": "tomorrow",
+  "Prossima verifica: {titolo}, {quando}.": "Next test: {titolo}, {quando}.",
+  "Prossima interrogazione: {titolo}, {quando}.": "Next oral exam: {titolo}, {quando}.",
   "—": "—",
   "il titolo": "the title",
   "la data": "the date",
@@ -429,6 +429,8 @@
   "un link non è valido: deve essere un indirizzo http o https": "a link is not valid: it must be an http or https address",
   "il nome di un link è troppo lungo": "a link name is too long",
   "Ogni evento ha il suo riquadro «Appunti»: li scrivi e li vedi solo tu.": "Every event has its own «Notes» box: only you write and see them.",
+  "La frase di «Oggi» nomina la prossima verifica.": "The sentence on «Today» names your next test.",
+  "Su computer «Oggi» ha due colonne: orario, grafico e materie di domani a sinistra, eventi a destra.": "On a computer «Today» has two columns: timetable, chart and tomorrow’s subjects on the left, events on the right.",
   "Mostra tutto": "Show everything",
   "Togli la spunta a ciò che non vuoi vedere. La scelta resta salvata nel tuo account.": "Untick what you don’t want to see. Your choice is saved in your account.",
   "Alcuni eventi sono nascosti dai filtri": "Some events are hidden by your filters",
@@ -1232,6 +1234,10 @@
   "Solo per te: nessun altro li vede.": "Just for you: nobody else sees them.",
   "Modifica appunti": "Edit notes",
   "Aggiungi appunti": "Add notes",
-  "hai raggiunto il numero massimo di appunti": "you have reached the maximum number of notes"
+  "hai raggiunto il numero massimo di appunti": "you have reached the maximum number of notes",
+  "Orario di oggi": "Today’s timetable",
+  "Tutto l’orario": "Full timetable",
+  "Materie di domani": "Tomorrow’s subjects",
+  "Materie di {giorno}": "{giorno}’s subjects"
  }
 }

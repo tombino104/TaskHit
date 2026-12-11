@@ -5,11 +5,12 @@
   import Fasce from '../ui/Fasce.svelte';
   import Sblocco from '../ui/Sblocco.svelte';
   import TurniAperti from '../ui/TurniAperti.svelte';
+  import Grafico from '../ui/Grafico.svelte';
   import { app } from '../store.svelte';
-  import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, perGiorno } from '../events';
+  import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, parti, perGiorno, pesaNelGrafico } from '../events';
   import { stato } from './vistaCalendario.svelte';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
-  import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, settimana, dataLunga, daChiave } from '../dates';
+  import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, piuGiorni, settimana, dataLunga, daChiave } from '../dates';
   import { orologio } from '../orologio.svelte';
 
   const adesso = $derived(orologio.adesso);
@@ -21,7 +22,42 @@
   const LINEE = 4;
   const linee = $derived(fasce(visibili, settimana(adesso).map(chiave)));
   const righe = $derived(Math.min(LINEE, linee.reduce((n, f) => Math.max(n, f.riga + 1), 0)));
-  const prossimi = $derived([...giorni.keys()].filter((k) => k > oggi).sort().slice(0, 2));
+  const dopo = $derived([...giorni.keys()].filter((k) => k > oggi).sort());
+  // Sul telefono bastano due giorni, e solo se oggi non c'è niente; sul computer c'è posto per più giorni.
+  const prossimi = $derived(dopo.slice(0, 6));
+
+  // --- Solo computer: lo spazio a sinistra si riempie con orario, grafico e materie di domani ---
+  const sett = $derived(settimana(adesso));
+  const graficoAttivo = $derived(!!app.meta?.plugins.grafico.user && !!app.meta.plugins.grafico.instance);
+  const colonne = $derived(sett.map((d) => {
+    const l = (giorni.get(chiave(d)) ?? []).filter((e) => pesaNelGrafico(app.meta, e));
+    return { etichetta: giornoBreve(d), nome: dataLunga(d), oggi: chiave(d) === oggi, ...parti(app.meta, l) };
+  }));
+  const materie = $derived(app.meta?.tags.filter((m) => !m.mia) ?? []);
+  /** Le lezioni di un giorno (lunedì = 0): una per ora, con l'aula se c'è. */
+  function lezioni(giorno: number) {
+    return (app.orario?.rows ?? []).flatMap((r) => {
+      const [id = '', ...aula] = (r.cells[giorno] ?? '').split('|');
+      const m = materie.find((x) => x.id === id);
+      return m ? [{ ora: r.label, quando: r.time, nome: m.name, colore: m.color, aula: aula.join('|') }] : [];
+    });
+  }
+  const indiceOggi = $derived((adesso.getDay() + 6) % 7);
+  const lezioniOggi = $derived(indiceOggi < 6 ? lezioni(indiceOggi) : []);
+  /** Il prossimo giorno di scuola con lezioni: di solito domani, il lunedì dopo il fine settimana. */
+  const prossimoGiorno = $derived.by(() => {
+    for (let i = 1; i <= 7; i++) {
+      const d = piuGiorni(adesso, i), idx = (d.getDay() + 6) % 7;
+      if (idx < 6 && lezioni(idx).length) return { i, d, idx };
+    }
+    return null;
+  });
+  const materieDopo = $derived.by(() => {
+    if (!prossimoGiorno) return [];
+    const viste = new Map<string, { nome: string; colore: string }>();
+    for (const l of lezioni(prossimoGiorno.idx)) viste.set(l.nome, { nome: l.nome, colore: l.colore });
+    return [...viste.values()];
+  });
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const testata = $derived(
     [classe ?? app.meta?.settings.instance_name, app.meta?.settings.school_year && t('A.S. {anno}', { anno: app.meta.settings.school_year })].filter(Boolean).join(' · '),
@@ -29,6 +65,7 @@
 </script>
 
 <div class="schermata con-menu oggi">
+  <div class="sinistra">
   <header>
     <div class="alto">
       <span class="marchio">TaskHit</span>
@@ -70,6 +107,35 @@
   {#if righe}<div class="linee"><Fasce {linee} massimo={LINEE} /></div>{/if}
   </div>
 
+  <div class="pannello solo-pc">
+    {#if lezioniOggi.length}
+      <section aria-label={t('Orario di oggi')}>
+        <h2 class="dato occhiello"><span>{t('Orario di oggi')}</span><a href="#/orario">{t('Tutto l’orario')}</a></h2>
+        <ul class="lezioni">
+          {#each lezioniOggi as l, i (i)}
+            <li><span class="mono ora">{l.quando || l.ora}</span><i class="quadratino" style:background={l.colore}></i><span class="nome">{l.nome}</span>{#if l.aula}<span class="tenue aula">{l.aula}</span>{/if}</li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if graficoAttivo}
+      <section aria-label={t('Plugin: carico della settimana')}>
+        <h2 class="dato occhiello"><span>{t('Plugin · Carico della settimana')}</span></h2>
+        <Grafico {colonne} periodo="questa settimana" altezza={96} assi={false} blocchi={app.grafico === 'blocchi'} />
+      </section>
+    {/if}
+    {#if prossimoGiorno && materieDopo.length}
+      <section aria-label={prossimoGiorno.i === 1 ? t('Materie di domani') : t('Materie di {giorno}', { giorno: nomeGiorno(prossimoGiorno.d) })}>
+        <h2 class="dato occhiello"><span>{prossimoGiorno.i === 1 ? t('Materie di domani') : t('Materie di {giorno}', { giorno: nomeGiorno(prossimoGiorno.d) })}</span></h2>
+        <ul class="materie">
+          {#each materieDopo as m (m.nome)}<li><i class="quadratino" style:background={m.colore}></i>{m.nome}</li>{/each}
+        </ul>
+      </section>
+    {/if}
+  </div>
+  </div>
+
+  <div class="destra">
   <TurniAperti />
 
   <Sblocco />
@@ -84,14 +150,16 @@
     {/each}
   </section>
 
-  {#if !diOggi.length}
-    {#each prossimi as k (k)}
+  {#each prossimi as k, n (k)}
+    <!-- Sul telefono solo i primi due giorni e solo se oggi è libero. -->
+    <div class="futuro" class:solo-pc={!!diOggi.length || n >= 2}>
       <section class="lista">
         <h2 class="dato occhiello"><span>{dataLunga(daChiave(k))}</span><span>{giorni.get(k)!.length}</span></h2>
         {#each giorni.get(k)! as e (e.id)}<RigaEvento evento={e} />{/each}
       </section>
-    {/each}
-  {/if}
+    </div>
+  {/each}
+  </div>
 </div>
 
 <style>
@@ -120,5 +188,26 @@
   .lista { display: flex; flex-direction: column; }
   h2.occhiello { padding-bottom: 4px; }
   .vuoto { padding: 18px 0; font-size: var(--t-m); color: var(--attenuato); }
-  @media (min-width: 900px) { .alto { display: none; } }
+  .sinistra, .destra, .futuro { display: contents; }
+  .solo-pc { display: none; }
+  .pannello section { display: flex; flex-direction: column; gap: 8px; }
+  .occhiello a { color: var(--inchiostro-2); }
+  .lezioni, .materie { list-style: none; margin: 0; padding: 0; }
+  .lezioni li { display: flex; align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid var(--filetto); font-size: var(--t-m); }
+  .lezioni .ora { width: 48px; font-size: var(--t-xs); color: var(--attenuato); }
+  .lezioni .nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .lezioni .aula { font-size: var(--t-s); }
+  .materie { display: flex; flex-wrap: wrap; gap: 8px; }
+  .materie li { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--filetto); font-size: var(--t-m); }
+  .quadratino { width: 9px; height: 9px; flex: none; display: inline-block; }
+  @media (min-width: 900px) {
+    .alto { display: none; }
+    /* Due colonne: a sinistra la giornata e gli strumenti, a destra gli eventi (anche quelli dei giorni dopo). */
+    .schermata.oggi { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
+    .sinistra, .destra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .futuro { display: block; }
+    .solo-pc { display: flex; flex-direction: column; }
+    .futuro.solo-pc { display: block; }
+    .pannello { gap: 24px; padding-top: 8px; }
+  }
 </style>

@@ -2,7 +2,7 @@
 import { t } from './i18n';
 import { testoLink } from './link';
 import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, Turni, VoceStoria } from './api';
-import { chiave, chiaveDi, daSecondi, dataBreve, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
+import { chiave, chiaveDi, daSecondi, dataBreve, dataLunga, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
 /** Un evento pronto da mostrare: per quelli privati i campi arrivano dalla decifratura. */
 export interface Evento extends Campi {
@@ -263,12 +263,15 @@ export function fraseOggi(eventi: Evento[], meta: Meta | null, adesso: Date): st
     : v === 0 ? (n === 1 ? t('Oggi hai un impegno.') : t('Oggi hai {n} impegni.', { n: inParole(n) }))
     : v === 1 ? t('Oggi hai {n} impegni, tra cui una verifica.', { n: inParole(n) })
     : t('Oggi hai {n} impegni, tra cui {v} verifiche.', { n: inParole(n), v: inParole(v) });
-  const prossimi = Array.from({ length: 6 }, (_, i) => piuGiorni(adesso, i + 1));
-  const quando = (d: Date, i: number) => (i === 0 ? t('Domani') : maiuscola(nomeGiorno(d)));
-  const pieno = prossimi.findIndex((d) => verifiche(chiave(d)) >= 2);
-  if (pieno >= 0) return `${prima} ${t('{quando} ci sono {n} verifiche.', { quando: quando(prossimi[pieno]!, pieno), n: inParole(verifiche(chiave(prossimi[pieno]!))) })}`;
-  const primaVerifica = prossimi.findIndex((d) => verifiche(chiave(d)) === 1);
-  if (primaVerifica >= 0) return `${prima} ${t("{quando} c'è una verifica.", { quando: quando(prossimi[primaVerifica]!, primaVerifica) })}`;
+  // Dopo, la prossima verifica o interrogazione, qualunque giorno sia: la più vicina, non il giorno più pieno.
+  const importante = (e: Evento) => { const n = tipoDi(meta, e.label_id)?.name ?? ''; return n.startsWith('Verifica') ? 'verifica' : n.startsWith('Interrogazione') ? 'interrogazione' : null; };
+  for (let i = 1; i <= 14; i++) {
+    const d = piuGiorni(adesso, i);
+    const e = (giorni.get(chiave(d)) ?? []).filter((x) => importante(x) && !aCasa(meta, x)).sort((x, y) => x.starts_at - y.starts_at)[0];
+    if (!e) continue;
+    const quando = i === 1 ? t('domani') : i <= 6 ? nomeGiorno(d) : dataLunga(d).toLowerCase();
+    return `${prima} ${importante(e) === 'verifica' ? t('Prossima verifica: {titolo}, {quando}.', { titolo: e.title, quando }) : t('Prossima interrogazione: {titolo}, {quando}.', { titolo: e.title, quando })}`;
+  }
   return prima;
 }
 

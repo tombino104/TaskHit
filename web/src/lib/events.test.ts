@@ -69,8 +69,13 @@ describe('eventi', () => {
     expect([...perGiorno(lista)].map(([k, l]) => [k, l.length])).toEqual([['2026-11-24', 1], ['2026-11-26', 2]]);
   });
   it('riassume la giornata', () => {
-    expect(fraseOggi(lista, meta, D.daChiave('2026-11-24'))).toBe('Oggi hai un impegno. Giovedì ci sono due verifiche.');
+    expect(fraseOggi(lista, meta, D.daChiave('2026-11-24'))).toBe('Oggi hai un impegno. Prossima verifica: b, giovedì.');
     expect(fraseOggi([], meta, D.daChiave('2026-11-24'))).toBe('Oggi non hai impegni.');
+  });
+  it('nomina la verifica più vicina, non il giorno con più verifiche', () => {
+    const l = [evento('Storia', '2026-11-25'), evento('Mate', '2026-11-27'), evento('Latino', '2026-11-27')];
+    expect(fraseOggi(l, meta, D.daChiave('2026-11-24'))).toBe('Oggi non hai impegni. Prossima verifica: Storia, domani.');
+    expect(fraseOggi([evento('Fisica', '2026-12-04')], meta, D.daChiave('2026-11-24'))).toBe('Oggi non hai impegni. Prossima verifica: Fisica, venerdì 4 dicembre.');
   });
   it('dice subito se oggi ci sono verifiche', () => {
     expect(fraseOggi(lista, meta, D.daChiave('2026-11-26'))).toBe('Oggi hai due verifiche.');
