@@ -14,7 +14,7 @@ storage:
   dataRoot: data
 category: productivity
 name: TaskHit
-version: "0.37.1"
+version: "0.40.0"
 tagline: Il calendario condiviso della classe
 description: >-
   Serve un indirizzo HTTPS: aperta in http:// l'app non permette di creare account né di accedere. Al primo avvio crea subito l'account amministratore: il setup è bloccato per chi arriva dal tunnel Cloudflare finché non lo abiliti nella configurazione.
@@ -24,7 +24,7 @@ description: >-
 
 
   La password non lascia mai il dispositivo. Conserva la chiave di recupero che ti viene mostrata alla creazione dell'account: senza di essa e senza la password i dati privati non sono recuperabili.
-releaseNotes: "Novità 0.37.1: togliendo la spunta a Vacanze, Stage e simili quei giorni spariscono davvero dal calendario e da Oggi; sul telefono le materie del mese stanno in due righe che scorrono di lato, così il giorno scelto si vede subito. Dalla 0.37: agli eventi si possono aggiungere link a slide, documenti, video e altre pagine, con un nome facoltativo. La sezione Note è stata tolta: aggiornando, note e allegati vengono cancellati per sempre dal server, quindi chi vuole conservarli li deve scaricare prima. I backup già fatti li contengono ancora."
+releaseNotes: "Novità 0.40.0: i rappresentanti hanno una chat tutta loro, una per classe, solo testo con le menzioni @; la leggono e la scrivono solo loro, quando nella classe sono almeno due. Novità 0.39.0: sotto la data «Oggi» nomina la prossima verifica o interrogazione; su computer «Oggi» ha due colonne, con orario, grafico e materie di domani a sinistra. Novità 0.38.0: ogni evento ha il riquadro «Appunti», solo testo con grassetto, corsivo, sottolineato, barrato ed elenco puntato, visibile solo a chi lo scrive e cifrato sul dispositivo."
 
 developer: Lorenzo
 website: https://github.com/tombino104/taskhit
