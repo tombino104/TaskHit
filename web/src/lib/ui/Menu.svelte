@@ -17,7 +17,7 @@
   /** Chi può anche scrivere annunci prima sceglie cosa creare; per gli altri il «+» apre subito l'evento. */
   const sceglie = $derived(gruppiPerAnnunci(app.utente, app.meta).length > 0);
   let crea = $state(false);
-  /** Sul telefono la chat dei rappresentanti si apre dall'Inbox: i suoi messaggi nuovi contano lì. */
+  /** Sul telefono la chat dei rappresentanti si apre da «Oggi» e dall'Inbox: i suoi messaggi nuovi contano anche qui. */
   const daLeggere = $derived(app.inbox.unread + nonLettiInChat(app.inbox));
   const gestione: Voce[] = [
     { id: 'persone', nome: t('Persone'), icona: 'profilo' },

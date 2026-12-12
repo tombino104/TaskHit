@@ -12,6 +12,7 @@
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, piuGiorni, settimana, dataLunga, daChiave } from '../dates';
   import { orologio } from '../orologio.svelte';
+  import { chatDisponibili, nonLettiInChat } from '../chat';
 
   const adesso = $derived(orologio.adesso);
   const oggi = $derived(chiave(adesso));
@@ -58,6 +59,9 @@
     for (const l of lezioni(prossimoGiorno.idx)) viste.set(l.nome, { nome: l.nome, colore: l.colore });
     return [...viste.values()];
   });
+  // Sul telefono la chat dei rappresentanti si apre dall'icona in alto, accanto a cerca e orario.
+  const chats = $derived(chatDisponibili(app.inbox));
+  const nuoviInChat = $derived(nonLettiInChat(app.inbox));
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   const testata = $derived(
     [classe ?? app.meta?.settings.instance_name, app.meta?.settings.school_year && t('A.S. {anno}', { anno: app.meta.settings.school_year })].filter(Boolean).join(' · '),
@@ -70,6 +74,12 @@
     <div class="alto">
       <span class="marchio">TaskHit</span>
       <div class="azioni">
+        {#if chats.length}
+          <a href="#/chat{chats.length === 1 ? `/${chats[0]!.group_id}` : ''}" class="tondo verso-chat"
+             aria-label="{t('Chat rappresentanti')}{nuoviInChat ? `, ${nuoviInChat === 1 ? t('1 messaggio nuovo') : t('{n} messaggi nuovi', { n: nuoviInChat })}` : ''}">
+            <Icona nome="chat" />{#if nuoviInChat}<span class="conta" aria-hidden="true">{nuoviInChat > 99 ? '99+' : nuoviInChat}</span>{/if}
+          </a>
+        {/if}
         <a href="#/cerca" class="tondo" aria-label={t('Cerca')}><Icona nome="cerca" /></a>
         <a href="#/orario" class="tondo" aria-label={t('Orario')}><Icona nome="orologio" /></a>
       </div>
@@ -167,6 +177,8 @@
   header { display: flex; flex-direction: column; gap: 8px; }
   .alto { display: flex; align-items: center; justify-content: space-between; }
   .azioni { display: flex; align-items: center; gap: 4px; }
+  .verso-chat { position: relative; }
+  .verso-chat .conta { position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accento); color: var(--su-accento); font-size: var(--t-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
   .striscia { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--inchiostro); border-bottom: 1px solid var(--filetto); padding: 6px 0; }
   .apertura { display: flex; flex-direction: column; gap: 6px; }
   h1 { font-size: clamp(62px, 20vw, 78px); line-height: .88; letter-spacing: -.015em; }

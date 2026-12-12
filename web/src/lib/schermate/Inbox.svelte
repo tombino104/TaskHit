@@ -122,7 +122,7 @@
   </header>
 
   {#each chatDisponibili(app.inbox) as c (c.group_id)}
-    <!-- Sul telefono la chat dei rappresentanti si apre da qui; su computer sta nel menù laterale. -->
+    <!-- Sul telefono la chat dei rappresentanti si apre da qui e dal fumetto in «Oggi»; su computer sta nel menù laterale. -->
     <a class="verso-chat" href="#/chat/{c.group_id}">
       <Icona nome="chat" size={22} />
       <span class="voce">

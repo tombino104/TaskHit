@@ -10,6 +10,7 @@ export const NOVITA = {
   righe: (): string[] => [
     t('I rappresentanti hanno una chat tutta loro, una per classe: solo testo, con le menzioni @.'),
     t('La leggono e la scrivono solo i rappresentanti, quando nella classe sono almeno due.'),
+    t('Sul telefono si apre dal fumetto in alto in «Oggi»; sul computer dal menù a sinistra.'),
   ],
 };
 
