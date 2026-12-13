@@ -6,6 +6,8 @@
   import { app, avvisa, messaggio, sincronizza } from '../store.svelte';
   import { onMount } from 'svelte';
   import { giornoBreve } from '../dates';
+  import { proveInSettimana } from '../events';
+  import { orologio } from '../orologio.svelte';
 
   // Il primo gennaio 2024 era un lunedì: i nomi dei giorni seguono la lingua scelta.
   const GIORNI = Array.from({ length: 6 }, (_, i) => giornoBreve(new Date(2024, 0, 1 + i)));
@@ -32,6 +34,24 @@
       }
     }
     return g;
+  });
+  /** Verifiche e interrogazioni di questa settimana (la domenica, della prossima): un pallino sull'ora della materia. */
+  const prove = $derived(proveInSettimana(app.eventi, app.meta, orologio.adesso));
+  const prossima = $derived(orologio.adesso.getDay() === 0);
+  /** Per ogni giorno, le prove sulla prima ora della loro materia; quelle senza un'ora quel giorno vanno sul giorno. */
+  const segni = $derived.by(() => {
+    const celle = new Map<string, string[]>();
+    const giorno = new Map<number, string[]>();
+    const righe = orario?.rows ?? [];
+    for (const [d, lista] of prove) {
+      for (const e of lista) {
+        const r = righe.findIndex((x, i) => !blocchi[i]?.[d]?.salta && !!e.tag_id && leggi(x.cells[d] ?? '').id === e.tag_id);
+        const k = r >= 0 ? `${r}-${d}` : null;
+        if (k) celle.set(k, [...(celle.get(k) ?? []), e.title]);
+        else giorno.set(d, [...(giorno.get(d) ?? []), e.title]);
+      }
+    }
+    return { celle, giorno };
   });
   const classe = $derived(app.meta?.groups.find((g) => g.mine && g.kind === 'classe')?.name);
   // Lunedì = 0 … domenica = 6: oggi si evidenzia solo nei giorni di lezione.
@@ -103,14 +123,16 @@
     {#if orario.rows.length}
       <div class="tabella">
         <table>
-          <thead><tr><th scope="col"><span class="nascosto">{t('Ora')}</span></th>{#each GIORNI as g, d (g)}<th scope="col" class="dato" class:oggi={d === oggi}>{g}</th>{/each}</tr></thead>
+          <thead><tr><th scope="col"><span class="nascosto">{t('Ora')}</span></th>{#each GIORNI as g, d (g)}<th scope="col" class="dato" class:oggi={d === oggi && !prossima}>{g}{#if segni.giorno.has(d)}<span class="segno" title={segni.giorno.get(d)!.join(', ')}></span><span class="nascosto">{`, ${segni.giorno.get(d)!.join(', ')}`}</span>{/if}</th>{/each}</tr></thead>
           <tbody>
             {#each orario.rows as r, i (i)}
               <tr>
                 <th scope="row" class="mono">{r.label}{#each (r.time ?? '').split(/\s*[-–—]\s*/).filter(Boolean) as pezzo, p (p)}<span class="quando">{pezzo}</span>{/each}</th>
                 {#each blocchi[i]! as b, d (d)}
                   {#if !b.salta}
-                    <td rowspan={b.span} class:oggi={d === oggi} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
+                    {@const segno = segni.celle.get(`${i}-${d}`)}
+                    <td rowspan={b.span} class:oggi={d === oggi && !prossima} class:piena={!!materia(b.c)} style:--colore={materia(b.c)?.color}>
+                      {#if segno}<span class="segno" title={segno.join(', ')}></span><span class="nascosto">{`${segno.join(', ')}: `}</span>{/if}
                       {#if materia(b.c)}<span class="materia">{materia(b.c)!.name}</span>{#if leggi(b.c).aula}<span class="sala">{leggi(b.c).aula}</span>{/if}{/if}
                     </td>
                   {/if}
@@ -120,6 +142,16 @@
           </tbody>
         </table>
       </div>
+      {#if prove.size}
+        <div class="prove">
+          <p class="dato occhiello"><span class="segno fermo" aria-hidden="true"></span>{prossima ? t('Verifiche e interrogazioni della prossima settimana') : t('Verifiche e interrogazioni di questa settimana')}</p>
+          <ul>
+            {#each [...prove] as [d, lista] (d)}
+              {#each lista as e (e.id)}<li><a href="#/evento/{e.id}"><span class="dato quando-prova">{GIORNI[d]}</span>{e.title}</a></li>{/each}
+            {/each}
+          </ul>
+        </div>
+      {/if}
     {:else}
       <p class="vuoto">{orario.can_edit ? t('L\'orario non è ancora stato inserito. Compilalo tu.') : t('L\'orario non è ancora stato inserito. Lo compilano i rappresentanti.')}</p>
     {/if}
@@ -160,5 +192,18 @@
   td.piena { padding: 4px 3px; border: 2px solid var(--sfondo); background: color-mix(in srgb, var(--colore) 42%, var(--superficie)); font-weight: 600; }
   .materia { display: block; }
   .sala { display: block; margin-top: 2px; font-size: 0.85em; font-style: italic; font-weight: 400; }
+  /* Il pallino delle verifiche: piccolo, nell'angolo, e si accende piano. */
+  td, thead th { position: relative; }
+  .segno { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accento); box-shadow: 0 0 0 2px var(--sfondo); }
+  thead .segno { top: 3px; right: 2px; }
+  .segno.fermo { position: static; display: inline-block; flex: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .segno:not(.fermo) { animation: accende 2.4s ease-in-out infinite; }
+  }
+  @keyframes accende { 0%, 100% { box-shadow: 0 0 0 2px var(--sfondo); } 50% { box-shadow: 0 0 0 2px var(--sfondo), 0 0 0 6px color-mix(in srgb, var(--accento) 35%, transparent); } }
+  .prove { display: flex; flex-direction: column; gap: 6px; }
+  .prove ul { list-style: none; display: flex; flex-direction: column; }
+  .prove a { display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--filetto); font-size: var(--t-m); }
+  .quando-prova { min-width: 3ch; color: var(--attenuato); text-transform: capitalize; }
   input.aula { margin-top: 4px; font-size: var(--t-xs); }
 </style>

@@ -165,7 +165,7 @@
     <header style:background={tinta} style:color={testoSu(tinta)}>
       <div class="interno">
         <div class="comandi">
-          <button type="button" class="cerchio" aria-label={t('Indietro')} onclick={() => indietro()}><Icona nome="sinistra" size={20} spessore={1.6} /></button>
+          <button type="button" class="cerchio" data-indietro aria-label={t('Indietro')} onclick={() => indietro()}><Icona nome="sinistra" size={20} spessore={1.6} /></button>
           <button type="button" class="cerchio" aria-label={t('Altre azioni')} onclick={() => (foglio = 'azioni')}><Icona nome="altro" size={20} /></button>
         </div>
         <div class="quando">

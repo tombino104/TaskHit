@@ -37,6 +37,7 @@
   import Novita from './lib/ui/Novita.svelte';
   import NomeCambiato from './lib/ui/NomeCambiato.svelte';
   import TiraPerRicaricare from './lib/ui/TiraPerRicaricare.svelte';
+  import StrisciaIndietro from './lib/ui/StrisciaIndietro.svelte';
 
   /** Ogni quanto si ricontrolla il server mentre l'app è visibile. */
   const INTERVALLO = 60_000;
@@ -181,6 +182,7 @@
       {/if}
     </main>
     {#if conMenu}<Menu />{/if}
+    <StrisciaIndietro />
     {#if app.utente.renamed_from}<NomeCambiato />
     {:else if !admin}{#key app.utente.id}<Novita />{/key}{/if}
   </div>

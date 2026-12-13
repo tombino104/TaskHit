@@ -19,6 +19,8 @@ pub struct AppState {
     pub backup_lock: Arc<tokio::sync::Mutex<()>>,
     /// Le ultime liste di eventi date a ciascuno, per mandare solo le differenze.
     pub snapshots: Arc<crate::versions::Snapshots>,
+    /// Chi sta scrivendo nella chat dei rappresentanti: solo in memoria, dura pochi secondi.
+    pub typing: Arc<crate::chat::Typing>,
 }
 
 /// Indirizzo del client, calcolato una volta per richiesta dal middleware `guard`.

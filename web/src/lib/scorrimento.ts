@@ -76,6 +76,8 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
     if (verso) vai(verso);
   };
 
+  // Il gesto di lato qui è suo: «scorri per tornare indietro» parte solo dai bordi.
+  nodo.dataset.gesto = '';
   nodo.addEventListener('touchstart', tocca, { passive: true });
   nodo.addEventListener('touchend', lascia);
   nodo.addEventListener('touchcancel', annulla);
@@ -84,6 +86,7 @@ export function scorrimento(nodo: HTMLElement, vai: (verso: -1 | 1) => void) {
     update(nuovo: (verso: -1 | 1) => void) { vai = nuovo; },
     destroy() {
       clearTimeout(pausa);
+      delete nodo.dataset.gesto;
       nodo.removeEventListener('touchstart', tocca);
       nodo.removeEventListener('touchend', lascia);
       nodo.removeEventListener('touchcancel', annulla);

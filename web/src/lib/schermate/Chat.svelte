@@ -14,6 +14,10 @@
 
   /** Ogni quanto si chiede se ci sono messaggi nuovi, mentre la pagina è aperta e visibile. */
   const OGNI = 4_000;
+  /** Mentre qualcuno scrive si guarda più spesso, così il suo messaggio arriva subito. */
+  const OGNI_SE_SCRIVONO = 2_000;
+  /** Ogni quanto, al massimo, si dice agli altri «sto scrivendo». */
+  const SEGNALE = 3_000;
   const MAX = 2000;
 
   const chats = $derived(chatDisponibili(app.inbox));
@@ -37,6 +41,8 @@
   let scelto = $state<number | null>(null);
   let conferma = $state(false);
   let lettoFin = 0;
+  let scrivono = $state<{ id: string; name: string }[]>([]);
+  let segnalato = 0;
 
   const io = $derived(app.utente?.id ?? '');
   const altriMembri = $derived(membri.filter((m) => m.id !== io));
@@ -65,6 +71,7 @@
       const prima = ultimo;
       messaggi = unisci(messaggi, p.messages, p.more);
       nome = p.name; membri = p.members;
+      scrivono = p.typing ?? [];
       if (primaVolta) { altri = p.more; nuovoDa = primoNuovo(messaggi, p.read_id); lettoFin = p.read_id; }
       else if (!p.more) altri = false;
       stato = 'pronta';
@@ -84,14 +91,20 @@
   // Cambiando chat si riparte da capo.
   $effect(() => {
     void gruppo;
-    stato = 'carica'; messaggi = []; altri = false; nuovoDa = undefined; arrivati = 0; errore = ''; scelto = null; lettoFin = 0;
+    stato = 'carica'; messaggi = []; altri = false; nuovoDa = undefined; arrivati = 0; errore = ''; scelto = null; lettoFin = 0; scrivono = []; segnalato = 0;
     if (gruppo) untrack(() => void aggiorna(true));
   });
   // Con più classi e nessuna scelta la pagina mostra l'elenco; con una sola si va dritti lì.
   $effect(() => { if (!rotta.arg && chats.length === 1) scambia(`chat/${chats[0]!.group_id}`); });
 
   onMount(() => {
-    const giro = setInterval(() => { if (document.visibilityState === 'visible') void aggiorna(); }, OGNI);
+    let ultimoGiro = 0;
+    // Un passo ogni secondo: si chiede al server ogni 4 secondi, o ogni 2 se qualcuno sta scrivendo.
+    const giro = setInterval(() => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultimoGiro < (scrivono.length ? OGNI_SE_SCRIVONO : OGNI) - 100) return;
+      ultimoGiro = Date.now();
+      void aggiorna();
+    }, 1_000);
     const torna = () => { if (document.visibilityState === 'visible') void aggiorna(); };
     let fermo = 0;
     const scorre = () => { cancelAnimationFrame(fermo); fermo = requestAnimationFrame(segnaLetto); };
@@ -121,6 +134,13 @@
     area.style.height = `${Math.min(area.scrollHeight, 160)}px`;
   }
   const segui = () => { cursore = area?.selectionStart ?? testo.length; adatta(); };
+  /** Mentre si scrive gli altri vedono i puntini: il segnale parte al massimo ogni pochi secondi. */
+  function scrivendo() {
+    segui();
+    if (!gruppo || !testo.trim() || !app.online || Date.now() - segnalato < SEGNALE) return;
+    segnalato = Date.now();
+    api.staScrivendo(gruppo).catch(() => {});
+  }
 
   async function metti(nuovo: string, dove: number) {
     testo = nuovo; cursore = dove;
@@ -148,7 +168,7 @@
       text: scritto, mentions: altriMembri.filter((m) => chi.includes(m.id)),
     };
     messaggi = [...messaggi, provvisorio];
-    testo = ''; cursore = 0; errore = ''; nuovoDa = undefined;
+    testo = ''; cursore = 0; errore = ''; nuovoDa = undefined; segnalato = 0;
     await tick(); adatta(); fondo(true);
     try {
       const { id } = await api.scriviInChat(g, scritto, chi);
@@ -213,7 +233,7 @@
 {:else}
   <div class="chat">
     <header>
-      <button type="button" class="tondo solo-telefono" aria-label={t('Indietro')} onclick={() => indietro('inbox')}><Icona nome="sinistra" size={20} /></button>
+      <button type="button" class="tondo solo-telefono" data-indietro aria-label={t('Indietro')} onclick={() => indietro('inbox')}><Icona nome="sinistra" size={20} /></button>
       <div class="intestazione">
         <h1>{t('Chat rappresentanti')}{#if nome}<span class="classe">{` · ${nome}`}</span>{/if}</h1>
         <p class="dato tenue">{membri.map((m) => (m.id === io ? t('tu') : m.name)).join(' · ')}</p>
@@ -259,6 +279,16 @@
             <p>{t('Ancora nessun messaggio. Scrivi agli altri rappresentanti: con @ menzioni qualcuno, e gli arriva una notifica.')}</p>
           </div>
         {/each}
+        {#if scrivono.length}
+          <div class="messaggio primo fine scrive" role="status">
+            <span class="volto"><Avatar nome={scrivono[0]!.name} persona={scrivono[0]!.id} size={30} /></span>
+            <div class="corpo">
+              <span class="autore">{scrivono.length === 1 ? t('{nome} sta scrivendo', { nome: scrivono[0]!.name })
+                : t('{nomi} stanno scrivendo', { nomi: scrivono.map((p) => p.name).join(', ') })}</span>
+              <span class="nuvola puntini" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+          </div>
+        {/if}
       {/if}
     </div>
 
@@ -275,7 +305,7 @@
       <div class="riga">
         <button type="button" class="tondo chiocciola" aria-label={t('Menziona qualcuno')} title={t('Menziona qualcuno')} onclick={chiocciola} disabled={stato !== 'pronta'}>@</button>
         <textarea bind:this={area} bind:value={testo} rows="1" maxlength={MAX} aria-label={t('Messaggio')} placeholder={t('Scrivi un messaggio')}
-          oninput={segui} onkeyup={segui} onclick={segui} onkeydown={tasto} disabled={stato !== 'pronta'}></textarea>
+          oninput={scrivendo} onkeyup={segui} onclick={segui} onkeydown={tasto} disabled={stato !== 'pronta'}></textarea>
         <button type="submit" class="tondo manda" aria-label={t('Invia')} title={t('Invia')} disabled={!testo.trim() || !app.online || stato !== 'pronta'}><Icona nome="invia" size={20} spessore={1.7} /></button>
       </div>
     </form>
@@ -327,6 +357,17 @@
   mark.a-me { background: var(--accento); color: var(--su-accento); border-radius: 4px; padding: 0 3px; }
   .mio mark { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   .ora { padding: 0 6px 4px; font-family: var(--font-dati); font-size: var(--t-xs); color: var(--attenuato); }
+  /* Tre puntini che salgono e scendono uno dopo l'altro, come nelle app di messaggi. */
+  .puntini { display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 14px; }
+  .puntini i { width: 7px; height: 7px; border-radius: 50%; background: var(--attenuato); }
+  @media (prefers-reduced-motion: no-preference) {
+    .scrive { animation: compare .2s ease-out; }
+    .puntini i { animation: saltella 1.2s ease-in-out infinite; }
+    .puntini i:nth-child(2) { animation-delay: .15s; }
+    .puntini i:nth-child(3) { animation-delay: .3s; }
+  }
+  @keyframes saltella { 0%, 60%, 100% { translate: 0 0; opacity: .45; } 30% { translate: 0 -4px; opacity: 1; } }
+  @keyframes compare { from { opacity: 0; translate: 0 6px; } }
   .togli { min-height: 32px; font-size: var(--t-s); padding: 0 4px; }
   .vuota { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--attenuato); }
   .vuota p { max-width: 36ch; font-size: var(--t-m); text-wrap: pretty; }

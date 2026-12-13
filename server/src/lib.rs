@@ -72,6 +72,7 @@ pub fn build_state(cfg: Config) -> anyhow::Result<AppState> {
         db,
         backup_lock: Arc::default(),
         snapshots: Arc::default(),
+        typing: Arc::default(),
         cfg: Arc::new(cfg),
     })
 }

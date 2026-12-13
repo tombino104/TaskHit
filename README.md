@@ -32,11 +32,13 @@ https://github.com/user-attachments/assets/f56bc1ae-287c-4009-bc79-a8b017b97828
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Oggi** con la prossima verifica; su computer a due colonne, con orario, grafico e materie di domani.
+- **Orario** della classe: un pallino acceso segna le ore con una verifica o un'interrogazione nella settimana, con l'elenco sotto.
+- **Indietro scorrendo**: nelle pagine con «Indietro» basta scorrere di lato con il dito o con due dita sul trackpad; nell'app installata anche dal bordo dello schermo.
 - **Appunti** personali su ogni evento: testo semplice, cifrato, visibile solo a chi lo scrive.
 - **Link** a slide, documenti, video e altre pagine dentro ogni evento: sul server resta solo l’indirizzo.
 - **Ruoli**: l'admin gestisce solamente la parte tecnica quindi il server (persone, ruoli, classi, backup) e non fa parte della classe; i rappresentanti gestiscono eventi, inviti, gruppi interni alla classe e i plugin della classe; le modifiche dei nerd aspettano la loro approvazione; gli alunni hanno eventi privati.
 - **Inbox** con aggiunte, modifiche ed eliminazioni degli eventi pubblici, che si può svuotare; le proposte da approvare sono nella stessa pagina.
-- **Chat rappresentanti**: una per classe, solo testo, con le menzioni (`@nome`). La leggono e la scrivono solo i rappresentanti, quando nella classe sono almeno due; i messaggi nuovi arrivano anche come notifica.
+- **Chat rappresentanti**: una per classe, solo testo, con le menzioni (`@nome`). La leggono e la scrivono solo i rappresentanti, quando nella classe sono almeno due; i messaggi nuovi arrivano anche come notifica, e si vede quando qualcuno sta scrivendo.
 - **Bacheca**: gli annunci dei rappresentanti, con menzioni (`@nome`), sono foglietti appesi in una scheda dell'Inbox, da timbrare con la presa visione; quelli importanti vengono notificati subito.
 - Si entra con **nome, cognome e password**; foto profilo visibile ai compagni.
 - **Dispositivi collegati**: ognuno vede dove è entrato e con la password disconnette quello che vuole. Tema, modalità, lingua e scelte sulle notifiche lo seguono da un dispositivo all'altro.

@@ -21,5 +21,7 @@ export const scambia = (percorso: string): void => {
   Object.assign(rotta, leggi());
   scrollTo(0, 0);
 };
+/** C'è una pagina dell'app a cui tornare (non si è entrati da un link diretto). */
+export const puoTornare = (): boolean => passi > 0;
 /** Torna alla pagina precedente dell'app; se si è entrati da un link diretto, va a `altrimenti`. */
 export const indietro = (altrimenti = 'oggi'): void => { if (passi > 0) history.back(); else sostituisci(altrimenti); };

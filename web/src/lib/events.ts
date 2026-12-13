@@ -2,7 +2,7 @@
 import { t } from './i18n';
 import { testoLink } from './link';
 import type { Campi, EventoServer, Fotografia, Gruppo, Meta, Modifiche, Ruolo, Turni, VoceStoria } from './api';
-import { chiave, chiaveDi, daSecondi, dataBreve, dataLunga, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
+import { chiave, chiaveDi, daSecondi, indiceGiorno, dataBreve, dataLunga, meseBreve, momento, nomeGiorno, maiuscola, ora, orario, piuGiorni } from './dates';
 
 /** Un evento pronto da mostrare: per quelli privati i campi arrivano dalla decifratura. */
 export interface Evento extends Campi {
@@ -152,6 +152,24 @@ export const pesaNelGrafico = (meta: Meta | null, e: { label_id: string | null }
 export const giorniACasa = (eventi: Evento[], meta: Meta | null): Set<string> => new Set(eventi.filter((e) => aCasa(meta, e)).flatMap(giorniDi));
 /** Verifiche e interrogazioni: quelle per cui conta trovare un giorno libero. */
 export const eProva = (meta: Meta | null, labelId: string | null): boolean => /^(Verifica|Interrogazione)/.test(tipoDi(meta, labelId)?.name ?? '');
+
+/**
+ * Le verifiche e le interrogazioni della settimana che mostra l'orario, da oggi in poi, per giorno
+ * (0 = lunedì). La domenica si guarda già la settimana dopo.
+ */
+export function proveInSettimana(eventi: Evento[], meta: Meta | null, adesso: Date): Map<number, Evento[]> {
+  const da = indiceGiorno(adesso) === 6 ? 1 : 0;
+  const lun = piuGiorni(adesso, da ? 1 : -indiceGiorno(adesso));
+  const giorni = perGiorno(eventi.filter((e) => eProva(meta, e.label_id) && !aCasa(meta, e)));
+  const out = new Map<number, Evento[]>();
+  for (let i = 0; i < 6; i++) {
+    const d = piuGiorni(lun, i);
+    if (chiave(d) < chiave(adesso)) continue;
+    const delGiorno = giorni.get(chiave(d));
+    if (delGiorno?.length) out.set(i, delGiorno);
+  }
+  return out;
+}
 
 /**
  * Cosa occupa già un giorno scelto per un evento di `gruppo` (`null` = privato): i periodi a casa

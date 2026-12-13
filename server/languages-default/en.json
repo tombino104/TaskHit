@@ -1262,8 +1262,12 @@
   "il messaggio deve avere da 1 a 2000 caratteri": "a message must be 1 to 2000 characters long",
   "si possono menzionare solo i rappresentanti della chat": "you can only mention the representatives in the chat",
   "puoi eliminare solo i tuoi messaggi": "you can only delete your own messages",
-  "I rappresentanti hanno una chat tutta loro, una per classe: solo testo, con le menzioni @.": "Representatives have a chat of their own, one per class: text only, with @ mentions.",
-  "Sul telefono si apre dal fumetto in alto in «Oggi»; sul computer dal menù a sinistra.": "On the phone it opens from the speech bubble at the top of “Today”; on the computer from the menu on the left.",
-  "La leggono e la scrivono solo i rappresentanti, quando nella classe sono almeno due.": "Only the representatives can read and write in it, once the class has at least two."
+  "Nell'orario un pallino acceso segna le ore con una verifica o un'interrogazione in settimana; sotto c'è l'elenco.": "In the timetable a glowing dot marks the lessons with a test or an oral exam this week; the list is underneath.",
+  "Per tornare indietro basta scorrere di lato con il dito, o con due dita sul trackpad.": "To go back, just swipe sideways with your finger, or with two fingers on the trackpad.",
+  "Nella chat dei rappresentanti si vede quando qualcuno sta scrivendo.": "In the representatives' chat you can see when someone is typing.",
+  "{nome} sta scrivendo": "{nome} is typing",
+  "{nomi} stanno scrivendo": "{nomi} are typing",
+  "Verifiche e interrogazioni di questa settimana": "Tests and oral exams this week",
+  "Verifiche e interrogazioni della prossima settimana": "Tests and oral exams next week"
  }
 }

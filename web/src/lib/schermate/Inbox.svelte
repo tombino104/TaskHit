@@ -90,6 +90,7 @@
       if (scatta) fai();
     };
     const clic = (e: MouseEvent) => { if (mosso) { e.preventDefault(); e.stopPropagation(); mosso = false; } };
+    nodo.dataset.gesto = '';
     nodo.addEventListener('pointerdown', giu);
     nodo.addEventListener('pointermove', muovi);
     nodo.addEventListener('pointerup', su);

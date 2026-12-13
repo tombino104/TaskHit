@@ -21,7 +21,11 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 const MAX_TEXT: usize = 2000;
 const MAX_MENTIONS: usize = 40;
@@ -32,6 +36,9 @@ const KEEP: i64 = 5_000;
 /// Messaggi che una persona puo' mandare in un minuto.
 const MAX_PER_MINUTE: u32 = 30;
 
+/// Per quanto «sta scrivendo» resta acceso dopo l'ultimo segnale: il telefono lo rinnova ogni pochi secondi.
+const TYPING_FOR: Duration = Duration::from_secs(6);
+
 const EMPTY: &str = "il messaggio deve avere da 1 a 2000 caratteri";
 const NOT_MEMBER: &str = "si possono menzionare solo i rappresentanti della chat";
 const NOT_YOURS: &str = "puoi eliminare solo i tuoi messaggi";
@@ -40,7 +47,34 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/chat/{group}", get(list).post(send))
         .route("/chat/{group}/read", post(read))
+        .route("/chat/{group}/typing", post(typing))
         .route("/chat/messages/{id}/delete", post(delete))
+}
+
+/// Chi sta scrivendo, per classe: non si salva nel database e si perde al riavvio, senza danno.
+#[derive(Default)]
+pub struct Typing(Mutex<HashMap<(String, String), Instant>>);
+
+impl Typing {
+    fn mark(&self, group: &str, user: &str, at: Instant) {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        m.retain(|_, t| at.duration_since(*t) < TYPING_FOR);
+        m.insert((group.to_owned(), user.to_owned()), at);
+    }
+    fn clear(&self, group: &str, user: &str) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&(group.to_owned(), user.to_owned()));
+    }
+    /// Gli altri che stanno scrivendo in questa classe adesso.
+    fn now_in(&self, group: &str, except: &str, at: Instant) -> Vec<String> {
+        let m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<String> = m
+            .iter()
+            .filter(|((g, u), t)| g == group && u != except && at.duration_since(**t) < TYPING_FOR)
+            .map(|((_, u), _)| u.clone())
+            .collect();
+        out.sort();
+        out
+    }
 }
 
 /// I rappresentanti attivi di una classe, per nome.
@@ -139,6 +173,7 @@ struct ListQuery {
 }
 
 async fn list(State(st): State<AppState>, user: AuthUser, Path(group): Path<String>, Query(q): Query<ListQuery>) -> Result<Json<Value>, ApiError> {
+    let writing = st.typing.now_in(&group, &user.id, Instant::now());
     let res = st
         .db
         .run(move |c| {
@@ -175,6 +210,8 @@ async fn list(State(st): State<AppState>, user: AuthUser, Path(group): Path<Stri
                 "group_id": group, "name": name, "more": more, "read_id": last_read(c, &user.id, &group)?,
                 "members": people.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
                 "messages": messages,
+                // Solo chi e' ancora nella chat: i nomi vengono dall'elenco dei membri.
+                "typing": people.iter().filter(|(id, _)| writing.contains(id)).map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             }))
         })
         .await?;
@@ -198,6 +235,7 @@ async fn send(State(st): State<AppState>, user: AuthUser, Path(group): Path<Stri
     if req.mentions.len() > MAX_MENTIONS {
         return Err(ApiError::BadRequest("troppe persone menzionate"));
     }
+    let (group_now, user_id) = (group.clone(), user.id.clone());
     let id = st
         .db
         .run(move |c| {
@@ -237,7 +275,21 @@ async fn send(State(st): State<AppState>, user: AuthUser, Path(group): Path<Stri
             Ok(id)
         })
         .await?;
+    // Mandato il messaggio, non si sta piu' scrivendo.
+    st.typing.clear(&group_now, &user_id);
     Ok(Json(json!({ "id": id })))
+}
+
+/// «Sto scrivendo»: il telefono lo manda mentre si scrive, al massimo ogni pochi secondi.
+async fn typing(State(st): State<AppState>, user: AuthUser, Path(group): Path<String>) -> Result<Json<Value>, ApiError> {
+    common::require_representative(&user)?;
+    if !st.limiter.hit(&format!("chat-typing:{}", user.id), 60, 60) {
+        return Err(ApiError::TooManyRequests);
+    }
+    let (g, u) = (group.clone(), user.id.clone());
+    st.db.run(move |c| open_for(c, &user, &group).map(|_| ())).await?;
+    st.typing.mark(&g, &u, Instant::now());
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -315,6 +367,20 @@ mod tests {
         ))
         .unwrap();
         c
+    }
+
+    #[test]
+    fn sta_scrivendo_si_spegne_da_solo_e_non_mostra_se_stessi() {
+        let t = Typing::default();
+        let at = Instant::now();
+        t.mark("g", R1, at);
+        assert_eq!(t.now_in("g", R2, at), vec![R1.to_owned()]);
+        assert!(t.now_in("g", R1, at).is_empty(), "chi scrive non vede se stesso");
+        assert!(t.now_in("altra", R2, at).is_empty(), "solo nella sua classe");
+        assert!(t.now_in("g", R2, at + TYPING_FOR).is_empty(), "dopo qualche secondo senza segnali si spegne");
+        t.mark("g", R1, at);
+        t.clear("g", R1);
+        assert!(t.now_in("g", R2, at).is_empty(), "mandato il messaggio, si spegne subito");
     }
 
     #[test]

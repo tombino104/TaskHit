@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { accanto, aFascia, filtriAttivi, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { accanto, aFascia, filtriAttivi, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, proveInSettimana, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
@@ -22,6 +22,20 @@ const evento = (id: string, giorno: string, extra: Partial<Evento> = {}): Evento
   id, title: id, description: null, tag_id: 'mat', label_id: 'ver', sub_kind: null, starts_at: quando(giorno), ends_at: null, alerts: [],
   privato: false, rev: 1, owner_id: 'u', group_id: 'g', subject_id: null, created_at: 0, updated_at: 0,
   created_by: { id: 'u', name: 'U', role: 'admin' }, updated_by: { name: 'U', role: 'admin' }, approved_by: null, proposed: false, ...extra,
+});
+
+describe('verifiche nell\'orario', () => {
+  const eventi = [
+    evento('lun', '2026-12-07'), evento('mer', '2026-12-09'), evento('int', '2026-12-10', { label_id: 'int' }),
+    evento('gita', '2026-12-10', { label_id: null }), evento('dopo', '2026-12-15'),
+  ];
+  it('segna da oggi alla fine della settimana, solo verifiche e interrogazioni', () => {
+    const p = proveInSettimana(eventi, meta, D.daChiave('2026-12-08'));
+    expect([...p.entries()].map(([g, l]) => [g, l.map((e) => e.id)])).toEqual([[2, ['mer']], [3, ['int']]]);
+  });
+  it('la domenica guarda la settimana dopo', () => {
+    expect([...proveInSettimana(eventi, meta, D.daChiave('2026-12-13')).keys()]).toEqual([1]);
+  });
 });
 
 describe('date', () => {

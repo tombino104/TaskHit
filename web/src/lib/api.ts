@@ -251,6 +251,8 @@ export interface MessaggioChat {
 export interface PaginaChat {
   group_id: string; name: string; more: boolean; /** L'ultimo messaggio letto da te. */ read_id: number;
   members: { id: string; name: string }[]; messages: MessaggioChat[];
+  /** Gli altri che stanno scrivendo adesso (dalla 0.41). */
+  typing?: { id: string; name: string }[];
 }
 /** `announcements` manca nelle copie salvate sul dispositivo prima della 0.15, `chats` prima della 0.40. */
 export interface Inbox { items: Notifica[]; unread: number; to_approve: number; announcements?: Annuncio[]; chats?: ChatInBreve[] }
@@ -374,6 +376,7 @@ export const api = {
   chat: (groupId: string) => letta<PaginaChat>(`/api/chat/${id(groupId)}`),
   chatPrecedenti: (groupId: string, prima: number) => call<PaginaChat>('GET', `/api/chat/${id(groupId)}?before=${prima}`),
   scriviInChat: (groupId: string, text: string, mentions: string[]) => call<{ id: number }>('POST', `/api/chat/${id(groupId)}`, { text, mentions }),
+  staScrivendo: (groupId: string) => call<Ok>('POST', `/api/chat/${id(groupId)}/typing`, {}),
   chatLetta: (groupId: string, ultimo: number) => call<Ok>('POST', `/api/chat/${id(groupId)}/read`, { id: ultimo }),
   eliminaMessaggio: (messaggio: number) => call<Ok>('POST', `/api/chat/messages/${messaggio}/delete`, {}),
   pubblicaAnnuncio: (b: NuovoAnnuncio) => call<{ id: string }>('POST', '/api/announcements', b),

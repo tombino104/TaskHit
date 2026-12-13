@@ -63,7 +63,7 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') { scelta = null; annulla(); } }} />
 
 {#snippet persona(id: string)}
-  <button type="button" class="nome" aria-pressed={scelta === id} class:via={trascina?.attivo && trascina.id === id}
+  <button type="button" class="nome" data-gesto aria-pressed={scelta === id} class:via={trascina?.attivo && trascina.id === id}
     onpointerdown={(e) => giu(e, id)} onpointermove={muovi} onpointerup={su} onpointercancel={annulla} onclick={() => tocca(id)}>
     <span class="presa" aria-hidden="true"><i></i><i></i><i></i></span><span>{nome(id)}</span>
   </button>
