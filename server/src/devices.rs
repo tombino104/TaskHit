@@ -153,6 +153,8 @@ struct Settings {
     filters: Option<Filters>,
     /// Se in home si vedono anche gli eventi dei giorni dopo oggi.
     upcoming: Option<bool>,
+    /// Se sul computer gli eventi della home stanno sotto la giornata, invece che di lato.
+    events_below: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -192,8 +194,10 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
                     all.insert(key.into(), Value::String(v));
                 }
             }
-            if let Some(u) = req.upcoming {
-                all.insert("upcoming".into(), Value::Bool(u));
+            for (key, value) in [("upcoming", req.upcoming), ("events_below", req.events_below)] {
+                if let Some(v) = value {
+                    all.insert(key.into(), Value::Bool(v));
+                }
             }
             if let Some(f) = req.filters {
                 all.insert("filters".into(), json!(f));

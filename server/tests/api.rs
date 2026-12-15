@@ -1998,6 +1998,11 @@ async fn settings_follow_the_account() {
     assert_eq!(c.get("/api/me", &anna).await.1["settings"], json!({"theme":"lavagna","mode":"scuro","language":"en"}));
     assert_eq!(c.put("/api/me/settings", json!({"chart":"blocchi"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"]["chart"], "blocchi");
+    // Come si dispone la home: ogni voce cambia da sola.
+    assert_eq!(c.put("/api/me/settings", json!({"upcoming":false}), &anna).await.0, StatusCode::OK);
+    assert_eq!(c.put("/api/me/settings", json!({"events_below":true}), &anna).await.0, StatusCode::OK);
+    let home = c.get("/api/me", &anna).await.1["settings"].clone();
+    assert_eq!((&home["upcoming"], &home["events_below"]), (&json!(false), &json!(true)));
     assert_eq!(c.put("/api/me/settings", json!({"news":"0.25.0"}), &anna).await.0, StatusCode::OK);
     assert_eq!(c.get("/api/me", &anna).await.1["settings"]["news"], "0.25.0");
     let filtri = json!({"tipi":["a1b2"],"materie":["c3-d4","e5"],"visibilita":"pubblici"});
@@ -2013,7 +2018,7 @@ async fn settings_follow_the_account() {
     ] {
         assert!(c.put("/api/me/settings", json!({"filters":bad}), &anna).await.0.is_client_error(), "{bad}");
     }
-    for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"}), json!({"chart":"torta"})] {
+    for bad in [json!({"news":"<b>"}), json!({"mode":"viola"}), json!({"theme":"../x"}), json!({"language":""}), json!({"altro":"x"}), json!({"chart":"torta"}), json!({"events_below":"si"})] {
         let (s, _) = c.put("/api/me/settings", bad.clone(), &anna).await;
         assert!(s.is_client_error(), "{bad}");
     }

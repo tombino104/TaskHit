@@ -18,6 +18,13 @@ export function prossimiScelti(): boolean | null {
 }
 export const ricordaProssimi = (v: boolean): void => { try { localStorage.setItem(PROSSIMI, v ? 'si' : 'no'); } catch { /* storage non disponibile */ } };
 
+const SOTTO = 'th-eventi-sotto';
+/** Se in home, sul computer, gli eventi stanno sotto la giornata invece che di lato; `null` se non è mai stato scelto. */
+export function sottoScelto(): boolean | null {
+  try { const v = localStorage.getItem(SOTTO); return v === 'si' ? true : v === 'no' ? false : null; } catch { return null; }
+}
+export const ricordaSotto = (v: boolean): void => { try { localStorage.setItem(SOTTO, v ? 'si' : 'no'); } catch { /* storage non disponibile */ } };
+
 const FILTRI = 'th-filtri';
 /** I filtri salvati su questo dispositivo, per ritrovarli subito anche senza rete; `null` se non ce ne sono. */
 export function filtriScelti(): Filtri | null {
@@ -29,8 +36,8 @@ export function filtriScelti(): Filtri | null {
 export const ricordaFiltri = (f: Filtri): void => { try { localStorage.setItem(FILTRI, JSON.stringify(f)); } catch { /* storage non disponibile */ } };
 /** I filtri sono dell'account: uscendo non restano sul dispositivo, né in attesa per chi entra dopo. */
 export function scordaFiltri(): void {
-  try { localStorage.removeItem(FILTRI); localStorage.removeItem(PROSSIMI); } catch { /* ignora */ }
-  const { filters: _, upcoming: __, ...resto } = inAttesa();
+  try { localStorage.removeItem(FILTRI); localStorage.removeItem(PROSSIMI); localStorage.removeItem(SOTTO); } catch { /* ignora */ }
+  const { filters: _, upcoming: __, events_below: ___, ...resto } = inAttesa();
   salva(resto);
 }
 

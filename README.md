@@ -32,6 +32,7 @@ https://github.com/user-attachments/assets/f56bc1ae-287c-4009-bc79-a8b017b97828
 - **Notifiche push** per novità, richieste da approvare e promemoria; il testo è cifrato per il singolo dispositivo.
 - **Eventi privati** cifrati sul dispositivo: nemmeno l'amministratore del server li riceve in chiaro.
 - **Oggi** con la prossima verifica; su computer a due colonne, con orario, grafico e materie di domani.
+- **Home sul computer**: gli eventi stanno di lato, in un riquadro che scorre, oppure sotto la giornata; i giorni dopo oggi si possono nascondere. Le scelte restano nell'account.
 - **Orario** della classe: un pallino acceso segna le ore con una verifica o un'interrogazione nella settimana, con l'elenco sotto.
 - **Indietro scorrendo**: nelle pagine con «Indietro» basta scorrere di lato con il dito o con due dita sul trackpad; nell'app installata anche dal bordo dello schermo.
 - **Appunti** personali su ogni evento: testo semplice, cifrato, visibile solo a chi lo scrive.
