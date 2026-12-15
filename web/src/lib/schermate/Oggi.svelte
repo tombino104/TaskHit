@@ -226,9 +226,9 @@
     /* Due colonne: a sinistra la giornata e gli strumenti, a destra gli eventi (anche quelli dei giorni dopo). */
     .schermata.oggi { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: stretch; }
     .sinistra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-    /* L'elenco degli eventi è alto quanto la colonna di sinistra (giornata, plugin, materie) e scorre dentro: il resto della pagina non si allunga. */
+    /* L'elenco degli eventi è alto quanto la colonna di sinistra (giornata, plugin, materie) e scorre dentro, senza mostrare la barra: il resto della pagina non si allunga. */
     .destra { display: block; position: relative; min-width: 0; min-height: 420px; }
-    .scorre { display: flex; flex-direction: column; gap: 16px; position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; scrollbar-width: thin; }
+    .scorre { display: flex; flex-direction: column; gap: 16px; position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .futuro { display: block; }
     .solo-pc { display: flex; flex-direction: column; }
     .futuro.solo-pc { display: block; }
