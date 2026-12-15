@@ -6,7 +6,7 @@
   import Sblocco from '../ui/Sblocco.svelte';
   import TurniAperti from '../ui/TurniAperti.svelte';
   import Grafico from '../ui/Grafico.svelte';
-  import { app } from '../store.svelte';
+  import { app, scegliProssimi } from '../store.svelte';
   import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, parti, perGiorno, pesaNelGrafico } from '../events';
   import { stato } from './vistaCalendario.svelte';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
@@ -146,6 +146,7 @@
   </div>
 
   <div class="destra">
+  <div class="scorre">
   <TurniAperti />
 
   <Sblocco />
@@ -160,7 +161,13 @@
     {/each}
   </section>
 
-  {#each prossimi as k, n (k)}
+  {#if dopo.length}
+    <button type="button" class="collegamento alterna" aria-expanded={app.prossimi} onclick={() => scegliProssimi(!app.prossimi)}>
+      {app.prossimi ? t('Nascondi i giorni dopo oggi') : t('Mostra i giorni dopo oggi')}
+    </button>
+  {/if}
+
+  {#each app.prossimi ? prossimi : [] as k, n (k)}
     <!-- Sul telefono solo i primi due giorni e solo se oggi è libero. -->
     <div class="futuro" class:solo-pc={!!diOggi.length || n >= 2}>
       <section class="lista">
@@ -169,6 +176,7 @@
       </section>
     </div>
   {/each}
+  </div>
   </div>
 </div>
 
@@ -200,7 +208,8 @@
   .lista { display: flex; flex-direction: column; }
   h2.occhiello { padding-bottom: 4px; }
   .vuoto { padding: 18px 0; font-size: var(--t-m); color: var(--attenuato); }
-  .sinistra, .destra, .futuro { display: contents; }
+  .sinistra, .destra, .scorre, .futuro { display: contents; }
+  .alterna { align-self: flex-start; margin: 8px 0; }
   .solo-pc { display: none; }
   .pannello section { display: flex; flex-direction: column; gap: 8px; }
   .occhiello a { color: var(--inchiostro-2); }
@@ -215,8 +224,11 @@
   @media (min-width: 900px) {
     .alto { display: none; }
     /* Due colonne: a sinistra la giornata e gli strumenti, a destra gli eventi (anche quelli dei giorni dopo). */
-    .schermata.oggi { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
-    .sinistra, .destra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .schermata.oggi { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: stretch; }
+    .sinistra { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    /* L'elenco degli eventi è alto quanto la colonna di sinistra (giornata, plugin, materie) e scorre dentro: il resto della pagina non si allunga. */
+    .destra { display: block; position: relative; min-width: 0; min-height: 420px; }
+    .scorre { display: flex; flex-direction: column; gap: 16px; position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; scrollbar-width: thin; }
     .futuro { display: block; }
     .solo-pc { display: flex; flex-direction: column; }
     .futuro.solo-pc { display: block; }

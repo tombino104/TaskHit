@@ -285,7 +285,7 @@ export interface Dispositivo {
 }
 /** Le impostazioni che seguono la persona su tutti i dispositivi. */
 export type StileGrafico = 'linea' | 'blocchi';
-export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; filters?: Filtri; /** La versione di cui si sono già lette le novità. */ news?: string }
+export interface Scelte { theme?: string; mode?: 'chiaro' | 'scuro' | 'sistema' | 'orari'; language?: string; chart?: StileGrafico; filters?: Filtri; /** In home, l'elenco dei giorni dopo oggi: `false` lo nasconde. */ upcoming?: boolean; /** La versione di cui si sono già lette le novità. */ news?: string }
 
 export interface PreferenzePush { added: boolean; changed: boolean; reminders: boolean; proposals: boolean; announcements: boolean; /** Dalla 0.40. */ chat?: boolean; quiet: boolean }
 export interface StatoPush { key: string; endpoint: string | null; wanted: boolean; prefs: PreferenzePush }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { descrivi, nomeDispositivo } from './dispositivi';
-import { concilia, daInviare, filtriScelti, inAttesa, inviate, ricordaFiltri, scordaFiltri } from './preferenze';
+import { concilia, daInviare, filtriScelti, inAttesa, inviate, prossimiScelti, ricordaFiltri, ricordaProssimi, scordaFiltri } from './preferenze';
 
 const nome = (ua: string, extra = {}) => { const d = descrivi({ ua, ...extra }); return [d.kind, nomeDispositivo(d), d.browser]; };
 
@@ -43,6 +43,18 @@ describe('scelte tra dispositivi', () => {
     daInviare({ filters });
     scordaFiltri();
     expect([filtriScelti(), inAttesa()]).toEqual([null, { mode: 'scuro' }]);
+    vi.unstubAllGlobals();
+  });
+  it('nascondere i giorni dopo oggi resta dell’account: si ricorda e uscendo si dimentica', () => {
+    const memoria = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => void memoria.set(k, v), removeItem: (k: string) => void memoria.delete(k) });
+    expect(prossimiScelti()).toBeNull();
+    ricordaProssimi(false);
+    daInviare({ upcoming: false, mode: 'scuro' });
+    expect(prossimiScelti()).toBe(false);
+    expect(concilia({}, inAttesa(), { upcoming: false }).invia).toEqual({ upcoming: false, mode: 'scuro' });
+    scordaFiltri();
+    expect([prossimiScelti(), inAttesa()]).toEqual([null, { mode: 'scuro' }]);
     vi.unstubAllGlobals();
   });
 });

@@ -11,7 +11,7 @@ import { chiaveRicordata, ricordaChiave, scordaChiave } from './chiave-dispositi
 import { SENZA_FILTRI, orariAvvisi, type CampiPrivati, type Evento, type Filtri } from './events';
 import { allineaNotifiche, esciDalleNotifiche, sospendiNotifiche } from './notifiche.svelte';
 import { applyTheme, cacheThemes, cachedThemes, getPrefs, pickTheme, prefsScelte, setPrefs, tipoDi, type Preferenze } from './theme';
-import { concilia, daInviare, filtriScelti, graficoScelto, inAttesa, inviate, ricordaFiltri, ricordaGrafico, scordaAttesa, scordaFiltri } from './preferenze';
+import { concilia, daInviare, filtriScelti, graficoScelto, inAttesa, inviate, ricordaFiltri, ricordaGrafico, prossimiScelti, ricordaProssimi, scordaAttesa, scordaFiltri } from './preferenze';
 import { questoDispositivo } from './dispositivi';
 import { daLeggere } from './letture';
 import { conLeMie, conSezione, type Sezione } from './sezioni';
@@ -37,6 +37,8 @@ export const app = $state({
   grafico: (graficoScelto() ?? 'linea') as StileGrafico,
   /** Ciò che la persona non vuole vedere: resta nel suo account. */
   filtri: (filtriScelti() ?? { ...SENZA_FILTRI }) as Filtri,
+  /** In home, l'elenco dei giorni dopo oggi: la persona può nasconderlo (resta nel suo account). */
+  prossimi: prossimiScelti() ?? true,
   /** Il server risponde: senza, si guarda la copia salvata e si possono solo creare eventi nuovi. */
   online: navigator.onLine,
   /** Il dispositivo ha una rete: distingue «sei offline» da «il server non risponde». */
@@ -92,6 +94,18 @@ export function scegliGrafico(s: StileGrafico): void {
   if (app.utente) void invia({ chart: s });
 }
 
+function usaProssimi(v: boolean): void {
+  app.prossimi = v;
+  ricordaProssimi(v);
+}
+
+export function scegliProssimi(v: boolean): void {
+  scelteFatte++;
+  usaProssimi(v);
+  daInviare({ upcoming: v });
+  if (app.utente) void invia({ upcoming: v });
+}
+
 function usaFiltri(f: Filtri): void {
   app.filtri = f;
   ricordaFiltri(f);
@@ -126,14 +140,16 @@ function allineaScelte(server: Scelte): void {
   const lingua = linguaScelta();
   const grafico = graficoScelto();
   const filtri = filtriScelti();
+  const prossimi = prossimiScelti();
   const { valgono, invia: daMandare } = concilia(server, inAttesa(), {
-    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}), ...(grafico ? { chart: grafico } : {}), ...(filtri ? { filters: filtri } : {}),
+    ...(qui ? { theme: qui.tema, mode: qui.modo } : {}), ...(lingua ? { language: lingua } : {}), ...(grafico ? { chart: grafico } : {}), ...(filtri ? { filters: filtri } : {}), ...(prossimi !== null ? { upcoming: prossimi } : {}),
   });
   if (Object.keys(daMandare).length) void invia(daMandare);
   const tema = valgono.theme ?? app.preferenze.tema;
   const modo = valgono.mode ?? app.preferenze.modo;
   if (tema !== app.preferenze.tema || modo !== app.preferenze.modo) usaPreferenze({ tema, modo });
   if (valgono.chart && valgono.chart !== app.grafico) usaGrafico(valgono.chart);
+  if (valgono.upcoming !== undefined && valgono.upcoming !== app.prossimi) usaProssimi(valgono.upcoming);
   if (valgono.filters && JSON.stringify(valgono.filters) !== JSON.stringify(app.filtri)) usaFiltri(valgono.filters);
   const nuova = valgono.language;
   // Cambiare lingua ricarica: mai mentre si sta scrivendo un evento.
@@ -425,6 +441,7 @@ async function dimentica(): Promise<void> {
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA; app.orario = null;
   app.filtri = { ...SENZA_FILTRI };
+  app.prossimi = true;
   scordaFiltri();
   cancella(COPIA); cancella(SBLOCCO);
   scordaViste();

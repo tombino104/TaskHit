@@ -151,6 +151,8 @@ struct Settings {
     news: Option<String>,
     /// Ciò che la persona non vuole vedere nel calendario.
     filters: Option<Filters>,
+    /// Se in home si vedono anche gli eventi dei giorni dopo oggi.
+    upcoming: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -189,6 +191,9 @@ async fn save_settings(State(st): State<AppState>, user: AuthUser, Json(req): Js
                 if let Some(v) = value {
                     all.insert(key.into(), Value::String(v));
                 }
+            }
+            if let Some(u) = req.upcoming {
+                all.insert("upcoming".into(), Value::Bool(u));
             }
             if let Some(f) = req.filters {
                 all.insert("filters".into(), json!(f));
