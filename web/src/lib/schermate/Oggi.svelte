@@ -7,10 +7,11 @@
   import TurniAperti from '../ui/TurniAperti.svelte';
   import Grafico from '../ui/Grafico.svelte';
   import { app, scegliProssimi, scegliSotto } from '../store.svelte';
-  import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, parti, perGiorno, pesaNelGrafico } from '../events';
+  import { fasce, filtra, filtriAttivi, fraseOggi, giorniACasa, parti, perGiorno, pesaNelGrafico, quantiGiorniDopo } from '../events';
   import { stato } from './vistaCalendario.svelte';
   import InvitoNotifiche from '../ui/InvitoNotifiche.svelte';
   import { chiave, giornoBreve, maiuscola, mese, nomeGiorno, numeroSettimana, piuGiorni, settimana, dataLunga, daChiave } from '../dates';
+  import { largo } from '../schermo.svelte';
   import { orologio } from '../orologio.svelte';
   import { chatDisponibili, nonLettiInChat } from '../chat';
 
@@ -24,8 +25,7 @@
   const linee = $derived(fasce(visibili, settimana(adesso).map(chiave)));
   const righe = $derived(Math.min(LINEE, linee.reduce((n, f) => Math.max(n, f.riga + 1), 0)));
   const dopo = $derived([...giorni.keys()].filter((k) => k > oggi).sort());
-  // Sul telefono bastano due giorni, e solo se oggi non c'è niente; sul computer c'è posto per più giorni.
-  const prossimi = $derived(dopo.slice(0, 6));
+  const prossimi = $derived(dopo.slice(0, quantiGiorniDopo(app.prossimi, largo.attivo, diOggi.length)));
 
   // --- Solo computer: lo spazio a sinistra si riempie con orario, grafico e materie di domani ---
   const sett = $derived(settimana(adesso));
@@ -163,8 +163,8 @@
 
   <div class="scelte" class:solo-pc={!dopo.length}>
     {#if dopo.length}
-      <button type="button" class="collegamento" aria-expanded={app.prossimi} onclick={() => scegliProssimi(!app.prossimi)}>
-        {app.prossimi ? t('Nascondi i giorni dopo oggi') : t('Mostra i giorni dopo oggi')}
+      <button type="button" class="collegamento" aria-expanded={!!prossimi.length} onclick={() => scegliProssimi(!prossimi.length)}>
+        {prossimi.length ? t('Nascondi i giorni dopo oggi') : t('Mostra i giorni dopo oggi')}
       </button>
     {/if}
     <!-- Sul telefono gli eventi sono già sotto. -->
@@ -173,9 +173,8 @@
     </button>
   </div>
 
-  {#each app.prossimi ? prossimi : [] as k, n (k)}
-    <!-- Sul telefono solo i primi due giorni e solo se oggi è libero. -->
-    <div class="futuro" class:solo-pc={!!diOggi.length || n >= 2}>
+  {#each prossimi as k (k)}
+    <div class="futuro">
       <section class="lista">
         <h2 class="dato occhiello"><span>{dataLunga(daChiave(k))}</span><span>{giorni.get(k)!.length}</span></h2>
         {#each giorni.get(k)! as e (e.id)}<RigaEvento evento={e} />{/each}
@@ -237,7 +236,6 @@
     .oggi:not(.sotto) .scorre { display: flex; flex-direction: column; gap: 16px; position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .futuro { display: block; }
     .solo-pc { display: flex; flex-direction: column; }
-    .futuro.solo-pc { display: block; }
     .scelte.solo-pc, .scelte button { display: flex; flex-direction: row; align-items: center; }
     .pannello { gap: 24px; padding-top: 8px; }
   }

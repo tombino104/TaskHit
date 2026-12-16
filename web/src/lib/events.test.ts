@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta } from './api';
 import * as D from './dates';
-import { accanto, aFascia, filtriAttivi, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, proveInSettimana, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
+import { accanto, aFascia, filtriAttivi, differenze, fasce, filtra, fraseOggi, giorniDi, impegniDel, interoGiorno, orariAvvisi, periodo, quandoOrario, fraseStoria, iniziali, perGiorno, proveInSettimana, quantiGiorniDopo, righeModifiche, SENZA_FILTRI, testoAvvisi, testoSu, type Evento } from './events';
 import { versoStrisciata } from './scorrimento';
 import { codiceLeggibile, linkInvito } from './inviti';
 import { aggiornaPreferenze, pickTheme, PREFERENZE_BASE, tipoDi } from './theme';
@@ -203,5 +203,19 @@ describe('linee del calendario', () => {
   });
   it('una strisciata vale solo se orizzontale', () => {
     expect([versoStrisciata(-80, 10), versoStrisciata(80, -10), versoStrisciata(30, 0), versoStrisciata(80, 70)]).toEqual([1, -1, 0, 0]);
+  });
+});
+
+describe('giorni dopo oggi in home', () => {
+  it('finché non si sceglie: sul computer si vedono, sul telefono solo se oggi è libero', () => {
+    expect(quantiGiorniDopo(null, true, 2)).toBe(6);
+    expect(quantiGiorniDopo(null, false, 2)).toBe(0);
+    expect(quantiGiorniDopo(null, false, 0)).toBe(2);
+  });
+  it('la scelta vale anche sul telefono con eventi oggi (#95)', () => {
+    for (const largo of [true, false]) for (const oggi of [0, 3]) {
+      expect(quantiGiorniDopo(true, largo, oggi)).toBe(6);
+      expect(quantiGiorniDopo(false, largo, oggi)).toBe(0);
+    }
   });
 });

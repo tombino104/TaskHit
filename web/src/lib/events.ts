@@ -364,3 +364,12 @@ export function fraseStoria(meta: Meta | null, v: VoceStoria): string {
 /** La notifica di un evento in una riga: "Matematica · Verifica teorica · Mar 24 nov, 08:00". */
 export const metaNotifica = (meta: Meta | null, f: Fotografia): string =>
   `${riassunto(meta, f)} · ${dataBreve(daSecondi(f.starts_at))}${ora(f.starts_at) === '00:00' ? '' : `, ${ora(f.starts_at)}`}`;
+
+/**
+ * Quanti giorni dopo oggi si vedono in home. Vale ciò che la persona ha scelto; finché non sceglie,
+ * sul computer si vedono, sul telefono solo i primi due e solo se oggi non c'è niente.
+ */
+export function quantiGiorniDopo(scelta: boolean | null, largo: boolean, eventiOggi: number): number {
+  if (scelta ?? largo) return 6;
+  return scelta === false || eventiOggi ? 0 : 2;
+}

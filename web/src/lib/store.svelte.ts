@@ -37,8 +37,8 @@ export const app = $state({
   grafico: (graficoScelto() ?? 'linea') as StileGrafico,
   /** Ciò che la persona non vuole vedere: resta nel suo account. */
   filtri: (filtriScelti() ?? { ...SENZA_FILTRI }) as Filtri,
-  /** In home, l'elenco dei giorni dopo oggi: la persona può nasconderlo (resta nel suo account). */
-  prossimi: prossimiScelti() ?? true,
+  /** In home, l'elenco dei giorni dopo oggi: la persona può nasconderlo (resta nel suo account); `null` finché non sceglie. */
+  prossimi: prossimiScelti(),
   /** In home, sul computer: gli eventi sotto la giornata invece che di lato (resta nel suo account). */
   eventiSotto: sottoScelto() ?? false,
   /** Il server risponde: senza, si guarda la copia salvata e si possono solo creare eventi nuovi. */
@@ -457,7 +457,7 @@ async function dimentica(): Promise<void> {
   grezzi = [];
   app.utente = null; app.meta = null; app.eventi = []; app.bloccati = 0; app.inbox = INBOX_VUOTA; app.orario = null;
   app.filtri = { ...SENZA_FILTRI };
-  app.prossimi = true;
+  app.prossimi = null;
   app.eventiSotto = false;
   scordaFiltri();
   cancella(COPIA); cancella(SBLOCCO);
